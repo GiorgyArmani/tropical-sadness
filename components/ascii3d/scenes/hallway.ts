@@ -330,8 +330,10 @@ export const HALLWAY: Scene3D = {
   name: "pasillo",
   label: "el pasillo",
   blurb: "espacio 01 · casi todas las puertas están cerradas",
+  en: { name: "hallway", blurb: "space 01 · almost every door is locked" },
   glsl: hallway,
   lights: hallwayLights,
+  avatars: true, // los que están en el mismo nivel del pasillo se ven caminando
   exposure: 1.4,
   saturation: 0.5,
   grade: 0.2,

@@ -1,0 +1,113 @@
+"use client"
+
+import { useState } from "react"
+import PixelIcon from "./PixelIcon"
+import { useLang } from "./lang"
+import { HALLACA_EVENT, unlockFeat } from "./useVisited"
+
+// Hacer una hallaca en la mesa de la navidad, paso a paso, como el diálogo de un RPG (el mismo estilo
+// que el tutorial). En los adornos se eligen los que se quieran; al amarrarla queda en la mesa de la
+// sala, donde la ven todos (Ascii3D la manda al servidor), la primera da un logro y te llevas una:
+// se equipa en la mano del avatar (onEquip, o después en el creador, "en la mano")
+const ADORNOS: { es: string; en: string }[] = [
+  { es: "aceitunas", en: "olives" },
+  { es: "pasas", en: "raisins" },
+  { es: "alcaparras", en: "capers" },
+  { es: "pimentón", en: "bell pepper" },
+  { es: "cebolla", en: "onion" },
+  { es: "huevo", en: "egg" },
+]
+
+const STEPS: { es: string; en: string; pick?: boolean }[] = [
+  { es: "limpia una hoja de plátano con un paño húmedo, que quede brillante.", en: "wipe a plantain leaf with a damp cloth until it shines." },
+  { es: "úntale la masa con onoto en el centro, bien finita y pareja.", en: "spread the annatto dough in the middle, thin and even." },
+  { es: "ponle una cucharada de guiso encima de la masa.", en: "add a spoonful of stew on top of the dough." },
+  { es: "ahora los adornos: elige los que quieras.", en: "now the toppings: pick the ones you like.", pick: true },
+  { es: "dobla la hoja sobre sí misma y envuélvela con otra hoja.", en: "fold the leaf over itself and wrap it in another leaf." },
+  { es: "amárrala con pabilo, en cruz, bien apretada.", en: "tie it with string, crosswise, nice and tight." },
+]
+
+export default function HallacaGame({ nick, holding, onEquip, onClose }: { nick: string; holding: boolean; onEquip: () => void; onClose: () => void }) {
+  const en = useLang() === "en"
+  const t = (es: string, eng: string) => (en ? eng : es)
+  const [step, setStep] = useState(0)
+  const [picked, setPicked] = useState<number[]>([])
+  const done = step === STEPS.length
+  const cur = STEPS[step]
+  const next = () => {
+    if (done) return onClose()
+    if (cur.pick && !picked.length) return
+    if (step === STEPS.length - 1) {
+      window.dispatchEvent(new Event(HALLACA_EVENT))
+      unlockFeat("hallaca")
+    }
+    setStep(step + 1)
+  }
+  const toggle = (i: number) => setPicked((p) => (p.includes(i) ? p.filter((x) => x !== i) : [...p, i]))
+  const list = picked.map((i) => (en ? ADORNOS[i].en : ADORNOS[i].es)).join(", ")
+
+  return (
+    <div
+      role="dialog"
+      aria-label={t("Hacer una hallaca", "Make a hallaca")}
+      onKeyDown={(e) => e.key === "Escape" && onClose()}
+      className="ts-os absolute inset-x-2 top-2 z-40 mx-auto max-w-xl sm:top-4"
+    >
+      <p className="ts-bold ml-3 inline-block border-2 border-b-0 border-white bg-black px-2 pt-0.5 text-[#2ef2c4]">hallacas</p>
+      <div className="border-4 border-double border-white bg-black/90 px-4 pb-2 pt-3 text-white shadow-[0_0_0_2px_#000]">
+        <p aria-live="polite" className="min-h-[3.9em] leading-snug">
+          {done
+            ? t(
+                `¡lista, ${nick}! tu hallaca${list ? ` con ${list}` : ""} queda en la mesa para todos, y te llevas una. ${holding ? "ya la tienes en la mano." : "¿la llevas en la mano?"}`,
+                `done, ${nick}! your hallaca${list ? ` with ${list}` : ""} stays on the table for everyone, and you keep one. ${holding ? "it's in your hand now." : "carry it in your hand?"}`,
+              )
+            : en
+              ? cur.en
+              : cur.es}
+        </p>
+        {cur?.pick && (
+          <div className="mt-1 flex flex-wrap gap-1.5">
+            {ADORNOS.map((a, i) => (
+              <button
+                key={a.es}
+                type="button"
+                aria-pressed={picked.includes(i)}
+                onClick={() => toggle(i)}
+                className={`ts-px-btn h-7 px-2 ${picked.includes(i) ? "ts-px-btn--on" : ""}`}
+              >
+                {en ? a.en : a.es}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="mt-2 flex items-center justify-between text-white/60">
+          <span>
+            {Math.min(step + 1, STEPS.length)}/{STEPS.length}
+          </span>
+          <span className="flex items-center gap-3">
+            {!done && (
+              <button type="button" onClick={onClose} className="underline">
+                {t("dejarla", "leave it")}
+              </button>
+            )}
+            {done && !holding && (
+              <button type="button" onClick={onEquip} className="ts-px-btn h-7 px-3">
+                {t("llevarla en la mano", "carry it")}
+              </button>
+            )}
+            <button
+              type="button"
+              autoFocus
+              onClick={next}
+              disabled={cur?.pick && !picked.length}
+              className="ts-px-btn ts-px-btn--primary h-7 gap-1.5 px-3 text-black disabled:opacity-50"
+            >
+              {done ? t("■ cerrar", "■ close") : step === STEPS.length - 1 ? t("amarrar", "tie it") : t("seguir", "next")}
+              {!done && <PixelIcon name="right" className="h-2.5 w-2.5" />}
+            </button>
+          </span>
+        </div>
+      </div>
+    </div>
+  )
+}

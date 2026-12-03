@@ -22,6 +22,9 @@ import { lookOf, MAX_AVATARS, STRIDE, uploadAvatars, withAvatars, type Avatar, t
 import { createBots, stepBots } from "./bots"
 import { SAY_EVENT, SAY_MAX, drawBubble, sayAlpha, sayLife, type Said } from "./bubbles"
 import { createRoomLink } from "./net"
+import { PLAY_LOOP_EVENT, SHARE_LOOP_EVENT, type Loop } from "../sampler/shared"
+import { HALLACA_EVENT, unlockFeat } from "../useVisited"
+import { useLang } from "../lang"
 import { createShaderCache, fullscreenTriangle } from "./engine/shader"
 import { buildShader } from "./world"
 import { DOOR_GAP, DOORS, kindAt, SCENE_OF, sideOf, type Entry } from "./maze"
@@ -72,6 +75,9 @@ type Props = {
   look?: Look | null // el avatar que se armó (sin él, los demás ven uno al azar según el nick)
   // false = montado pero en pausa (mientras se ve el 2D): no dibuja, solo termina de preparar shaders
   active?: boolean
+  // En pausa pero sin soltar el lugar en la sala (el sampler abierto en el estudio: los demás siguen
+  // viendo a uno junto a la mesa, y los loops compartidos siguen llegando)
+  keepRoom?: boolean
   ref?: Ref<Ascii3DHandle>
 }
 
@@ -118,10 +124,15 @@ export default function Ascii3D({
   nick = "",
   look = null,
   active = true,
+  keepRoom = false,
   ref,
 }: Props) {
   const preloadRef = useRef(preload)
   const activeRef = useRef(active)
+  const keepRoomRef = useRef(keepRoom)
+  useEffect(() => {
+    keepRoomRef.current = keepRoom
+  }, [keepRoom])
   const wakeRef = useRef(false) // volvió a verse: hay que medir la pantalla de nuevo
   const wantVisit = useRef({ visit, entry }) // el viaje pedido (se lee junto con la escena)
   const calls = useRef({ onNear, onEnter, onLeave, onAction })
@@ -157,9 +168,12 @@ export default function Ascii3D({
   useEffect(() => {
     thirdRef.current = third
   }, [third])
-  // Correr (Shift, el joystick a fondo o el botón) y la pose: 0 de pie, 1 agachado, 2 sentado
+  // Correr (Shift, el joystick a fondo o el botón) y la pose: 0 de pie, 1 agachado, 2 sentado,
+  // y los gestos: 3 saluda, 4 baila, 5 celebra
   const [runOn, setRunOn] = useState(false)
   const [pose, setPose] = useState(0)
+  const en = useLang() === "en"
+  const t = (es: string, eng: string) => (en ? eng : es)
   const runRef = useRef({ toggle: false, shift: false, joyAt: 0 })
   const poseRef = useRef(0)
   useEffect(() => {
@@ -169,6 +183,12 @@ export default function Ascii3D({
     poseRef.current = pose
   }, [pose])
   const togglePose = (n: number) => setPose((v) => (v === n ? 0 : n))
+  // Saludar dura un momento; bailar y celebrar siguen hasta que uno se mueve o los vuelve a tocar
+  useEffect(() => {
+    if (pose !== 3) return
+    const id = setTimeout(() => setPose((v) => (v === 3 ? 0 : v)), 2600)
+    return () => clearTimeout(id)
+  }, [pose])
   useEffect(() => {
     nickRef.current = nick
     avatarLookRef.current = look
@@ -192,9 +212,16 @@ export default function Ascii3D({
     prev: 0,
     dir: 1,
   })
+  // El zoom de la cámara en las escenas para caminar (la rueda, el pellizco y + / -): 1 normal, menos
+  // acerca. En primera persona cierra el ángulo de visión; en tercera, acerca la cámara al avatar.
+  // Caminar queda para las teclas, la cruceta y el joystick
+  const viewRef = useRef(1)
+  const viewBy = (d: number) => {
+    viewRef.current = clamp(viewRef.current * Math.exp(-d), 0.5, 1.6)
+  }
   const zoomBy = (d: number) => {
-    // En las escenas para caminar la rueda no acerca: camina hacia donde se mira. Dándose la vuelta se
-    // camina de verdad hacia atrás (mirando para allá), no en reversa.
+    // En las escenas para caminar no acerca: camina hacia donde se mira. Dándose la vuelta se camina de
+    // verdad hacia atrás (mirando para allá), no en reversa.
     if (sceneRef.current.camera.walk) {
       if (lockRef.current) return
       // En un plano redondo se camina hacia donde se mira, a cualquier lado
@@ -315,6 +342,7 @@ export default function Ascii3D({
     let walk = 0
     let roamPos = { x: 0, z: 0 } // dónde se está en un plano redondo
     let roamY = 0 // la altura del piso ahí (walk.roam.floor), suavizada para la cámara
+    let hallAt = { x: 0, z: 0, yaw: 0 } // en el pasillo, dónde se está (para que los del mismo nivel lo vean)
     const placeRoam = (c: Scene3D["camera"]) => {
       roamPos = { x: c.target[0], z: c.target[2] - (c.walk?.start ?? 0) }
       // Cada quien aparece un poco corrido, así no quedan todos uno adentro del otro
@@ -348,6 +376,12 @@ export default function Ascii3D({
       mySay = { text, at: performance.now() }
       if (inRoomNow) link?.say(text)
     }
+    const onShareLoop = (e: Event) => link?.shareLoop((e as CustomEvent<Loop>).detail)
+    const onPlayLoop = (e: Event) => link?.play((e as CustomEvent<string | null>).detail)
+    // Una hallaca terminada: va a la mesa de la sala; sin sala, se cuenta solo acá
+    let myHallacas = 0
+    const onHallaca = () => void (link?.hallaca() || myHallacas++)
+    let dancedWith = false // el logro de bailar con alguien ya se pidió en esta visita
     let myStep = 0
     let myWalk = 0
     let thirdK = 0 // 0 primera persona, 1 tercera (suavizado)
@@ -355,6 +389,8 @@ export default function Ascii3D({
     let myPhase = 0 // el paso del avatar propio (radianes)
     let crouchK = 0 // agachado y sentado, suavizados (0..1)
     let sitK = 0
+    let emoteK = 0 // cuánto del gesto, y cuál (el último, mientras se apaga)
+    let myEmote = 0
     // Transición: "out" se mete en la escena actual, "in" aparece la nueva desde plano
     let phase: { kind: "in" | "out" | "none"; at: number } = { kind: "in", at: performance.now() }
     camera.want.zoom = ENTRY_ZOOM
@@ -551,12 +587,14 @@ export default function Ascii3D({
           // Corriendo, el doble; agachado, la mitad. Sentado no se camina: moverse lo levanta
           const rr = runRef.current
           const running = rr.toggle || rr.shift || now - rr.joyAt < 200
-          if (poseRef.current === 2 && Math.abs(roamRef.current) > 0.01) {
+          if (poseRef.current >= 2 && Math.abs(roamRef.current) > 0.01) {
             poseRef.current = 0
             setPose(0)
           }
           crouchK += ((poseRef.current === 1 ? 1 : 0) - crouchK) * ease(0.15)
           sitK += ((poseRef.current === 2 ? 1 : 0) - sitK) * ease(0.1)
+          if (poseRef.current >= 3) myEmote = poseRef.current
+          emoteK += ((poseRef.current >= 3 ? 1 : 0) - emoteK) * ease(0.15)
           const gait = poseRef.current === 1 ? CROUCH_X : running ? RUN_X : 1
           const maxStep = ((ROAM_SPEED * gait * (cam.walk.speed ?? 1)) / FPS) * fs
           let stepM = clamp(roamRef.current * ease(0.12), -maxStep, maxStep)
@@ -621,9 +659,10 @@ export default function Ascii3D({
           const eye: V3 = [px + Math.sin(walk * 1.1) * 0.04 * steady, roamY + cam.target[1] + bob * steady - low, pz]
           const tilt = pitch + THIRD_TILT * thirdK
           if (thirdK > 0.001) {
-            let back = THIRD_BACK
+            const far = THIRD_BACK * viewRef.current
+            let back = far
             if (roam.floor) {
-              for (let d = 0.3; d <= THIRD_BACK; d += 0.15) {
+              for (let d = 0.3; d <= far; d += 0.15) {
                 const h = roam.floor(px + Math.sin(face) * d, pz + Math.cos(face) * d)
                 if (h === null || Math.abs(h - roamY) > 0.6) {
                   back = Math.max(0.6, d - 0.3)
@@ -640,7 +679,7 @@ export default function Ascii3D({
             ]
             for (let k = 0; k < 3; k++) eye[k] += (orbit[k] - eye[k]) * thirdK
           }
-          camera.firstPerson(eye, face, tilt, cam.walk.fov)
+          camera.firstPerson(eye, face, tilt, cam.walk.fov * (1 + (Math.min(viewRef.current, 1.25) - 1) * steady))
           if (roam.exitAt) {
             const left = Math.hypot(roamPos.x - roam.exitAt[0], roamPos.z - roam.exitAt[1]) - (roam.exitR ?? 2)
             if (cam.walk.flash) staticAmt = Math.max(staticAmt, clamp(1 - left / cam.walk.flash, 0, 1))
@@ -654,7 +693,11 @@ export default function Ascii3D({
         // Frente a una puerta con luz se queda quieto, esperando
         // (hacia donde se mira: si se mira la pared no se avanza, si se mira atrás se va para atrás)
         if (!reduced && !lockRef.current && stopRef.current.held === null) walkRef.current += (cam.walk.drift / FPS) * fs * Math.cos(yaw)
+        const walkBefore = walk
         walk += (walkRef.current - walk) * ease(0.08)
+        // Para el avatar que ven los demás: el paso sigue a lo caminado
+        myStep += Math.abs(walk - walkBefore)
+        myPhase += Math.abs(walk - walkBefore) * STRIDE
         // Al salir se empuja un poco hacia donde se mira (antes eran 27 m: en la escalera daba varias vueltas y parpadeaba)
         const push = walk + rush * 3 * Math.cos(face)
         let along = (((push % L) + L) % L)
@@ -682,8 +725,9 @@ export default function Ascii3D({
           const tz = pb[2] - pa[2]
           const heading = Math.atan2(-tx, -tz)
           const slope = Math.atan2(pb[1] - pa[1], Math.hypot(tx, tz))
-          camera.firstPerson([p0[0] + Math.sin(walk * 1.1) * 0.04, p0[1] + cam.target[1] + bob, p0[2]], heading + face, pitch - slope * 0.5, cam.walk.fov)
-        } else camera.firstPerson([cam.target[0] + Math.sin(walk * 1.1) * 0.04 + ax, cam.target[1] + lift + bob, cam.target[2] - along], face, pitch, cam.walk.fov)
+          camera.firstPerson([p0[0] + Math.sin(walk * 1.1) * 0.04, p0[1] + cam.target[1] + bob, p0[2]], heading + face, pitch - slope * 0.5, cam.walk.fov * Math.min(viewRef.current, 1.25))
+        } else camera.firstPerson([cam.target[0] + Math.sin(walk * 1.1) * 0.04 + ax, cam.target[1] + lift + bob, cam.target[2] - along], face, pitch, cam.walk.fov * Math.min(viewRef.current, 1.25))
+        hallAt = { x: cam.target[0] + ax, z: cam.target[2] - along, yaw: face }
         // Al cruzar el final (la puerta) todo se vuelve estática y se reaparece al principio
         if (cam.walk.flash) {
           const f = cam.walk.flash
@@ -800,8 +844,11 @@ export default function Ascii3D({
       // En las otras escenas: la puerta de vuelta al pasillo (no mientras se entra o se sale, ni desde atrás)
       const ex = cam.exitDoor
       let exAt: V3 | null = null
+      // Qué tan cerca se está se mide desde uno: en un plano redondo, desde el avatar (en tercera persona
+      // la cámara queda unos metros atrás)
+      const here: V3 = cam.walk?.roam ? [roamPos.x, roamY + cam.target[1], roamPos.z] : ro
       if (ex && phase.kind === "none" && !exited) {
-        const exD = sub(ex.at, ro)
+        const exD = sub(ex.at, here)
         const len = Math.hypot(exD[0], exD[1], exD[2])
         const f = ex.facing
         // Solo frente a la puerta: cerca, y si tiene frente, mirándola de ese lado (no de costado ni de lejos)
@@ -812,7 +859,7 @@ export default function Ascii3D({
       const act = cam.action
       let actAt: V3 | null = null
       if (act && phase.kind === "none" && !exited) {
-        const d = sub(act.at, ro)
+        const d = sub(act.at, here)
         if (Math.hypot(d[0], d[1], d[2]) <= act.near) actAt = act.at
       }
       actionShown = pin(actionBtnRef.current, actAt, actionShown)
@@ -820,18 +867,30 @@ export default function Ascii3D({
       // Los avatares del cuadro: las personas de la sala y, para probar, los bots
       const dt = fs / FPS
       stepBots(bots, dt)
-      // Salas en vivo: solo en planos redondos con avatares, ya adentro (no mientras se sale)
-      const inRoom = !!sc.avatars && !!cam.walk?.roam && phase.kind !== "out"
+      // Salas en vivo: en los planos redondos y en el pasillo (una sala por nivel), ya adentro (no mientras se sale)
+      const hall = !!cam.doors && !cam.walk?.roam
+      const inRoom = !!sc.avatars && (!!cam.walk?.roam || hall) && phase.kind !== "out"
       inRoomNow = inRoom
-      link?.want(inRoom ? sc.id : null, nickRef.current, avatarLookRef.current)
+      link?.want(inRoom ? (hall ? `${sc.id}${level}` : sc.id) : null, nickRef.current, avatarLookRef.current)
       myWalk += (clamp(myStep / dt / ROAM_SPEED, 0, 2) - myWalk) * ease(0.3) // 1 caminando, 2 corriendo
       myStep = 0
-      if (inRoom) link?.send(now, { x: roamPos.x, y: roamY, z: roamPos.z, yaw: charYaw, walk: myWalk, pose: poseRef.current })
+      if (inRoom)
+        link?.send(
+          now,
+          hall
+            ? { x: hallAt.x, y: 0, z: hallAt.z, yaw: hallAt.yaw, walk: myWalk, pose: poseRef.current }
+            : { x: roamPos.x, y: roamY, z: roamPos.z, yaw: charYaw, walk: myWalk, pose: poseRef.current },
+        )
       const people = link?.avatars(dt) ?? []
+      // Logro: bailar al lado de otra persona que también baila (los bots no cuentan)
+      if (!dancedWith && poseRef.current === 4 && people.some((o) => o.pose === 4 && Math.hypot(o.pos[0] - (hall ? hallAt.x : roamPos.x), o.pos[2] - (hall ? hallAt.z : roamPos.z)) < 3)) {
+        dancedWith = true
+        unlockFeat("bailar")
+      }
       // En tercera persona, uno mismo también (ya lejos de la cámara, para no verse desde adentro)
       const me: Avatar[] =
         sc.avatars && cam.walk?.roam && phase.kind !== "out" && thirdK > 0.35
-          ? [{ pos: [roamPos.x, roamY, roamPos.z], yaw: charYaw, look: avatarLookRef.current ?? lookOf(nickRef.current || "anon"), walk: myWalk, phase: myPhase, seed: 0.5, crouch: crouchK, sit: sitK }]
+          ? [{ pos: [roamPos.x, roamY, roamPos.z], yaw: charYaw, look: avatarLookRef.current ?? lookOf(nickRef.current || "anon"), walk: myWalk, phase: myPhase, seed: 0.5, crouch: crouchK, sit: sitK, emote: myEmote, emoteK }]
           : []
       const crowd: Avatar[] = me.length || people.length ? [...me, ...people, ...bots].slice(0, MAX_AVATARS) : bots
       if (sc.avatars && crowd.length && phase.kind !== "out") {
@@ -877,6 +936,7 @@ export default function Ascii3D({
       program.f1("uFogW", wea.fog)
       program.f1("uFlash", sky.flash)
       program.f1("uLevel", level)
+      program.f1("uCount", Math.max(link?.hallacas() ?? 0, myHallacas))
       program.f1("uDoor", door ? door.n : -1)
       program.f1("uOpen", open)
       const sp = scare?.pos ?? [0, 0, 0]
@@ -904,7 +964,7 @@ export default function Ascii3D({
       }
       // Sobre la cabeza de cada persona, su nick (los bots no tienen), más tenue de lejos; y encima, lo
       // último que dijo en el chat, un rato. La burbuja propia se ve en tercera persona (sobre el avatar)
-      const heads: (Avatar & { nick: string; say?: Said })[] =
+      const heads: (Avatar & { nick: string; say?: Said; pose?: number })[] =
         me.length && mySay && now - mySay.at < sayLife(mySay.text) ? [...people, { ...me[0], nick: "", say: mySay }] : people
       if (sc.avatars && heads.length && phase.kind !== "out" && staticAmt < 0.5) {
         const ctx = film.ctx
@@ -918,13 +978,15 @@ export default function Ascii3D({
           const near = clamp((16 - far) / 6, 0, 1)
           let tip = sp.y
           if (o.nick) {
-            // Con contorno oscuro: se lee también sobre los cielos claros (la cresta al atardecer)
+            // Con contorno oscuro: se lee también sobre los cielos claros (la cresta al atardecer). Quien
+            // está tocando el sampler lleva una nota
+            const label = o.pose === 6 ? `♪ ${o.nick}` : o.nick
             ctx.textAlign = "center"
             ctx.lineWidth = 2
             ctx.strokeStyle = rgb([20, 16, 31], 0.9 * near)
-            ctx.strokeText(o.nick, sp.x, sp.y - film.lh)
+            ctx.strokeText(label, sp.x, sp.y - film.lh)
             ctx.fillStyle = rgb([235, 225, 245], 0.9 * near)
-            ctx.fillText(o.nick, sp.x, sp.y - film.lh)
+            ctx.fillText(label, sp.x, sp.y - film.lh)
             ctx.textAlign = "start"
             tip -= film.lh
           }
@@ -937,8 +999,11 @@ export default function Ascii3D({
     const loop = (now: number) => {
       frame = requestAnimationFrame(loop)
       if (!activeRef.current) {
-        link?.want(null, "", null) // en 2D (o con el sampler abierto) no se ocupa lugar en la sala
-        inRoomNow = false
+        // En 2D no se ocupa lugar en la sala; con el sampler abierto en el estudio sí (keepRoom)
+        if (!keepRoomRef.current) {
+          link?.want(null, "", null)
+          inRoomNow = false
+        } else if (inRoomNow) link?.send(now, { x: roamPos.x, y: roamY, z: roamPos.z, yaw: charYaw, walk: 0, pose: 6 }) // tocando el sampler
         // En pausa: no se dibuja nada; con compilación en paralelo se siguen preparando las escenas
         if (parallel && now >= preloadAt) {
           wanted().forEach((s) => ready(s, false))
@@ -977,9 +1042,11 @@ export default function Ascii3D({
       }
     }
 
-    // --- Controles: arrastrar para mirar, rueda o pinza para entrar ---
+    // --- Controles: arrastrar para mirar; rueda o pellizco, el zoom de la cámara ---
     const pointers = new Map<number, { x: number; y: number }>()
     let pinch = 0
+    // La rueda, el pellizco y + / -: caminando, el zoom de la cámara; en las demás escenas, acercarse
+    const zoomView = (d: number) => (sceneRef.current.camera.walk ? viewBy(d) : zoomBy(d))
     const look = (dx: number, dy: number) => {
       camera.look(dx, dy, sceneRef.current.camera)
     }
@@ -997,7 +1064,7 @@ export default function Ascii3D({
         p.y = e.clientY
         const [a, b] = [...pointers.values()]
         const d = Math.hypot(a.x - b.x, a.y - b.y)
-        if (pinch) zoomBy((d - pinch) * 0.004)
+        if (pinch) zoomView((d - pinch) * 0.004)
         pinch = d
         return
       }
@@ -1012,7 +1079,7 @@ export default function Ascii3D({
     }
     const onWheel = (e: WheelEvent) => {
       e.preventDefault()
-      zoomBy(-e.deltaY * 0.0012)
+      zoomView(-e.deltaY * 0.0012)
     }
     const onKeyUp = (e: KeyboardEvent) => {
       if (e.key === "Shift") runRef.current.shift = false
@@ -1026,8 +1093,10 @@ export default function Ascii3D({
       if (e.key === "Shift") runRef.current.shift = true
       else if (free && k === "c") togglePose(1)
       else if (free && k === "x") togglePose(2)
-      else if (e.key === "+" || e.key === "=") zoomBy(0.12)
-      else if (e.key === "-") zoomBy(-0.12)
+      // Los gestos también en el pasillo (ahí los ven los del mismo nivel)
+      else if ((free || (!!sceneRef.current.avatars && !!sceneRef.current.camera.doors)) && (k === "1" || k === "2" || k === "3")) togglePose(2 + Number(k))
+      else if (e.key === "+" || e.key === "=") zoomView(0.12)
+      else if (e.key === "-") zoomView(-0.12)
       else if (e.key === "ArrowLeft" || (walking && k === "a")) look(-40, 0)
       else if (e.key === "ArrowRight" || (walking && k === "d")) look(40, 0)
       // Caminando, arriba y abajo mueven (W/S también); en las demás escenas inclinan la vista
@@ -1058,6 +1127,9 @@ export default function Ascii3D({
     window.addEventListener("keyup", onKeyUp)
     window.addEventListener("blur", onBlur)
     window.addEventListener(SAY_EVENT, onSay)
+    window.addEventListener(SHARE_LOOP_EVENT, onShareLoop)
+    window.addEventListener(PLAY_LOOP_EVENT, onPlayLoop)
+    window.addEventListener(HALLACA_EVENT, onHallaca)
 
     resize()
     window.addEventListener("resize", resize)
@@ -1072,6 +1144,9 @@ export default function Ascii3D({
       window.removeEventListener("keyup", onKeyUp)
       window.removeEventListener("blur", onBlur)
       window.removeEventListener(SAY_EVENT, onSay)
+      window.removeEventListener(SHARE_LOOP_EVENT, onShareLoop)
+      window.removeEventListener(PLAY_LOOP_EVENT, onPlayLoop)
+      window.removeEventListener(HALLACA_EVENT, onHallaca)
       window.removeEventListener("touchend", sfx.unlock, { capture: true })
       document.removeEventListener("gesturestart", noGesture)
       layer.removeEventListener("pointerdown", onDown)
@@ -1095,29 +1170,29 @@ export default function Ascii3D({
       </div>
       <div ref={layerRef} aria-hidden="true" className="absolute inset-0 cursor-grab touch-none select-none active:cursor-grabbing" />
       <p ref={failRef} hidden className="absolute inset-x-0 top-1/2 text-center font-mono text-xs text-white/60">
-        este navegador no puede dibujar en 3d
+        {t("este navegador no puede dibujar en 3d", "this browser can't draw in 3d")}
       </p>
       {/* Siempre montado (el motor lo muestra y lo mueve); solo aparece al lado de una puerta con luz */}
       <button
         ref={doorBtnRef}
         type="button"
         onClick={() => void (openReq.current = true)}
-        aria-label="Abrir la puerta"
+        aria-label={t("Abrir la puerta", "Open the door")}
         style={{ position: "absolute", left: 0, top: 0, visibility: "hidden" }}
         className="ts-px-btn ts-px-btn--primary ts-os pointer-events-auto z-20 h-7 gap-1.5 px-2.5 lowercase will-change-transform"
       >
-        abrir puerta
+        {t("abrir puerta", "open door")}
         <PixelIcon name="right" className="h-2.5 w-2.5" />
       </button>
       <button
         ref={exitBtnRef}
         type="button"
         onClick={() => calls.current.onLeave?.()}
-        aria-label="Volver al pasillo por la puerta"
+        aria-label={t("Volver al pasillo por la puerta", "Go back to the hallway through the door")}
         style={{ position: "absolute", left: 0, top: 0, visibility: "hidden" }}
         className="ts-px-btn ts-px-btn--primary ts-os pointer-events-auto z-20 h-7 gap-1.5 px-2.5 lowercase will-change-transform"
       >
-        volver al pasillo
+        {t("volver al pasillo", "back to the hallway")}
         <PixelIcon name="right" className="h-2.5 w-2.5" />
       </button>
       <button
@@ -1127,7 +1202,7 @@ export default function Ascii3D({
         style={{ position: "absolute", left: 0, top: 0, visibility: "hidden" }}
         className="ts-px-btn ts-px-btn--primary ts-os pointer-events-auto z-20 h-7 gap-1.5 px-2.5 lowercase will-change-transform"
       >
-        {scene.camera.action?.label ?? "usar"}
+        {(en ? scene.en.action : scene.camera.action?.label) ?? t("usar", "use")}
       </button>
 
       <div className={`pointer-events-none absolute z-20 flex flex-col gap-2 ${controlsClassName}`}>
@@ -1137,31 +1212,41 @@ export default function Ascii3D({
         <div className="flex items-end gap-3">
           <div className="grid grid-cols-3 gap-1 pointer-coarse:hidden">
             <span />
-            <HoldButton icon="up" label={scene.camera.walk ? "Avanzar" : "Acercarse"} onStep={() => zoomBy(DPAD_MOVE)} onTap={() => zoomBy(0.2)} />
+            <HoldButton icon="up" label={scene.camera.walk ? t("Avanzar", "Walk forward") : t("Acercarse", "Move closer")} onStep={() => zoomBy(DPAD_MOVE)} onTap={() => zoomBy(0.2)} />
             <span />
-            <HoldButton icon="left" label="Girar a la izquierda" onStep={() => lookRef.current(-DPAD_TURN, 0)} onTap={() => lookRef.current(-40, 0)} />
-            <HoldButton icon="down" label={scene.camera.walk ? "Retroceder" : "Alejarse"} onStep={() => zoomBy(-DPAD_MOVE)} onTap={() => zoomBy(-0.2)} />
-            <HoldButton icon="right" label="Girar a la derecha" onStep={() => lookRef.current(DPAD_TURN, 0)} onTap={() => lookRef.current(40, 0)} />
+            <HoldButton icon="left" label={t("Girar a la izquierda", "Turn left")} onStep={() => lookRef.current(-DPAD_TURN, 0)} onTap={() => lookRef.current(-40, 0)} />
+            <HoldButton icon="down" label={scene.camera.walk ? t("Retroceder", "Walk back") : t("Alejarse", "Move away")} onStep={() => zoomBy(-DPAD_MOVE)} onTap={() => zoomBy(-0.2)} />
+            <HoldButton icon="right" label={t("Girar a la derecha", "Turn right")} onStep={() => lookRef.current(DPAD_TURN, 0)} onTap={() => lookRef.current(40, 0)} />
           </div>
           <Joystick
-            label={scene.camera.walk ? "Joystick: arriba avanza, abajo retrocede, a los lados gira" : "Joystick: arriba acerca, abajo aleja, a los lados gira"}
+            label={
+              scene.camera.walk
+                ? t("Joystick: arriba avanza, abajo retrocede, a los lados gira", "Joystick: up walks forward, down walks back, sideways turns")
+                : t("Joystick: arriba acerca, abajo aleja, a los lados gira", "Joystick: up moves closer, down moves away, sideways turns")
+            }
             onMove={(x, y, dt) => {
               if (y < -0.8) runRef.current.joyAt = performance.now() // a fondo hacia adelante, corre
               if (y) zoomBy(-y * PAD_MOVE * dt)
               if (x) lookRef.current(x * PAD_TURN * dt, 0)
             }}
           />
-          {/* Arriba: correr, agacharse, sentarse; abajo: darse la vuelta y la cámara */}
+          {/* Arriba: correr, agacharse, sentarse y los gestos (saludar, bailar, celebrar); abajo: darse la vuelta y la cámara */}
           <div className="flex flex-col items-center gap-1">
-            {scene.avatars && scene.camera.walk?.roam && (
-              <div className="flex gap-1">
+            {scene.avatars && (scene.camera.walk?.roam || scene.camera.doors) && (
+              <div className="grid grid-cols-3 gap-1">
                 {(
                   [
-                    ["run", "Correr (Shift)", runOn, () => setRunOn((v) => !v)],
-                    ["crouch", "Agacharse (C)", pose === 1, () => togglePose(1)],
-                    ["sit", "Sentarse (X)", pose === 2, () => togglePose(2)],
+                    ["run", t("Correr (Shift)", "Run (Shift)"), runOn, () => setRunOn((v) => !v)],
+                    ["crouch", t("Agacharse (C)", "Crouch (C)"), pose === 1, () => togglePose(1)],
+                    ["sit", t("Sentarse (X)", "Sit down (X)"), pose === 2, () => togglePose(2)],
+                    ["wave", t("Saludar (1)", "Wave (1)"), pose === 3, () => togglePose(3)],
+                    ["dance", t("Bailar (2)", "Dance (2)"), pose === 4, () => togglePose(4)],
+                    ["cheer", t("Celebrar (3)", "Cheer (3)"), pose === 5, () => togglePose(5)],
                   ] as const
-                ).map(([icon, label, on, act]) => (
+                )
+                  // En el pasillo no hay tercera persona ni piso libre: solo los gestos
+                  .filter(([icon]) => scene.camera.walk?.roam || icon === "wave" || icon === "dance" || icon === "cheer")
+                  .map(([icon, label, on, act]) => (
                   <button
                     key={icon}
                     type="button"
@@ -1182,8 +1267,8 @@ export default function Ascii3D({
                   type="button"
                   onClick={turnAround}
                   className="ts-px-btn pointer-events-auto h-8 w-8"
-                  aria-label="Darse la vuelta"
-                  title="Darse la vuelta"
+                  aria-label={t("Darse la vuelta", "Turn around")}
+                  title={t("Darse la vuelta", "Turn around")}
                 >
                   <PixelIcon name="turn" className="h-3 w-3" />
                 </button>
@@ -1194,8 +1279,8 @@ export default function Ascii3D({
                   onClick={() => setThird((v) => !v)}
                   aria-pressed={third}
                   className="ts-px-btn pointer-events-auto h-8 w-8"
-                  aria-label={third ? "Volver a primera persona" : "Verte en tercera persona"}
-                  title={third ? "Primera persona" : "Tercera persona"}
+                  aria-label={third ? t("Volver a primera persona", "Back to first person") : t("Verte en tercera persona", "See yourself in third person")}
+                  title={third ? t("Primera persona", "First person") : t("Tercera persona", "Third person")}
                 >
                   <PixelIcon name={third ? "eye" : "person"} className="h-3 w-3" />
                 </button>

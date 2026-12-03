@@ -232,11 +232,29 @@ vec3 shade(vec3 p, vec3 n, vec3 rd, float m, float ao) {
 }
 `
 
+// El piso de la isla (el mismo elipsoide del shader, sin el ruido): null en el agua, en las palmeras,
+// la tele y la puerta, que no se atraviesan
+const ISLE_BLOCK: [number, number, number][] = [
+  [-2.3, -0.9, 0.35],
+  [-0.9, -2.0, 0.35],
+  [2.6, -1.0, 0.35],
+  [2.1, 1.3, 0.55], // la puerta
+]
+const isleFloor = (x: number, z: number) => {
+  const k = 1 - (x / 5.5) ** 2 - (z / 4.2) ** 2
+  const h = k > 0 ? -0.9 + 1.6 * Math.sqrt(k) : -1
+  if (h < 0.12) return null
+  if (Math.abs(x - 0.7) < 0.8 && Math.abs(z - 0.9) < 0.65) return null // la tele
+  if (ISLE_BLOCK.some(([bx, bz, r]) => Math.hypot(x - bx, z - bz) < r)) return null
+  return h
+}
+
 export const ISLAND: Scene3D = {
   id: "isla",
   name: "isla",
   label: "la isla",
   blurb: "espacio 03 · la tele sigue prendida; los delfines saltan y una ballena sale a respirar",
+  en: { name: "island", blurb: "space 03 · the tv is still on; dolphins jump and a whale comes up for air" },
   glsl: island,
   exposure: 1.15,
   nightBoost: 0.9,
@@ -244,5 +262,16 @@ export const ISLAND: Scene3D = {
   grade: 0.2,
   outdoor: true,
   weather: true,
-  camera: { target: [0, 1, 0], yaw: 0.15, pitch: 0.18, frame: 6.5, clip: 40, pitchRange: [0.02, 1.1], exitDoor: { at: [2.1, 1.25, 1.3], facing: [-0.6, 0, 0.8] } },
+  avatars: true,
+  // Se camina por la isla: se llega por la puerta, mirando hacia las palmeras y la tele
+  camera: {
+    target: [1.3, 1.6, 2.3],
+    yaw: 0.51,
+    pitch: 0.1,
+    frame: 1.4,
+    clip: 1e4,
+    pitchRange: [-1.2, 1.2],
+    walk: { drift: 0, loop: 30, fov: 72, roam: { center: [0, 0], radius: 5.5, floor: isleFloor } },
+    exitDoor: { at: [2.1, 1.25, 1.3], facing: [-0.6, 0, 0.8] },
+  },
 }

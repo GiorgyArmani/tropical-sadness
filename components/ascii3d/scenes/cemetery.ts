@@ -191,24 +191,47 @@ vec3 shade(vec3 p, vec3 n, vec3 rd, float m, float ao) {
 }
 `
 
+// El piso (gy del shader) dentro de la reja; null en la cripta, las lápidas, las palmeras y las calabazas
+const gy = (x: number, z: number) => -0.9 + 1.6 * Math.sqrt(Math.max(0, 1 - (x / 5.5) ** 2 - (z / 4.2) ** 2))
+const CEM_BLOCK: [number, number, number][] = [
+  ...Array.from({ length: 6 }, (_, i): [number, number, number] => {
+    const a = -1.15 + i * 0.46
+    const rr = 2.35 + (i % 2) * 0.75
+    return [Math.sin(a) * rr, Math.cos(a) * rr * 0.7 - 0.2, 0.35]
+  }),
+  ...Array.from({ length: 4 }, (_, i): [number, number, number] => [-1.6 + i * 1.1, 1.6 + Math.sin(i * 2.3) * 0.5, 0.3]),
+  [-2.6, -1.6, 0.3],
+  [2.5, -1.9, 0.3],
+]
+const cemFloor = (x: number, z: number) => {
+  if ((x / 4.7) ** 2 + (z / 3.5) ** 2 > 0.9) return null // la reja
+  if (Math.abs(x) < 1.25 && z > -2.25 && z < -0.25) return null // la cripta
+  if (CEM_BLOCK.some(([bx, bz, r]) => Math.hypot(x - bx, z - bz) < r)) return null
+  return gy(x, z)
+}
+
 export const CEMETERY: Scene3D = {
   id: "cementerio",
   name: "cementerio",
   label: "el cementerio",
   blurb: "espacio 04 · las velas no se apagan",
+  en: { name: "cemetery", blurb: "space 04 · the candles never go out" },
   glsl: cemetery,
   exposure: 1.8,
   saturation: 0.85,
   grade: 0.25,
   outdoor: true,
   weather: true,
+  avatars: true,
+  // Se camina entre las lápidas: se llega junto a la reja, de frente a la cripta (su puerta es la vuelta)
   camera: {
-    target: [0, 0.9, -0.3],
-    yaw: 0.1,
-    pitch: 0.22,
-    frame: 5.5,
-    clip: 40,
-    pitchRange: [0.02, 1.1],
+    target: [0, 1.6, 2.7],
+    yaw: 0,
+    pitch: 0.12,
+    frame: 1.4,
+    clip: 1e4,
+    pitchRange: [-1.2, 1.2],
+    walk: { drift: 0, loop: 30, fov: 72, roam: { center: [0, 0], radius: 4.6, floor: cemFloor } },
     exitDoor: { at: [0, 1.12, -0.3], facing: [0, 0, 1] }, // la puerta de la cripta
   },
 }

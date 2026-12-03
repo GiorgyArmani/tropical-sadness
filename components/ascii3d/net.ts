@@ -8,13 +8,15 @@
 import { STRIDE, cleanLook, lookOf, type Avatar, type Look } from "./engine/avatars"
 import type { V3 } from "./engine/camera"
 import { SAY_MAX, type Said } from "./bubbles"
+import { addRoomLoop, cleanLoop, setOnAir, setRoomLoops, type Loop, type OnAir, type RoomLoop } from "../sampler/shared"
 
 const SEND_MS = 200
 const FOLLOW = 10 // qué tan rápido el avatar alcanza la última posición recibida (por segundo)
 const RETRY_MS = [1000, 3000, 8000, 20000, 30000]
 
 type Remote = Avatar & { id: number; nick: string; target: V3; targetYaw: number; targetWalk: number; pose: number; say?: Said }
-// walk: 0 quieto, 1 caminando, 2 corriendo; pose: 0 de pie, 1 agachado, 2 sentado
+// walk: 0 quieto, 1 caminando, 2 corriendo; pose: 0 de pie, 1 agachado, 2 sentado, 3 saluda, 4 baila, 5 celebra,
+// 6 tocando el sampler (se ve una nota junto a su nombre)
 export type Pose = { x: number; y: number; z: number; yaw: number; walk: number; pose: number }
 
 export const createRoomLink = (url: string) => {
@@ -22,6 +24,7 @@ export const createRoomLink = (url: string) => {
   let scene: string | null = null // la escena donde se quiere estar (null = desconectado)
   let nick = ""
   let look: Look | null = null // el avatar armado; sin él, uno al azar según el nick
+  let hallacas = 0 // las de la mesa de la navidad, que cuenta el servidor
   let joined = "" // escena + nick que el servidor ya conoce
   let retry = 0
   let retryTimer: ReturnType<typeof setTimeout> | undefined
@@ -37,6 +40,16 @@ export const createRoomLink = (url: string) => {
     joined = key()
     lastPose = "" // en la sala nueva hay que volver a decir dónde se está
     others.clear()
+    hallacas = 0
+    setRoomLoops(false) // los loops compartidos son de cada sala: llegan con la bienvenida
+  }
+  // Lo que suena en los parlantes de la sala: qué loop y quién lo puso
+  const onAirOf = (v: { key?: unknown; nick?: unknown } | null | undefined): OnAir =>
+    v && typeof v.key === "string" && typeof v.nick === "string" ? { key: v.key, nick: v.nick } : null
+  // Un loop compartido que llega del servidor (se revisa igual: viene de otra persona)
+  const sharedOf = (m: { key?: unknown; nick?: unknown; loop?: unknown }): RoomLoop | null => {
+    const loop = cleanLoop(m.loop)
+    return loop && typeof m.key === "string" && typeof m.nick === "string" ? { key: m.key, nick: m.nick, loop } : null
   }
 
   const upsert = (m: { id: number; nick?: string; look?: unknown; x?: number; y?: number; z?: number; yaw?: number; walk?: number; pose?: number }) => {
@@ -64,6 +77,8 @@ export const createRoomLink = (url: string) => {
       retry = 0
       others.clear()
       for (const p of m.players ?? []) upsert(p)
+      hallacas = typeof m.hallacas === "number" ? m.hallacas : 0
+      setRoomLoops(true, (Array.isArray(m.loops) ? m.loops : []).map(sharedOf).filter((l: RoomLoop | null): l is RoomLoop => !!l), onAirOf(m.playing))
     } else if (m.t === "join") upsert(m)
     else if (m.t === "leave") others.delete(m.id)
     else if (m.t === "s") {
@@ -75,6 +90,13 @@ export const createRoomLink = (url: string) => {
         o.targetWalk = walk
         o.pose = pose ?? 0 // un servidor viejo no la manda
       }
+    } else if (m.t === "hallaca") {
+      if (typeof m.n === "number") hallacas = m.n
+    } else if (m.t === "play") {
+      setOnAir(onAirOf(m))
+    } else if (m.t === "loop") {
+      const l = sharedOf(m)
+      if (l) addRoomLoop(l)
     } else if (m.t === "say") {
       // Alguien de la sala escribió en el chat: se ve un rato sobre su avatar
       const o = others.get(m.id)
@@ -93,6 +115,7 @@ export const createRoomLink = (url: string) => {
       ws = null
       joined = ""
       others.clear()
+      setRoomLoops(false)
       if (closed || !scene || document.hidden) return
       clearTimeout(retryTimer)
       retryTimer = setTimeout(connect, RETRY_MS[Math.min(retry++, RETRY_MS.length - 1)])
@@ -105,6 +128,7 @@ export const createRoomLink = (url: string) => {
     ws = null
     joined = ""
     others.clear()
+    setRoomLoops(false)
     sock?.close()
   }
 
@@ -150,8 +174,26 @@ export const createRoomLink = (url: string) => {
       if (ws?.readyState !== WebSocket.OPEN || !joined) return
       ws.send(JSON.stringify({ t: "say", text: text.slice(0, SAY_MAX) }))
     },
+    // Un loop del sampler para los demás de la sala (vuelve también a uno, con la lista)
+    shareLoop(loop: Loop) {
+      if (ws?.readyState !== WebSocket.OPEN || !joined) return
+      ws.send(JSON.stringify({ t: "loop", loop }))
+    },
+    // Una hallaca terminada va a la mesa de la sala (false: no hay sala, se cuenta solo acá)
+    hallaca() {
+      if (ws?.readyState !== WebSocket.OPEN || !joined) return false
+      ws.send(JSON.stringify({ t: "hallaca" }))
+      return true
+    },
+    // Cuántas hay en la mesa
+    hallacas: () => hallacas,
+    // Pone un loop de la sala en los parlantes, para todos (null: los apaga)
+    play(key: string | null) {
+      if (ws?.readyState !== WebSocket.OPEN || !joined) return
+      ws.send(JSON.stringify({ t: "play", key }))
+    },
     // Los demás, suavizados hasta este cuadro (dt en segundos)
-    avatars(dt: number): (Avatar & { nick: string; say?: Said })[] {
+    avatars(dt: number): (Avatar & { nick: string; say?: Said; pose: number })[] {
       const k = 1 - Math.exp(-FOLLOW * dt)
       for (const o of others.values()) {
         const dx = o.target[0] - o.pos[0]
@@ -169,6 +211,9 @@ export const createRoomLink = (url: string) => {
         o.walk += (o.targetWalk - o.walk) * k
         o.crouch = (o.crouch ?? 0) + ((o.pose === 1 ? 1 : 0) - (o.crouch ?? 0)) * k
         o.sit = (o.sit ?? 0) + ((o.pose === 2 ? 1 : 0) - (o.sit ?? 0)) * k
+        const gesture = o.pose >= 3 && o.pose <= 5
+        if (gesture) o.emote = o.pose // al terminar se apaga el último gesto
+        o.emoteK = (o.emoteK ?? 0) + ((gesture ? 1 : 0) - (o.emoteK ?? 0)) * k
       }
       return [...others.values()]
     },

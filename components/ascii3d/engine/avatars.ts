@@ -37,15 +37,17 @@ export type Look = {
   cloth: number
   hairColor: number
   glow: number
+  hand?: number // lo que lleva en la mano (0 nada, 1 una hallaca): se gana haciendo una en la navidad
 }
 
 export const LOOK_PARTS = {
   body: ["femenino", "masculino"],
   hair: ["largo", "corto", "moño", "velo", "coletas", "melena"],
   dress: ["vestido", "túnica", "espectro", "pantalón", "falda"],
-  wings: ["sin alas", "plumas", "dragón", "de luz", "hada", "espinas", "capa"],
-  crown: ["nada", "aureola", "cuernos", "caído", "cuernos finos", "orejas de elfo"],
+  wings: ["sin alas", "plumas", "dragón", "de luz", "hada", "espinas", "capa", "bufanda"],
+  crown: ["nada", "aureola", "cuernos", "caído", "cuernos finos", "orejas de elfo", "gorro navideño", "astas de reno"],
   tail: ["sin cola", "cola"],
+  hand: ["nada", "hallaca"],
 } as const
 
 type Swatch = { name: string; rgb: V3 }
@@ -92,6 +94,7 @@ export const LOOK_LIMITS: Record<keyof Look, number> = {
   wings: LOOK_PARTS.wings.length,
   crown: LOOK_PARTS.crown.length,
   tail: LOOK_PARTS.tail.length,
+  hand: LOOK_PARTS.hand.length,
   skin: LOOK_COLORS.skin.length,
   cloth: LOOK_COLORS.cloth.length,
   hairColor: LOOK_COLORS.hairColor.length,
@@ -149,7 +152,7 @@ export const cleanLook = (v: unknown): Look | null => {
   if (!v || typeof v !== "object") return null
   const out = {} as Look
   for (const k of KEYS) {
-    const x = (v as Record<string, unknown>)[k]
+    const x = (v as Record<string, unknown>)[k] ?? (k === "hand" ? 0 : undefined) // los avatares de antes no traen la mano
     if (!Number.isInteger(x) || (x as number) < 0 || (x as number) >= LOOK_LIMITS[k]) return null
     out[k] = x as number
   }
@@ -173,7 +176,7 @@ export const lookOf = (nick: string) => {
 }
 
 // Las partes en un solo número para el shader (avDigit lo desarma)
-const lookCode = (l: Look) => l.hair + 8 * l.dress + 64 * l.wings + 512 * l.crown + 4096 * l.tail + 8192 * l.body
+const lookCode = (l: Look) => l.hair + 8 * l.dress + 64 * l.wings + 512 * l.crown + 4096 * l.tail + 8192 * l.body + 16384 * (l.hand ?? 0)
 
 export type Avatar = {
   pos: V3 // los pies (en el piso, aunque flote)
@@ -184,6 +187,8 @@ export type Avatar = {
   seed: number // desfasa el vuelo, el aleteo y los pliegues entre avatares
   crouch?: number // 0 de pie, 1 agachado (suavizado)
   sit?: number // 0 de pie, 1 sentado en el piso (suavizado)
+  emote?: number // el gesto: 3 saluda, 4 baila, 5 celebra (el último, aunque ya se esté apagando)
+  emoteK?: number // cuánto del gesto (0..1, suavizado)
 }
 
 const GLSL_AVATARS = /* glsl */ `
@@ -196,7 +201,7 @@ uniform vec4 uAvA[MAX_AV]; // x el paso, y cuánto camina, z las partes (lookCod
 uniform vec4 uAvC[MAX_AV]; // rgb la ropa, w la piel (r)
 uniform vec4 uAvH[MAX_AV]; // rgb el pelo, w la piel (g)
 uniform vec4 uAvG[MAX_AV]; // rgb el brillo, w la piel (b)
-uniform vec4 uAvB[MAX_AV]; // x agachado, y sentado (0..1)
+uniform vec4 uAvB[MAX_AV]; // x agachado, y sentado (0..1), z el gesto (3 saluda, 4 baila, 5 celebra), w cuánto
 // Material: AV_MAT + número de avatar + parte / 10
 // partes: 0 piel, 1 ropa, 2 pelo, 3 alas, 4 brillo (aureola, alas de luz), 5 cuernos y cola
 
@@ -249,6 +254,11 @@ void avU(inout vec2 r, float d, float part) { if (d < r.x) r = vec2(d, part); }
 // cada pieza se escribe una sola vez y la que no va se manda lejos (+10). Con ramas el shader
 // compilaba cada variante por separado y la niebla tardaba 11 s en compilar.
 float avIs(float v, float k) { return 1.0 - step(0.5, abs(v - k)); }
+// Cuánto sube el cuerpo con el gesto: bailando rebota al ritmo, celebrando salta (lo usan la figura y los ojos)
+float avBeat(float seed) { return uTime * 7.0 + seed; }
+float avLift(vec4 a, vec4 b) {
+  return b.w * (avIs(b.z, 4.0) * 0.05 * abs(sin(avBeat(a.w))) + avIs(b.z, 5.0) * 0.12 * max(sin(uTime * 5.0 + a.w), 0.0));
+}
 
 // La figura en su lugar: pies en el origen, el frente hacia -z. Devuelve distancia y parte.
 // Mezcla los modelos (public/models: cara anime, cintura fina, piernas largas, pelo en dos tonos, ropa
@@ -262,6 +272,7 @@ vec2 avatarSdf(vec3 q, vec4 a, vec4 b) {
   float crown = avDigit(code, 512.0, 8.0);
   float tail = avDigit(code, 4096.0, 2.0);
   float body = avDigit(code, 8192.0, 2.0); // 0 femenino, 1 masculino: las medidas se mezclan con él
+  float carry = avDigit(code, 16384.0, 2.0); // 1: lleva una hallaca en la mano derecha
   float ghost = avIs(dress, 2.0); // el espectro no camina: flota y se deshace en bruma
   float pants = avIs(dress, 3.0);
   float skirt = avIs(dress, 4.0);
@@ -276,11 +287,18 @@ vec2 avatarSdf(vec3 q, vec4 a, vec4 b) {
   float sit = still * b.y;
   // Agachado o sentado, todo lo de la cadera para arriba baja (las piernas se doblan abajo)
   float drop = 0.3 * crouch + 0.72 * sit;
-  q.y -= avHover(dress, a.w) + abs(sin(a.x)) * (0.025 + 0.03 * run) * w - drop;
+  // El gesto (b.z, con b.w de peso): saluda con un brazo, baila meciéndose o celebra saltando con los dos arriba.
+  // El espectro también: no tiene piernas, pero sí brazos y cuerpo
+  float wave = b.w * avIs(b.z, 3.0);
+  float dance = b.w * avIs(b.z, 4.0);
+  float cheer = b.w * avIs(b.z, 5.0);
+  float beat = avBeat(a.w);
+  q.y -= avHover(dress, a.w) + abs(sin(a.x)) * (0.025 + 0.03 * run) * w - drop + avLift(a, b);
+  q.x += dance * 0.03 * sin(beat);
   // Caminando: el cuerpo se inclina, la cadera se mece hacia la pierna que pisa y el torso gira al revés
   q.z += max(q.y - 0.8, 0.0) * (0.07 * w + 0.12 * run + 0.25 * crouch);
   q.x += sin(a.x) * 0.012 * w;
-  float twist = sin(a.x) * 0.12 * w * smoothstep(0.85, 1.3, q.y);
+  float twist = (sin(a.x) * 0.12 * w + sin(beat) * 0.25 * dance) * smoothstep(0.85, 1.3, q.y);
   q.xz = vec2(q.x + q.z * twist, q.z - q.x * twist);
   // Espejo: brazos, piernas, alas y cuernos se calculan de un solo lado (x > 0). Del lado izquierdo
   // el paso va al revés: la pierna que avanza de un lado es la que vuelve del otro
@@ -316,8 +334,23 @@ vec2 avatarSdf(vec3 q, vec4 a, vec4 b) {
     // Agachado, las manos van a las rodillas; sentado, descansan sobre ellas
     elb = mix(mix(elb, vec3(0.18, 1.05, -0.08), crouch), vec3(0.18, 1.17, -0.12), sit);
     wr = mix(mix(wr, vec3(0.13, 0.84, -0.2), crouch), vec3(0.12, 1.1, -0.28), sit);
+    // Gestos: saluda con el brazo derecho (x > 0) moviendo la mano; bailando los brazos suben y bajan
+    // alternados; celebrando, los dos arriba en V
+    float hand = wave * step(side, 0.0);
+    elb = mix(elb, vec3(0.27, 1.42, 0.0), hand);
+    wr = mix(wr, vec3(0.3 + 0.06 * sin(uTime * 9.0), 1.72, 0.02), hand);
+    float pump = sin(beat + side * 1.57);
+    elb = mix(elb, vec3(0.24, 1.22 + 0.06 * pump, -0.06), dance);
+    wr = mix(wr, vec3(0.2, 1.4 + 0.18 * pump, -0.12), dance);
+    elb = mix(elb, vec3(0.25, 1.5, 0.0), cheer);
+    wr = mix(wr, vec3(0.32, 1.8, -0.02), cheer);
     float arms = min(avTaper(m, sh, elb, mix(0.034, 0.04, body), mix(0.026, 0.031, body)), avTaper(m, elb, wr, mix(0.025, 0.03, body), mix(0.018, 0.022, body)));
     skin = min(skin, sdEllipsoid(m - wr - vec3(0.004, -0.045, 0.0), vec3(0.018, 0.045, 0.03)));
+    // La hallaca en la mano derecha (x > 0): hoja verde amarrada en cruz con pabilo
+    float holdOff = (1.0 - carry * step(side, 0.0)) * 10.0;
+    vec3 hc = m - wr - vec3(0.0, -0.11, -0.02);
+    avU(r, sdBox(hc, vec3(0.06, 0.035, 0.085)) - 0.01 + holdOff, 9.0);
+    avU(r, min(sdBox(hc, vec3(0.073, 0.047, 0.007)), sdBox(hc, vec3(0.007, 0.047, 0.098))) + holdOff, 6.0);
 
     // Piernas largas: muslo, rodilla, pantorrilla y tobillo (el espectro no tiene)
     vec3 knee = vec3(mix(0.07, 0.08, body), 0.48 + 0.05 * lift, -0.11 * ms - 0.06 * lift);
@@ -419,6 +452,25 @@ vec2 avatarSdf(vec3 q, vec4 a, vec4 b) {
     halo = max(halo, mix(-1.0, -max(0.03 - hq.x, hq.z), broken)); // a la del caído le falta un pedazo
     avU(r, halo + (1.0 - avIs(crown, 1.0) - broken) * 10.0, 4.0);
 
+    // Navidad: gorro rojo con borde y pompón blancos, astas de reno y bufanda roja de puntas blancas
+    float santa = 1.0 - avIs(crown, 6.0);
+    vec3 sq = q - vec3(0.0, 1.645, 0.01);
+    avU(r, length(vec2(length(sq.xz) - 0.098, sq.y)) - 0.026 + santa * 10.0, 6.0);
+    vec3 s1 = vec3(0.0, 1.87, 0.07);
+    vec3 s2 = vec3(0.03, 1.8, 0.17);
+    avU(r, min(avTaper(q, vec3(0.0, 1.66, 0.01), s1, 0.095, 0.025), avTaper(q, s1, s2, 0.025, 0.014)) + santa * 10.0, 7.0);
+    avU(r, length(q - s2 - vec3(0.0, -0.01, 0.012)) - 0.032 + santa * 10.0, 6.0);
+    vec3 n1 = vec3(0.12, 1.8, 0.03);
+    float antler = min(avTaper(m, vec3(0.055, 1.64, 0.0), n1, 0.016, 0.01), avTaper(m, n1, vec3(0.1, 1.9, 0.05), 0.01, 0.004));
+    antler = min(antler, avTaper(m, vec3(0.09, 1.72, 0.015), vec3(0.17, 1.77, -0.02), 0.01, 0.004));
+    avU(r, antler + (1.0 - avIs(crown, 7.0)) * 10.0, 8.0);
+    float scarfOff = (1.0 - avIs(wings, 7.0)) * 10.0;
+    vec3 nq = q - vec3(0.0, 1.39, 0.005);
+    avU(r, length(vec2(length(nq.xz * vec2(1.0, 1.1)) - 0.06, nq.y * 0.8)) - 0.03 + scarfOff, 7.0);
+    vec3 e1 = vec3(0.045, 1.17, -0.11);
+    avU(r, avTaper(q, vec3(0.035, 1.37, -0.07), e1, 0.028, 0.024) + scarfOff, 7.0);
+    avU(r, avTaper(q, e1, e1 + vec3(0.002, -0.05, -0.003), 0.025, 0.025) + scarfOff, 6.0);
+
     // Cola de demonio con punta
     float sw = sin(uTime * 2.3 + a.w) * 0.08;
     vec3 t1 = vec3(sw, 0.58, 0.3);
@@ -433,7 +485,7 @@ vec2 avatarSdf(vec3 q, vec4 a, vec4 b) {
   // números (sin ramas): plumas largas y separadas, dragón (tela entre huesos), de luz (como las de
   // plumas, más grandes), hada (cuatro hojas finas y verticales) y espinas (púas largas hacia afuera).
   // La capa cae de los hombros
-  if (wings > 0.5) {
+  if (wings > 0.5 && wings < 6.5) { // la 7 (bufanda) no es un ala
     // Las alas y la capa: una cápsula grande en la espalda
     float wingHull = sdCapsule(q, vec3(0.0, 0.3, 0.25), vec3(0.0, 1.5, 0.25), 1.05);
     if (wingHull > 0.1) r.x = min(r.x, wingHull);
@@ -642,6 +694,9 @@ vec3 avatarShade(vec3 p, vec3 n, vec3 rd, float m) {
   }
   if (part > 4.5) base = vec3(0.1, 0.08, 0.09);
   if (part > 5.5) base = vec3(0.9, 0.9, 0.93);
+  if (part > 6.5) base = vec3(0.85, 0.07, 0.09); // rojo navidad
+  if (part > 7.5) base = vec3(0.45, 0.29, 0.16); // astas
+  if (part > 8.5) base = vec3(0.12, 0.42, 0.15); // la hoja de la hallaca
   vec3 L = avatarLight(p, n);
 #ifdef AV_SUN
   L += vec3(1.0, 0.95, 0.85) * max(dot(n, AV_SUN), 0.0) * 0.8;
@@ -675,9 +730,10 @@ vec3 avatarAura(vec3 rd, float tHit, float pxA) {
     bool still = dress > 1.5 && dress < 2.5; // el espectro no camina ni se agacha
     float w = still ? 0.0 : min(A.y, 1.0);
     float run = still ? 0.0 : clamp(A.y - 1.0, 0.0, 1.0);
-    vec4 B = still ? vec4(0.0) : uAvB[i];
+    vec4 B = uAvB[i];
+    if (still) B.xy = vec2(0.0); // el espectro no se agacha ni se sienta, pero sí hace los gestos
     float drop = 0.3 * B.x + 0.72 * B.y;
-    vec3 head = P.xyz + vec3(0.0, 1.555 + avHover(dress, A.w) + abs(sin(A.x)) * 0.03 * w - drop, 0.0);
+    vec3 head = P.xyz + vec3(0.0, 1.555 + avHover(dress, A.w) + abs(sin(A.x)) * 0.03 * w - drop + avLift(A, B), 0.0);
     head += fw * (0.098 + 0.755 * (0.07 * w + 0.12 * run + 0.25 * B.x));
     if (dot(fw, uRo - head) <= 0.0) continue; // de espaldas no se ven
     for (int e = 0; e < 2; e++) {
@@ -715,7 +771,7 @@ export const uploadAvatars = (program: Program, list: readonly Avatar[]) => {
     C.set([...LOOK_COLORS.cloth[l.cloth].rgb, skin[0]], i * 4)
     H.set([...LOOK_COLORS.hairColor[l.hairColor].rgb, skin[1]], i * 4)
     G.set([...LOOK_COLORS.glow[l.glow].rgb, skin[2]], i * 4)
-    B.set([a.crouch ?? 0, a.sit ?? 0, 0, 0], i * 4)
+    B.set([a.crouch ?? 0, a.sit ?? 0, a.emote ?? 0, a.emoteK ?? 0], i * 4)
   }
   program.i1("uAvN", n)
   program.v4("uAvP", P)

@@ -219,11 +219,21 @@ const shoreLights = ({ t, cam }: LightCtx): LightSet => {
   return { ambient: [0, 0, 0], lights: [...lamps, dropped] }
 }
 
+// El piso: casi plano (el ruido del shader mide centímetros); null en el cadáver, la puerta y el agua
+const shoreFloor = (x: number, z: number) => {
+  if (Math.abs(x - 3.0) < 1.15 && Math.abs(z + 1.0) < 2.2) return null // el cuerpo
+  if (Math.abs(x) < 0.65 && Math.abs(z - 6.5) < 0.3) return null // la puerta
+  if (z < -15) return null
+  const k = Math.min(1, Math.max(0, (-z - 11) / 5))
+  return -k * k * (3 - 2 * k) * 0.8 // al final baja al mar (smoothstep del shader)
+}
+
 export const SHORE: Scene3D = {
   id: "orilla",
   name: "orilla",
   label: "la orilla",
   blurb: "espacio 06 · nadie sabe qué es ni quién lo mató",
+  en: { name: "shore", blurb: "space 06 · nobody knows what it is or who killed it" },
   glsl: shore,
   lights: shoreLights,
   exposure: 1.6,
@@ -232,6 +242,7 @@ export const SHORE: Scene3D = {
   outdoor: true,
   // Se camina por la orilla, al lado del cuerpo; al llegar al agua negra se vuelve al pasillo.
   // La puerta por la que se entró queda atrás (darse la vuelta)
+  avatars: true,
   camera: {
     target: [0, 1.6, 8],
     yaw: 0,
@@ -239,7 +250,8 @@ export const SHORE: Scene3D = {
     frame: 1.4,
     clip: 1e4,
     pitchRange: [-1.2, 1.2],
-    walk: { drift: 0.3, loop: 22, fov: 72, flash: 3, exit: true, start: 3 },
+    // Plano redondo por la orilla; al meterse al agua negra del final, la estática te devuelve al pasillo
+    walk: { drift: 0.3, loop: 22, fov: 72, flash: 3, start: 3, roam: { center: [0, -3], radius: 13, floor: shoreFloor, exitAt: [0, -15], exitR: 2.5 } },
     exitDoor: { at: [0, 1.0, 6.5], facing: [0, 0, -1] },
   },
 }

@@ -36,6 +36,7 @@ uniform vec4 uLDir[MAX_LIGHTS]; // xyz hacia dónde apunta, w coseno del borde d
 uniform vec4 uLOpt[MAX_LIGHTS]; // x coseno del centro del cono, y sombra, z caída, w envoltura
 uniform vec3 uAmbient;
 uniform float uShadows; // 0 = sin sombras (celulares)
+float gAO = 1.0; // la sombra de los rincones del punto que se está pintando (la pone main antes de shade)
 
 float softShadow(vec3 ro, vec3 rd, float tmax) {
   float res = 1.0;
@@ -51,7 +52,9 @@ float softShadow(vec3 ro, vec3 rd, float tmax) {
 
 // Toda la luz que llega a p (con normal n). spec: brillo especular (0 = mate, 30 = lustroso)
 vec3 lighting(vec3 p, vec3 n, vec3 rd, float spec) {
-  vec3 sum = uAmbient;
+  // El ambiente viene más de arriba que de abajo, y en los rincones llega menos: así se leen el piso,
+  // las paredes y las esquinas aunque la luz sea poca
+  vec3 sum = uAmbient * (0.8 + 0.3 * n.y) * (0.5 + 0.5 * gAO);
   for (int i = 0; i < MAX_LIGHTS; i++) {
     if (i >= uLightN) break;
     vec4 lp = uLPos[i];
@@ -72,6 +75,9 @@ vec3 lighting(vec3 p, vec3 n, vec3 rd, float spec) {
       if (lp.w > 0.5) att *= smoothstep(ld.w, lo.x, dot(-L, ld.xyz));
     }
     if (att < 0.002) continue;
+    // Rebote: cerca de una luz, lo que no le da de frente igual recibe un poco (no queda negro); los
+    // charcos de luz siguen marcados porque se apaga con la misma caída
+    sum += lc.rgb * lc.w * att * 0.07 * gAO;
     // Envoltura: con w > 0 la luz da la vuelta un poco (las caras de costado no quedan negras)
     float dif = clamp((dot(n, L) + lo.w) / (1.0 + lo.w), 0.0, 1.0);
     if (dif <= 0.0) continue;

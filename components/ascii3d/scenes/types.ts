@@ -26,6 +26,7 @@ export type Scene3D = {
   name: string // corto, para el botón de salida
   label: string // con artículo, para lectores de pantalla
   blurb: string // idea de la escena en una línea; se lee en la barra de estado del navegador
+  en: { name: string; blurb: string; action?: string } // lo mismo en inglés (lang.ts); action: el botón de camera.action
   glsl: string
   exposure?: number // cuánta luz recibe el ASCII (1 por defecto)
   outdoor?: boolean // al aire libre: le llueve encima (si tiene clima)

@@ -7,11 +7,18 @@
 //   cliente -> { t: "hi", scene, nick, look }                    entrar (o cambiar de escena o de avatar)
 //   cliente -> { t: "p", x, y, z, yaw, walk, pose }               dónde está (hasta ~5 por segundo)
 //   cliente -> { t: "say", text }                                 lo que escribió en el chat (su burbuja)
-//   servidor -> { t: "welcome", id, room, players: [Player] }     al entrar: quiénes ya están
+//   cliente -> { t: "loop", loop }                                comparte un loop del sampler (ver cleanLoop)
+//   cliente -> { t: "hallaca" }                                   terminó una hallaca en la mesa de la navidad (se cuentan por sala)
+//   cliente -> { t: "play", key }                                 pone un loop compartido en los parlantes de la sala (null: los apaga)
+//   servidor -> { t: "welcome", id, room, players: [Player], loops: [Shared], playing }  al entrar: quiénes están, los loops y el que suena
 //   servidor -> { t: "join", ...Player } / { t: "leave", id }     alguien llegó o se fue
 //   servidor -> { t: "s", p: [[id, x, y, z, yaw, walk, pose], ...] } posiciones, TICK_MS, solo si cambiaron
 //   servidor -> { t: "say", id, text }                            alguien de la sala escribió (a los demás)
-//   (walk: 0 quieto, 1 caminando, 2 corriendo; pose: 0 de pie, 1 agachado, 2 sentado)
+//   servidor -> { t: "loop", key, nick, loop }                    alguien compartió un loop (a todos, también a quien lo mandó)
+//   servidor -> { t: "hallaca", n, nick }                         alguien hizo una hallaca: ya van n en la mesa (a todos)
+//   servidor -> { t: "play", key, nick }                          lo que suena en los parlantes cambió (a todos)
+//   (walk: 0 quieto, 1 caminando, 2 corriendo; pose: 0 de pie, 1 agachado, 2 sentado, 3 saluda, 4 baila, 5 celebra,
+//    6 tocando el sampler)
 //
 // Variables: PORT (8080), ALLOWED_ORIGINS (dominios separados por coma; vacío = cualquiera, solo para probar)
 
@@ -29,10 +36,16 @@ const TICK_MS = 200
 const MAX_CONN = 500 // en total
 const MAX_PER_IP = 12 // freno a quien abre muchas (alto: en datos móviles mucha gente comparte IP)
 const MSG_PER_SEC = 20 // un cliente normal manda ~5; más del doble de esto lo desconecta
-const SCENE = /^[a-z]{1,24}$/
+const SCENE = /^[a-z][a-z0-9]{0,23}$/ // el pasillo lleva su nivel (pasillo3)
 const WORLD = 2000 // metros: nada legítimo está más lejos
 const SAY_LEN = 200 // como el chat
 const SAY_MS = 1500 // una burbuja cada tanto como mucho (el chat ya tiene su modo lento; esto frena a quien lo saltea)
+const LOOP_MS = 5000 // un loop compartido cada tanto como mucho
+const LOOPS_KEPT = 6 // los últimos de cada sala, para quien llega después
+const PLAY_MS = 2000 // cambiar lo que suena en los parlantes, cada tanto como mucho
+const HALLACA_MS = 15000 // hacer una hallaca lleva sus pasos: más seguido que esto es trampa
+const HALLACAS_MAX = 99
+const MAX_PAYLOAD = 16 * 1024 // un loop lleno ocupa ~12 kB; lo demás es mucho menos
 
 // --- Validación: lo que llega del navegador no se cree ---
 const num = (v, lim) => (typeof v === "number" && Number.isFinite(v) ? Math.max(-lim, Math.min(lim, v)) : null)
@@ -42,13 +55,14 @@ export const cleanNick = (v) => {
 }
 // El avatar: cada campo es el número de una opción del creador. Los topes son los de LOOK_LIMITS en
 // components/ascii3d/engine/avatars.ts (si se agrega una opción allá, hay que subirlo acá)
-const LOOK_LIMITS = { body: 2, hair: 6, dress: 5, wings: 7, crown: 6, tail: 2, skin: 5, cloth: 6, hairColor: 7, glow: 6 }
+const LOOK_LIMITS = { body: 2, hair: 6, dress: 5, wings: 8, crown: 8, tail: 2, hand: 2, skin: 5, cloth: 6, hairColor: 7, glow: 6 }
 export const cleanLook = (v) => {
   if (!v || typeof v !== "object") return null
   const out = {}
   for (const [k, n] of Object.entries(LOOK_LIMITS)) {
-    if (!Number.isInteger(v[k]) || v[k] < 0 || v[k] >= n) return null
-    out[k] = v[k]
+    const x = v[k] ?? (k === "hand" ? 0 : undefined) // los avatares de antes no traen la mano
+    if (!Number.isInteger(x) || x < 0 || x >= n) return null
+    out[k] = x
   }
   return out
 }
@@ -58,7 +72,7 @@ export const cleanPos = (m) => {
   const z = num(m.z, WORLD)
   const yaw = num(m.yaw, 1e4)
   const walk = num(m.walk, 2)
-  const pose = m.pose === 1 || m.pose === 2 ? m.pose : 0
+  const pose = Number.isInteger(m.pose) && m.pose >= 1 && m.pose <= 6 ? m.pose : 0
   if (x === null || y === null || z === null || yaw === null || walk === null) return null
   return { x, y, z, yaw: yaw % (Math.PI * 2), walk: Math.max(0, walk), pose }
 }
@@ -66,6 +80,27 @@ export const cleanPos = (m) => {
 export const cleanSay = (v) =>
   typeof v === "string" ? v.replace(/\p{C}/gu, " ").replace(/\s+/g, " ").trim().slice(0, SAY_LEN) : ""
 const r2 = (v) => Math.round(v * 100) / 100
+// Un loop del sampler: tempo, swing (índice), compases y los golpes y ajustes de los pads que suenan.
+// Los topes son los de components/sampler/shared.ts (cleanLoop): si cambian allá, cambian acá
+const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi
+const n01 = (v) => typeof v === "number" && v >= 0 && v <= 1
+export const cleanLoop = (v) => {
+  if (!v || typeof v !== "object") return null
+  if (!int(v.bpm, 60, 180) || !int(v.swing, 0, 4) || ![1, 2, 4].includes(v.bars)) return null
+  if (!Array.isArray(v.hits) || !Array.isArray(v.pads) || v.hits.length > 1024 || v.pads.length > 64) return null
+  const steps = v.bars * 16
+  const hits = []
+  for (const h of v.hits) {
+    if (!Array.isArray(h) || !int(h[0], 0, 63) || !int(h[1], 0, steps - 1) || !n01(h[2])) return null
+    hits.push([h[0], h[1], r2(h[2])])
+  }
+  const pads = []
+  for (const p of v.pads) {
+    if (!Array.isArray(p) || !int(p[0], 0, 63) || !int(p[1], -12, 12) || !n01(p[2]) || !n01(p[3]) || !n01(p[4])) return null
+    pads.push([p[0], p[1], r2(p[2]), r2(p[3]), r2(p[4])])
+  }
+  return { bpm: v.bpm, swing: v.swing, bars: v.bars, hits, pads }
+}
 
 // --- Salas ---
 const rooms = new Map() // "escena#n" -> { key, n, players: Map<id, player>, dirty }
@@ -76,7 +111,7 @@ const roomFor = (scene) => {
     const key = `${scene}#${n}`
     const room = rooms.get(key)
     if (!room) {
-      const fresh = { key, n, players: new Map(), dirty: false }
+      const fresh = { key, n, players: new Map(), dirty: false, loops: [], playing: null, hallacas: 0 }
       rooms.set(key, fresh)
       return fresh
     }
@@ -108,7 +143,7 @@ const join = (p, scene) => {
   room.players.set(p.id, p)
   p.room = room
   p.pos = null // hasta que mande dónde está no se dibuja
-  send(p, { t: "welcome", id: p.id, room: room.n, players: [...room.players.values()].filter((o) => o !== p && o.pos).map(publicOf) })
+  send(p, { t: "welcome", id: p.id, room: room.n, players: [...room.players.values()].filter((o) => o !== p && o.pos).map(publicOf), loops: room.loops, playing: room.playing, hallacas: room.hallacas })
 }
 
 const onMessage = (p, raw) => {
@@ -147,6 +182,32 @@ const onMessage = (p, raw) => {
     if (!text || now - p.saidAt < SAY_MS) return
     p.saidAt = now
     broadcast(p.room, { t: "say", id: p.id, text }, p)
+  } else if (m.t === "loop" && p.room) {
+    const loop = cleanLoop(m.loop)
+    if (!loop || now - p.loopAt < LOOP_MS) return
+    p.loopAt = now
+    // Uno por persona: el nuevo reemplaza al anterior de esa misma persona
+    const shared = { key: `${p.id}-${now}`, nick: p.nick, loop }
+    p.room.loops = [...p.room.loops.filter((l) => !l.key.startsWith(`${p.id}-`)), shared].slice(-LOOPS_KEPT)
+    broadcast(p.room, { t: "loop", ...shared })
+    // Si el que sonaba en los parlantes ya no está en la lista, se apagan
+    const on = p.room.playing
+    if (on && !p.room.loops.some((l) => l.key === on.key)) {
+      p.room.playing = null
+      broadcast(p.room, { t: "play", key: null, nick: p.nick })
+    }
+  } else if (m.t === "hallaca" && p.room) {
+    if (now - p.hallacaAt < HALLACA_MS || p.room.hallacas >= HALLACAS_MAX) return
+    p.hallacaAt = now
+    p.room.hallacas++
+    broadcast(p.room, { t: "hallaca", n: p.room.hallacas, nick: p.nick })
+  } else if (m.t === "play" && p.room) {
+    // Solo un loop de la lista de la sala (o null para apagar)
+    const key = m.key === null ? null : typeof m.key === "string" && p.room.loops.some((l) => l.key === m.key) ? m.key : undefined
+    if (key === undefined || now - p.playAt < PLAY_MS) return
+    p.playAt = now
+    p.room.playing = key ? { key, nick: p.nick } : null
+    broadcast(p.room, { t: "play", key, nick: p.nick })
   }
 }
 
@@ -175,7 +236,7 @@ export const start = (port = PORT) => {
     res.writeHead(404)
     res.end()
   })
-  const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 })
+  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_PAYLOAD })
   const refuse = (socket, code, text) => {
     socket.write(`HTTP/1.1 ${code} ${text}\r\nConnection: close\r\n\r\n`)
     socket.destroy()
@@ -186,7 +247,7 @@ export const start = (port = PORT) => {
     if (wss.clients.size >= MAX_CONN || (perIp.get(ip) ?? 0) >= MAX_PER_IP) return refuse(socket, 429, "Too Many Requests")
     wss.handleUpgrade(req, socket, head, (ws) => {
       perIp.set(ip, (perIp.get(ip) ?? 0) + 1)
-      const p = { id: nextId++, ws, ip, nick: "anon", look: null, pos: null, room: null, alive: true, count: 0, windowAt: 0, saidAt: 0 }
+      const p = { id: nextId++, ws, ip, nick: "anon", look: null, pos: null, room: null, alive: true, count: 0, windowAt: 0, saidAt: 0, loopAt: 0, playAt: 0, hallacaAt: 0 }
       ws.on("pong", () => (p.alive = true))
       ws.on("message", (data, isBinary) => {
         if (!isBinary) onMessage(p, data.toString())

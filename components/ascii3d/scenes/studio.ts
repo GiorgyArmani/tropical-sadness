@@ -2,8 +2,9 @@ import type { LightCtx, Scene3D } from "./types"
 import type { LightSet } from "../engine/lighting"
 
 // --- El estudio: un cuarto chico y oscuro, forrado de espuma, con un sampler sobre la mesa bajo una
-// lámpara colgante. Sus pads titilan solos como si alguien estuviera tocando. Acá no suena la radio:
-// al entrar se abre el sampler (components/sampler) ---
+// lámpara colgante. Sus pads titilan solos como si alguien estuviera tocando. Acá no suena la radio.
+// Se camina adentro con los demás (avatares); al acercarse a la mesa se abre el sampler
+// (components/sampler), y desde ahí cada quien comparte sus loops con la sala ---
 
 const studio = /* glsl */ `
 #define FOG 0.02
@@ -16,10 +17,11 @@ const vec3 DOOR = vec3(1.9, 1.05, -2.6);
 float beat() { return floor(uTime * 6.0); }
 
 vec2 map(vec3 p) {
-  // Piso, paredes de los costados, pared del fondo y techo (el frente queda abierto: maqueta)
+  // Piso, paredes de los costados, del fondo y del frente, y techo
   vec2 r = vec2(p.y, 1.0);
   r = opU(r, vec2(3.2 - abs(p.x), 2.0));
   r = opU(r, vec2(p.z + 2.6, 2.0));
+  r = opU(r, vec2(3.0 - p.z, 2.0));
   r = opU(r, vec2(2.9 - p.y, 2.0));
   // La puerta de vuelta, metida en la pared del fondo
   float door = sdBox(p - vec3(DOOR.x, DOOR.y, -2.6), vec3(0.45, 1.05, 0.04));
@@ -203,35 +205,51 @@ const studioLights = ({ t }: LightCtx): LightSet => {
   // El verde de los pads late con el "tema" que se toca solo
   const pulse = 0.6 + 0.4 * Math.abs(Math.sin(t * Math.PI * 1.5))
   return {
-    ambient: [0.1, 0.13, 0.22],
+    ambient: [0.2, 0.22, 0.3], // adentro se camina: oscuro, pero se distinguen paredes, mesa y piso
     lights: [
       // La lámpara: un charco de luz azulada y tenue sobre la mesa
-      { type: "spot", pos: [0, 1.7, -0.9], dir: [0, -1, 0], angle: 0.75, softness: 0.6, color: [0.62, 0.78, 1], intensity: 4.2, range: 7, falloff: 0.2, wrap: 0.2, shadow: true },
+      { type: "spot", pos: [0, 1.7, -0.9], dir: [0, -1, 0], angle: 0.75, softness: 0.6, color: [0.62, 0.78, 1], intensity: 6, range: 7, falloff: 0.2, wrap: 0.2, shadow: true },
       // La puerta del fondo deja pasar algo del pasillo
       { type: "point", pos: [1.9, 1.1, -2.3], color: [1, 0.9, 0.55], intensity: 0.9, range: 3.5, falloff: 0.8 },
+      // La parte de adelante, donde se junta la gente: luz blanca, suave y desde arriba
+      { type: "point", pos: [0, 2.6, 1.7], color: [0.9, 0.93, 1], intensity: 2.6, range: 6, falloff: 0.6 },
+      // Un baño de luz sobre la espuma del fondo, para que el cuarto tenga profundidad
+      { type: "spot", pos: [-1.2, 2.7, 0.6], dir: [0.15, -0.45, -1], angle: 0.6, softness: 0.7, color: [0.9, 0.92, 1], intensity: 2.2, range: 6, falloff: 0.4 },
       // El brillo de los pads y la pantalla sobre la mesa
       { type: "point", pos: [0, 0.98, -0.8], color: [0.55, 1, 0.4], intensity: 1.1 * pulse, range: 1.8, falloff: 2.5 },
     ],
   }
 }
 
+// Dónde se puede pisar: adentro de las paredes, sin atravesar la mesa ni la planta del rincón
+const studioFloor = (x: number, z: number) => {
+  if (Math.abs(x) > 2.85 || z < -2.25 || z > 2.7) return null
+  if (Math.abs(x) < 1.3 && Math.abs(z + 0.9) < 0.68) return null
+  if (Math.hypot(x + 2.3, z + 1.9) < 0.6) return null
+  return 0
+}
+
 export const STUDIO: Scene3D = {
   id: "estudio",
   name: "estudio",
   label: "el estudio",
-  blurb: "espacio 08 · un sampler sobre la mesa; aquí la radio se calla y tocas tú",
+  blurb: "espacio 08 · un sampler sobre la mesa; aquí la radio se calla, tocas tú y compartes tus loops",
+  en: { name: "studio", blurb: "space 08 · a sampler on the table; here the radio goes quiet, you play and share your loops", action: "play the sampler" },
   glsl: studio,
   lights: studioLights,
+  avatars: true,
   exposure: 1.7,
   saturation: 0.95,
   grade: 0,
+  // Se llega adelante, de frente a la mesa y la lámpara
   camera: {
-    target: [0, 0.95, -0.9],
-    yaw: 0.22,
-    pitch: 0.5,
-    frame: 1.25,
-    clip: 2.8,
-    pitchRange: [0.05, 1.2],
+    target: [0, 1.6, 2.2],
+    yaw: 0,
+    pitch: 0.25,
+    frame: 1.4,
+    clip: 1e4,
+    pitchRange: [-1.0, 1.2],
+    walk: { drift: 0, loop: 30, fov: 72, roam: { center: [0, 0.2], radius: 4.2, floor: studioFloor } },
     exitDoor: { at: [1.9, 1.05, -2.55], facing: [0, 0, 1] },
     action: { at: [0, 1.0, -0.9], near: 2.4, label: "tocar el sampler" }, // encima del sampler
   },

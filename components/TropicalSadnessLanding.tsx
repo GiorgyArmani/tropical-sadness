@@ -8,6 +8,7 @@ import MusicBar, { type RadioHandle } from "./MusicBar"
 import AsciiWorld, { type Clima } from "./ascii/AsciiWorld"
 import { SCENES, useScene } from "./ascii/scenes"
 import Ascii3D from "./ascii3d/Ascii3D"
+import { lookOf, type Look } from "./ascii3d/engine/avatars"
 import { KIND, LEVELS, SCENE_OF, nextDoorOf, type Entry } from "./ascii3d/maze"
 import { SCENES_3D } from "./ascii3d/scenes"
 import OsIcon, { type OsIconName } from "./OsIcon"
@@ -19,9 +20,15 @@ import RadioGate from "./RadioGate"
 import StaticBurst, { type StaticBurstHandle } from "./StaticBurst"
 import { saveNick, useSavedNick } from "./useSavedNick"
 import { saveLook, useSavedLook } from "./useSavedLook"
-import { pushProfile, startProfileSync } from "./profile"
+import { FEAT_EVENT, FEATS, readVisited, unlockRoom, useVisited } from "./useVisited"
+import { useRoomLoops } from "./sampler/shared"
+import { account, pushProfile, pushRooms, startProfileSync } from "./profile"
+import { HAS_SUPABASE } from "./supabase"
 import WelcomeMail from "./WelcomeMail"
 import ConfirmLink from "./ConfirmLink"
+import ControlsHelp from "./ControlsHelp"
+import HallacaGame from "./HallacaGame"
+import { setLang, useLang } from "./lang"
 
 // El sampler pesa (motor de audio y su interfaz): se baja recién al entrar al estudio
 const Sampler = dynamic(() => import("./sampler/Sampler"), { ssr: false })
@@ -67,8 +74,12 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
   // mundos quedan en pausa
   const powered = usePowered()
   const [chatOpen, setChatOpen] = useState(false)
-  const look = useSavedLook()
-  const [avatarOpen, setAvatarOpen] = useState(false)
+  // El avatar: el guardado (con cuenta) o el que se armó sin cuenta, que dura solo esta visita. El de
+  // prueba vale mientras el guardado no cambie (entrar a una cuenta trae el suyo, que gana)
+  const savedLook = useSavedLook()
+  const [tryLook, setTryLook] = useState<{ look: Look; over: Look | null } | null>(null)
+  const look = tryLook && tryLook.over === savedLook ? tryLook.look : savedLook
+  const [avatarOpen, setAvatarOpen] = useState<boolean | "cuenta">(false) // "cuenta": abre en esa pestaña
   const closeAvatar = useCallback(() => setAvatarOpen(false), [])
   // El nick y el avatar guardados en la cuenta (Supabase) llegan a este dispositivo
   useEffect(() => startProfileSync(), [])
@@ -92,9 +103,36 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
   })
   // Si se llega directo a una escena (?escena=isla), se vuelve por la primera puerta de ese tipo
   const [origin, setOrigin] = useState<Entry>(() => doorTo(place.id))
-  const scene3d = SCENES_3D.find((s) => s.id === place.id) ?? SCENES_3D[0]
+  // Las salas son logros: se desbloquean al entrar por su puerta y quedan en el historial. Una que no
+  // se descubrió no se abre por dirección (?escena=, la barra): se queda en el pasillo
+  const visited = useVisited()
+  const placeId = visited.includes(place.id) ? place.id : "pasillo"
+  const scene3d = SCENES_3D.find((s) => s.id === placeId) ?? SCENES_3D[0]
 
   const travel = useCallback((id: string, entry?: Entry) => setPlace((p) => ({ id, entry, visit: p.visit + 1 })), [])
+  // El aviso de la sala recién descubierta. A quien no tiene cuenta (guest) le ofrece crearla para no
+  // perder sus salas: es el mejor momento para pedirla, y se puede seguir sin ella
+  // Los diálogos clave van en el idioma elegido (lang.ts)
+  const lang = useLang()
+  const t = (es: string, en: string) => (lang === "en" ? en : es)
+  const [helpAsk, setHelpAsk] = useState(0) // cuántas veces se pidió el tutorial con el "?"
+  const [found, setFound] = useState<{ name: string; guest: boolean; feat?: boolean } | null>(null)
+  // Los logros especiales (bailar con alguien, compartir un loop) avisan igual que una sala
+  useEffect(() => {
+    const onFeat = (e: Event) => {
+      const f = FEATS.find((x) => x.id === (e as CustomEvent<string>).detail)
+      if (!f) return
+      void account().then((a) => setFound({ name: lang === "en" ? f.en : f.es, guest: HAS_SUPABASE && !a, feat: true }))
+      void pushRooms()
+    }
+    window.addEventListener(FEAT_EVENT, onFeat)
+    return () => window.removeEventListener(FEAT_EVENT, onFeat)
+  }, [lang])
+  useEffect(() => {
+    if (!found) return
+    const id = window.setTimeout(() => setFound(null), found.guest ? 9000 : 4500)
+    return () => clearTimeout(id)
+  }, [found])
   const onEnter = useCallback(
     (kind: number, from: Entry) => {
       if (kind === KIND.pasillo) {
@@ -103,21 +141,42 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
         travel("pasillo", { level, door: nextDoorOf(level, KIND.pasillo, from.door) })
       } else {
         setOrigin(from)
-        travel(SCENE_OF[kind])
+        const id = SCENE_OF[kind]
+        if (unlockRoom(id)) {
+          const sc = SCENES_3D.find((s) => s.id === id)
+          const name = (lang === "en" ? sc?.en.name : sc?.name) ?? id
+          void account().then((a) => setFound({ name, guest: HAS_SUPABASE && !a }))
+          void pushRooms()
+        }
+        travel(id)
       }
     },
-    [travel],
+    [travel, lang],
   )
   const backToHall = useCallback(() => travel("pasillo", origin), [travel, origin])
 
   // El estudio: la radio se calla. El sampler se abre con el botón que aparece encima de él al acercarse
   // (camera.action de la escena). Con el panel abierto el 3D queda en pausa (no se ve y ahorra batería)
-  const inStudio = mode === "3d" && place.id === "estudio"
+  const inStudio = mode === "3d" && placeId === "estudio"
   // En qué visita al estudio está abierto el panel (al salir y volver a entrar arranca cerrado)
   const [openVisit, setOpenVisit] = useState<number | null>(null)
   const samplerOpen = inStudio && openVisit === place.visit
   const setSamplerOpen = (open: boolean) => setOpenVisit(open ? place.visit : null)
   const openSampler = useCallback(() => setOpenVisit(place.visit), [place.visit])
+  // La mesa de las hallacas de la navidad: igual, abierta solo en la visita en que se pidió
+  const [hallacaVisit, setHallacaVisit] = useState<number | null>(null)
+  const hallacaOpen = mode === "3d" && placeId === "navidad" && hallacaVisit === place.visit
+  const openHallaca = useCallback(() => setHallacaVisit(place.visit), [place.visit])
+  // La hallaca que te llevas, en la mano del avatar: con cuenta se guarda; sin cuenta dura esta visita (como el avatar)
+  const equipHallaca = () => {
+    const next = { ...(look ?? lookOf(nick || "anon")), hand: 1 }
+    void account().then((a) => {
+      if (a) {
+        saveLook(next)
+        void pushProfile()
+      } else setTryLook({ look: next, over: savedLook })
+    })
+  }
   // En el estudio suena un ambiente analógico leve (soplido de cinta y zumbido). Al salir, el sampler se
   // para y se apaga el ambiente (lo armado queda guardado para cuando se vuelva)
   // Con el sistema apagado el ambiente también calla
@@ -132,6 +191,13 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
     }
     if (visitedStudio.current) void import("./sampler/engine").then((m) => m.sleepSampler())
   }, [studioLive])
+  // Los parlantes del estudio: el loop que alguien puso suena para todos los que están en la sala
+  const roomLoops = useRoomLoops()
+  const onAir = studioLive && roomLoops.playing ? (roomLoops.loops.find((l) => l.key === roomLoops.playing?.key)?.loop ?? null) : null
+  useEffect(() => {
+    if (!visitedStudio.current) return
+    void import("./sampler/engine").then((m) => m.getSampler().speakers(onAir))
+  }, [onAir])
   // Mientras se usa el sampler, el ambiente baja casi a nada; al cerrar el panel vuelve
   useEffect(() => {
     if (!visitedStudio.current && !samplerOpen) return
@@ -150,7 +216,8 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
   // La barra de dirección: se escribe a dónde ir. tropi://isla y tropi://cementerio son los escenarios
   // 2D; tropi://3d/<espacio>, los espacios 3D (tropi://3d solo lleva al pasillo). El "tropi://" se puede
   // omitir. Si la dirección no existe, lo dice una ventana de error (lost)
-  const [lost, setLost] = useState<string | null>(null)
+  // locked: la sala existe pero todavía no se descubrió (no está en el historial)
+  const [lost, setLost] = useState<{ text: string; locked: boolean } | null>(null)
   const goTo = (typed: string) => {
     const path = typed.trim().toLowerCase().replace(/^tropi:\/*/, "").replace(/^\/+|\/+$/g, "")
     if (!path) return
@@ -165,8 +232,8 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
           setMode("2d")
           window.history.replaceState(null, "", "/")
         })
-    } else if (!SCENES_3D.some((s) => s.id === id)) {
-      setLost(typed.trim().slice(0, 48))
+    } else if (!SCENES_3D.some((s) => s.id === id) || !readVisited().includes(id)) {
+      setLost({ text: typed.trim().slice(0, 48), locked: SCENES_3D.some((s) => s.id === id) })
     } else {
       setOrigin(doorTo(id))
       if (mode === "3d") travel(id)
@@ -242,7 +309,7 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
   // Dónde se está, para el título, la dirección y la barra de estado
   const here = mode === "2d" ? scene : scene3d
   const address = mode === "2d" ? `tropi://${scene.id}` : `tropi://3d/${scene3d.id}`
-  const status = mode === "3d" ? scene3d.blurb : clima ? [clima.label, clima.city].filter(Boolean).join(" · ") : scene.label
+  const status = mode === "3d" ? (lang === "en" ? scene3d.en.blurb : scene3d.blurb) : clima ? [clima.label, clima.city].filter(Boolean).join(" · ") : scene.label
 
   return (
     <main className="ts-cursor relative flex h-dvh w-full flex-col overflow-hidden bg-black">
@@ -298,7 +365,13 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
                 avatar
               </button>
             )}
-            <AddressBar address={address} icon={PLACE_ICON[here.id] ?? "door"} onGo={goTo} />
+            <AddressBar
+              address={address}
+              icon={PLACE_ICON[here.id] ?? "door"}
+              onGo={goTo}
+              history={SCENES_3D.map((s) => (visited.includes(s.id) ? `tropi://3d/${s.id}` : null))}
+              feats={FEATS.map((f) => ({ name: lang === "en" ? f.en : f.es, done: visited.includes(f.id) }))}
+            />
           </div>
 
           <SocialLinks className="pb-[3px] short:hidden" />
@@ -314,6 +387,7 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
               <div className={mode === "3d" ? "absolute inset-0" : "hidden"}>
                 <Ascii3D
                   active={powered && mode === "3d" && !samplerOpen && !avatarOpen}
+                  keepRoom={samplerOpen}
                   nick={nick}
                   look={look}
                   scene={scene3d}
@@ -321,7 +395,7 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
                   visit={place.visit}
                   onEnter={onEnter}
                   onLeave={backToHall}
-                  onAction={openSampler}
+                  onAction={placeId === "navidad" ? openHallaca : openSampler}
                   preload={SCENES_3D}
                   controlsClassName="bottom-3 left-3 items-start sm:inset-x-0 sm:bottom-4 sm:items-center"
                 />
@@ -347,6 +421,52 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
 
             {nick && <ChatRoom nick={nick} open={chatOpen} onOpenChange={setChatOpen} />}
 
+            {hallacaOpen && nick && <HallacaGame nick={nick} holding={look?.hand === 1} onEquip={equipHallaca} onClose={() => setHallacaVisit(null)} />}
+            {/* La primera vez en el 3D, ya con nombre y el sistema encendido: cómo se mueve uno */}
+            {/* El "?" lo vuelve a abrir (cada pedido lo monta de nuevo, desde la primera página) */}
+            {mode === "3d" && powered && nick && !samplerOpen && (
+              <>
+                <ControlsHelp key={helpAsk} again={helpAsk > 0} nick={nick} total={SCENES_3D.length - 1} />
+                <button
+                  type="button"
+                  onClick={() => setHelpAsk((n) => n + 1)}
+                  aria-label={t("Cómo moverte", "How to move")}
+                  title={t("Cómo moverte", "How to move")}
+                  className="ts-px-btn ts-bold absolute left-2 top-2 z-20 h-7 w-7 sm:left-3 sm:top-3"
+                >
+                  ?
+                </button>
+              </>
+            )}
+
+            {found && (
+              <div role="status" className="ts-win ts-win--float ts-os pointer-events-none absolute left-1/2 top-2 z-30 -translate-x-1/2 px-2 py-1.5 text-center">
+                <p className="ts-bold">
+                  {found.feat ? t("logro especial", "special achievement") : t("sala desbloqueada", "room unlocked")}: {found.name}
+                </p>
+                {!found.feat && (
+                  <p>
+                    {t("logro desbloqueado", "achievement unlocked")} ({SCENES_3D.filter((s) => visited.includes(s.id)).length}/{SCENES_3D.length})
+                  </p>
+                )}
+                {found.guest && nick && (
+                  <>
+                    <p className="mt-1">{t("crea tu cuenta para no perder tus salas ni tu avatar.", "create your account so you don't lose your rooms or your avatar.")}</p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFound(null)
+                        setAvatarOpen("cuenta")
+                      }}
+                      className="ts-px-btn ts-px-btn--primary pointer-events-auto mt-1.5 h-7 px-3"
+                    >
+                      {t("guardar mis salas", "save my rooms")}
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+
             {lost !== null && (
               <div
                 role="alertdialog"
@@ -358,7 +478,7 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
                 <div className="ts-win-title ts-bold">
                   <OsIcon name="globe" />
                   <p id="ts-lost-title" className="min-w-0 flex-1 truncate">
-                    dirección no encontrada
+                    {lost.locked ? t("sala sin descubrir", "undiscovered room") : t("dirección no encontrada", "address not found")}
                   </p>
                   <button type="button" onClick={() => setLost(null)} aria-label="Cerrar" className="ts-win-ctl">
                     <PixelIcon name="close" className="h-2 w-2" />
@@ -368,11 +488,19 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
                   <OsIcon name="error" className="h-8 w-8" />
                   <div className="min-w-0 flex-1">
                     <p id="ts-lost-text" className="break-words leading-tight">
-                      no existe «{lost}». revisa cómo está escrita, o prueba con tropi://isla o tropi://3d/pasillo.
+                      {lost.locked
+                        ? t(
+                            `«${lost.text}» todavía no está en tus logros. encuéntrala detrás de alguna puerta del pasillo y quedará guardada para volver.`,
+                            `«${lost.text}» isn't in your achievements yet. find it behind one of the hallway doors and it'll be saved so you can come back.`,
+                          )
+                        : t(
+                            `no existe «${lost.text}». revisa cómo está escrita, o prueba con tropi://isla o tropi://3d/pasillo.`,
+                            `«${lost.text}» doesn't exist. check the spelling, or try tropi://isla or tropi://3d/pasillo.`,
+                          )}
                     </p>
                     <div className="mt-3 flex justify-end">
                       <button type="button" autoFocus onClick={() => setLost(null)} className="ts-px-btn h-7 min-w-24 px-3">
-                        aceptar
+                        {t("aceptar", "ok")}
                       </button>
                     </div>
                   </div>
@@ -395,29 +523,47 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
         <MusicBar ref={radioRef} silenced={inStudio} />
         <div className="ml-auto flex shrink-0 items-center gap-1">
           {nick && <ChatToggle open={chatOpen} onClick={() => setChatOpen((o) => !o)} />}
+          {/* El idioma de los diálogos: español o inglés */}
+          <button
+            type="button"
+            onClick={() => setLang(lang === "en" ? "es" : "en")}
+            aria-label={t("Cambiar a inglés", "Switch to Spanish")}
+            title={t("Cambiar a inglés", "Switch to Spanish")}
+            className="ts-px-btn h-7 px-1.5"
+          >
+            {lang === "en" ? "ES" : "EN"}
+          </button>
           <Clock />
         </div>
       </div>
 
-      {inStudio && samplerOpen && <Sampler onMinimize={() => setSamplerOpen(false)} onLeave={backToHall} />}
+      {inStudio && samplerOpen && <Sampler nick={nick} onMinimize={() => setSamplerOpen(false)} onLeave={backToHall} />}
 
       {avatarOpen && nick && (
         <AvatarCreator
           nick={nick}
           initial={look}
+          toAccount={avatarOpen === "cuenta"}
           onClose={closeAvatar}
+          onTry={(l) => setTryLook({ look: l, over: savedLook })}
           onSave={(l) => {
+            setTryLook(null)
             saveLook(l)
             pushProfile()
           }}
         />
       )}
 
-      <WelcomeMail nick={nick} look={look} />
+      <WelcomeMail nick={nick} look={savedLook} />
       <ConfirmLink />
 
       {saved === "" && (
         <RadioGate
+          onLogin={() => {
+            // Igual que al conectar: la radio arranca dentro del click de "entrar"
+            tuned.current = true
+            radioRef.current?.connect()
+          }}
           onConnect={(n) => {
             // connect() va primero y dentro del click, así el navegador deja arrancar el audio
             tuned.current = true

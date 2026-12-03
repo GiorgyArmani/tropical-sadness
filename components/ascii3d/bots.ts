@@ -57,11 +57,14 @@ export const stepBots = (bots: ReturnType<typeof createBots>, dt: number) => {
     const dist = Math.hypot(dx, dz)
     const moving = b.wait <= 0 && dist > 0.3
     b.walk += ((moving ? 1 : 0) - b.walk) * Math.min(1, dt * 4)
+    // Parados, a veces hacen un gesto (para probar cómo se ven los de la gente)
+    b.emoteK = (b.emoteK ?? 0) + ((moving ? 0 : 1) - (b.emoteK ?? 0)) * Math.min(1, dt * 4)
     if (!moving) {
       b.wait -= dt
       if (dist <= 0.3 && b.wait <= 0) {
         b.goal = bots.pick()
         b.wait = 1 + Math.random() * 3
+        b.emote = Math.random() < 0.4 ? 3 + Math.floor(Math.random() * 3) : 0
       }
       continue
     }

@@ -385,6 +385,7 @@ export const FOG: Scene3D = {
   name: "niebla",
   label: "la niebla",
   blurb: "espacio 05 · algo enorme te mira desde la bruma",
+  en: { name: "fog", blurb: "space 05 · something huge watches you from the mist" },
   glsl: fog,
   lights: fogLights,
   avatars: true,

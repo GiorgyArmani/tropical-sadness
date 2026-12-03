@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import WebSocket from "ws"
 
 process.env.ALLOWED_ORIGINS = "https://ejemplo.test"
-const { start, cleanNick, cleanPos, cleanLook, cleanSay, ROOM_MAX } = await import("./index.js")
+const { start, cleanNick, cleanPos, cleanLook, cleanSay, cleanLoop, ROOM_MAX } = await import("./index.js")
 const PORT = 18080
 const URL = `ws://127.0.0.1:${PORT}`
 
@@ -52,7 +52,7 @@ test("salas", async (t) => {
     a.send({ t: "p", x: 1, y: 0, z: -5, yaw: 0.5, walk: 2, pose: 1 }) // corriendo y agachado
     const j = await b.next((m) => m.t === "join" && m.id === wa.id)
     assert.equal(j.nick, "ana")
-    assert.deepEqual(j.look, look)
+    assert.deepEqual(j.look, { ...look, hand: 0 }) // un avatar de antes (sin mano) llega con la mano vacía
     const s = await b.next((m) => m.t === "s" && m.p.some((r) => r[0] === wa.id))
     assert.deepEqual(s.p.find((r) => r[0] === wa.id), [wa.id, 1, 0, -5, 0.5, 2, 1])
     a.ws.close()
@@ -78,6 +78,47 @@ test("salas", async (t) => {
     await assert.rejects(b.next((m) => m.t === "say" && m.text !== "hola mundo"), /no llegó/)
     a.ws.close()
     b.ws.close()
+  })
+
+  await t.test("un loop compartido llega a la sala y a quien entra después", async () => {
+    const loop = { bpm: 92, swing: 2, bars: 1, hits: [[0, 0, 1], [2, 4, 0.5]], pads: [[0, 0, 1, 1, 0.6]] }
+    const a = await client()
+    const b = await client()
+    a.send({ t: "hi", scene: "estudio", nick: "ana" })
+    await a.next((m) => m.t === "welcome")
+    b.send({ t: "hi", scene: "estudio", nick: "beto" })
+    await b.next((m) => m.t === "welcome")
+    a.send({ t: "loop", loop })
+    const got = await b.next((m) => m.t === "loop")
+    assert.equal(got.nick, "ana")
+    assert.deepEqual(got.loop, loop)
+    await a.next((m) => m.t === "loop") // también vuelve a quien lo mandó
+    a.send({ t: "loop", loop: { ...loop, bpm: 100 } }) // antes de LOOP_MS: se descarta
+    await assert.rejects(b.next((m) => m.t === "loop" && m.loop.bpm === 100), /no llegó/)
+    const c = await client()
+    c.send({ t: "hi", scene: "estudio", nick: "caro" })
+    const wc = await c.next((m) => m.t === "welcome")
+    assert.equal(wc.loops.length, 1)
+    assert.deepEqual(wc.loops[0].loop, loop)
+    // Los parlantes: solo loops de la lista; suena para todos y quien llega después lo sabe
+    b.send({ t: "play", key: "no-existe" })
+    b.send({ t: "play", key: got.key })
+    const on = await c.next((m) => m.t === "play")
+    assert.deepEqual(on, { t: "play", key: got.key, nick: "beto" })
+    const d = await client()
+    d.send({ t: "hi", scene: "estudio", nick: "dani" })
+    const wd = await d.next((m) => m.t === "welcome")
+    assert.deepEqual(wd.playing, { key: got.key, nick: "beto" })
+    // Las hallacas de la mesa: se cuentan por sala, con un tope de una cada 15 s por persona
+    d.send({ t: "hallaca" })
+    d.send({ t: "hallaca" })
+    const h = await b.next((m) => m.t === "hallaca")
+    assert.deepEqual(h, { t: "hallaca", n: 1, nick: "dani" })
+    const e = await client()
+    e.send({ t: "hi", scene: "estudio", nick: "eli" })
+    assert.equal((await e.next((m) => m.t === "welcome")).hallacas, 1)
+    e.ws.close()
+    for (const x of [a, b, c, d]) x.ws.close()
   })
 
   await t.test("una sala llena abre otra", async () => {
@@ -108,9 +149,15 @@ test("limpieza de datos", () => {
   assert.equal(cleanPos({ x: 1e9, y: 0, z: 0, yaw: 0, walk: 5 }).x, 2000)
   assert.equal(cleanPos({ x: 0, y: 0, z: 0, yaw: 0, walk: 5 }).walk, 2)
   assert.equal(cleanPos({ x: 0, y: 0, z: 0, yaw: 0, walk: 0, pose: 7 }).pose, 0)
+  assert.equal(cleanPos({ x: 0, y: 0, z: 0, yaw: 0, walk: 0, pose: 6 }).pose, 6) // tocando el sampler
+  assert.equal(cleanPos({ x: 0, y: 0, z: 0, yaw: 0, walk: 0, pose: 4 }).pose, 4) // baila
+  assert.equal(cleanPos({ x: 0, y: 0, z: 0, yaw: 0, walk: 0, pose: 2.5 }).pose, 0)
   const ok = { body: 1, hair: 3, dress: 3, wings: 3, crown: 3, tail: 1, skin: 4, cloth: 5, hairColor: 5, glow: 5 }
-  assert.deepEqual(cleanLook({ ...ok, extra: "x" }), ok)
-  assert.equal(cleanLook({ ...ok, wings: 7 }), null)
+  assert.deepEqual(cleanLook({ ...ok, extra: "x" }), { ...ok, hand: 0 })
+  assert.equal(cleanLook({ ...ok, hand: 1 })?.hand, 1) // con la hallaca en la mano
+  assert.equal(cleanLook({ ...ok, hand: 2 }), null)
+  assert.equal(cleanLook({ ...ok, wings: 8 }), null)
+  assert.equal(cleanLook({ ...ok, crown: 7, wings: 7 })?.crown, 7) // astas de reno y bufanda
   assert.equal(cleanLook({ ...ok, body: 2 }), null)
   assert.equal(cleanLook({ ...ok, dress: 5 }), null)
   assert.equal(cleanLook({ ...ok, hair: 1.5 }), null)
@@ -118,5 +165,13 @@ test("limpieza de datos", () => {
   assert.equal(cleanLook(null), null)
   assert.equal(cleanSay("  a\n\tb  "), "a b")
   assert.equal(cleanSay("x".repeat(300)).length, 200)
+  const loop = { bpm: 90, swing: 0, bars: 2, hits: [[63, 31, 0.333]], pads: [[63, -12, 0, 1, 0.5]] }
+  assert.deepEqual(cleanLoop(loop).hits, [[63, 31, 0.33]])
+  assert.equal(cleanLoop({ ...loop, bars: 3 }), null)
+  assert.equal(cleanLoop({ ...loop, bpm: 300 }), null)
+  assert.equal(cleanLoop({ ...loop, hits: [[0, 32, 1]] }), null) // paso fuera de 2 compases
+  assert.equal(cleanLoop({ ...loop, hits: [[64, 0, 1]] }), null)
+  assert.equal(cleanLoop({ ...loop, hits: Array(1025).fill([0, 0, 1]) }), null)
+  assert.equal(cleanLoop({ ...loop, pads: [[0, 13, 0, 1, 1]] }), null)
   assert.equal(cleanSay(42), "")
 })

@@ -11,6 +11,8 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react"
 import { BANK_NAMES } from "./kits"
 import { BANKS, getSampler, MAX_REC, PADS, recordMic, STEPS_PER_BAR, SWINGS, type MicTake, type Sampler as Engine } from "./engine"
+import { playOnSpeakers, shareLoop, useRoomLoops } from "./shared"
+import { unlockFeat } from "../useVisited"
 
 // Cómo se ven los pads en la grilla: arriba el 13-16, abajo el 1-4 (como en el MPC)
 const GRID = [12, 13, 14, 15, 8, 9, 10, 11, 4, 5, 6, 7, 0, 1, 2, 3]
@@ -20,7 +22,7 @@ const BARS = [1, 2, 4]
 const LOOPS = [1, 2, 4, 8]
 
 type Mode = "pads" | "pasos"
-type Dialog = null | "sample" | "export"
+type Dialog = null | "sample" | "export" | "sala"
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
 const padLabel = (i: number) => `${LETTER[Math.floor(i / PADS)]}${String((i % PADS) + 1).padStart(2, "0")}`
@@ -67,9 +69,11 @@ const useEngine = (engine: Engine) => {
   )
 }
 
-export default function Sampler({ onMinimize, onLeave }: { onMinimize: () => void; onLeave: () => void }) {
+export default function Sampler({ onMinimize, onLeave, nick }: { onMinimize: () => void; onLeave: () => void; nick: string }) {
   const [engine] = useState(getSampler)
   useEngine(engine)
+  const room = useRoomLoops()
+  const theirs = room.loops.filter((l) => l.nick !== nick).length
 
   const [sel, setSel] = useState(0) // pad elegido (0..63)
   const [bank, setBank] = useState(0)
@@ -442,6 +446,10 @@ export default function Sampler({ onMinimize, onLeave }: { onMinimize: () => voi
             <Btn tone="orange" onClick={() => setDialog("export")} className="sm:col-span-2">
               exportar
             </Btn>
+            {/* Los loops de quienes están en el estudio: compartir el propio y escuchar los de los demás */}
+            <Btn tone="green" onClick={() => setDialog("sala")} className="col-span-5 sm:col-span-2" label={`Sala: ${theirs} loops de los demás`}>
+              sala{theirs ? ` · ${theirs}` : ""}
+            </Btn>
           </div>
         </div>
 
@@ -456,6 +464,7 @@ export default function Sampler({ onMinimize, onLeave }: { onMinimize: () => voi
 
         {dialog === "sample" && <SampleDialog engine={engine} pad={sel} onClose={() => setDialog(null)} onLoad={loadFile} say={say} />}
         {dialog === "export" && <ExportDialog engine={engine} onClose={() => setDialog(null)} />}
+        {dialog === "sala" && <RoomDialog engine={engine} nick={nick} say={say} onClose={() => setDialog(null)} />}
       </div>
     </div>
   )
@@ -754,6 +763,83 @@ function SampleDialog({
             hasta {MAX_REC} s con el micrófono. también puedes arrastrar un archivo directo sobre un pad.
           </p>
           {err && <p className="text-[10px] text-[#ff6b6b]">{err}</p>}
+        </div>
+      )}
+    </Sheet>
+  )
+}
+
+// La sala del estudio: el loop propio se comparte con quienes están ahí, y los de ellos se escuchan
+// cargándolos en el sampler ("deshacer" devuelve el patrón propio)
+function RoomDialog({ engine, nick, say, onClose }: { engine: Engine; nick: string; say: (m: string, ms?: number) => void; onClose: () => void }) {
+  const room = useRoomLoops()
+  const share = () => {
+    const { loop, skipped } = engine.exportLoop()
+    if (!loop.hits.length) return say(skipped ? "tus sonidos propios no viajan: usa los de fábrica" : "el patrón está vacío", 3000)
+    shareLoop(loop)
+    unlockFeat("compartir")
+    say(skipped ? `compartido · ${skipped} pad${skipped > 1 ? "s" : ""} con sonido propio no viajan` : "compartido con la sala", 3000)
+  }
+  const listen = (key: string) => {
+    const l = room.loops.find((o) => o.key === key)
+    if (!l) return
+    engine.importLoop(l.loop)
+    say(`suena el loop de ${l.nick} · "deshacer" vuelve al tuyo`, 3500)
+    onClose()
+  }
+  // En los parlantes del cuarto lo oyen todos los del estudio (uno a la vez; tocarlo de nuevo lo apaga)
+  const onAir = room.playing
+  const speakers = (key: string) => {
+    playOnSpeakers(onAir?.key === key ? null : key)
+    say(onAir?.key === key ? "parlantes apagados" : "suena en los parlantes para toda la sala", 3000)
+  }
+  return (
+    <Sheet title="sala" onClose={onClose}>
+      {!room.joined ? (
+        <p className="text-[11px] leading-relaxed text-white/75">no hay conexión con la sala. cuando la haya, tus loops se comparten con quienes están en el estudio.</p>
+      ) : (
+        <div className="flex flex-col gap-3">
+          <button
+            type="button"
+            disabled={engine.isEmpty()}
+            onClick={share}
+            className="ts-px-btn ts-px-btn--primary h-8 text-[11px] uppercase tracking-[0.15em] disabled:opacity-60"
+          >
+            compartir mi loop
+          </button>
+          <p className="text-[10px] uppercase tracking-[0.15em] text-white/60">loops de la sala</p>
+          {onAir && (
+            <p className="text-[11px] text-[#2ef2c4]">
+              ♪ en los parlantes: el loop de {room.loops.find((l) => l.key === onAir.key)?.nick ?? "alguien"} (lo puso {onAir.nick === nick ? "tú" : onAir.nick})
+            </p>
+          )}
+          {room.loops.length ? (
+            <ul className="flex flex-col gap-1.5">
+              {[...room.loops].reverse().map((l) => (
+                <li key={l.key} className="flex items-center gap-2 text-[11px]">
+                  <span className="min-w-0 flex-1 truncate">
+                    {l.nick === nick ? "tú" : l.nick}{" "}
+                    <span className="text-white/55">
+                      · {l.loop.bpm} bpm · {l.loop.bars} {l.loop.bars === 1 ? "compás" : "compases"}
+                    </span>
+                  </span>
+                  <button type="button" onClick={() => listen(l.key)} className="ts-px-btn h-6 px-2 text-[10px] uppercase tracking-[0.15em]">
+                    ▶ escuchar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => speakers(l.key)}
+                    aria-pressed={onAir?.key === l.key}
+                    className="ts-px-btn h-6 px-2 text-[10px] uppercase tracking-[0.15em] aria-pressed:text-[#2ef2c4]"
+                  >
+                    {onAir?.key === l.key ? "■ parlantes" : "♪ parlantes"}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-[11px] leading-relaxed text-white/75">todavía nadie compartió. arma algo y sé el primero.</p>
+          )}
         </div>
       )}
     </Sheet>

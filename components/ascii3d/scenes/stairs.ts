@@ -162,6 +162,7 @@ export const STAIRS: Scene3D = {
   name: "escalera",
   label: "la escalera",
   blurb: "espacio 02 · escaleras que suben y bajan entre nubes; una sola puerta vuelve al pasillo",
+  en: { name: "stairs", blurb: "space 02 · stairs that climb and fall among the clouds; only one door leads back to the hallway" },
   glsl: stairs,
   avatars: true,
   exposure: 1.5,

@@ -10,9 +10,11 @@ import { useEffect, useState, type FormEvent, type KeyboardEvent as ReactKeyboar
 import dynamic from "next/dynamic"
 import OsIcon, { type OsIconName } from "./OsIcon"
 import PixelIcon from "./PixelIcon"
-import { account, sendReset, setPassword, setPromo, signIn, signUp } from "./profile"
+import { useLang } from "./lang"
+import { ACCOUNT_STATUS, ACCOUNT_STATUS_EN, account, sendReset, setPassword, setPromo, signIn, signUp } from "./profile"
 import { AUTH_EVENT, HAS_SUPABASE } from "./supabase"
 import { LOOK_COLORS, LOOK_PARTS, LOOK_PRESETS, lookOf, presetLook, randomLook, type Look } from "./ascii3d/engine/avatars"
+import { useVisited } from "./useVisited"
 
 // El motor pesa y solo corre en el navegador: se baja recién al abrir el creador
 const AvatarPreview = dynamic(() => import("./ascii3d/AvatarPreview"), { ssr: false })
@@ -21,9 +23,10 @@ const PART_LABELS: Record<keyof typeof LOOK_PARTS, string> = {
   body: "cuerpo",
   hair: "cabello",
   dress: "ropa",
-  wings: "alas",
+  wings: "alas y abrigo",
   crown: "cabeza",
   tail: "cola",
+  hand: "en la mano",
 }
 const COLOR_LABELS: Record<keyof typeof LOOK_COLORS, string> = {
   skin: "piel",
@@ -45,24 +48,10 @@ const TABS: { name: string; parts?: (keyof typeof LOOK_PARTS)[]; colors?: (keyof
   { name: "cuerpo", parts: ["body"], colors: ["skin"] },
   { name: "pelo", parts: ["hair"], colors: ["hairColor"] },
   { name: "ropa", parts: ["dress"], colors: ["cloth"] },
-  { name: "extras", parts: ["wings", "crown", "tail"], colors: ["glow"] },
+  { name: "extras", parts: ["wings", "crown", "tail", "hand"], colors: ["glow"] },
   { name: "cuenta" },
 ]
 const CUENTA = TABS.length - 1
-// Lo que responde la cuenta (profile.ts), en palabras
-const STATUS = {
-  sending: "un momento…",
-  confirm: "revisa tu correo y confirma tu cuenta. tu avatar ya quedó guardado.",
-  exists: "ese email ya tiene cuenta: entra con tu contraseña.",
-  wrong: "el email o la contraseña no coinciden.",
-  unconfirmed: "falta confirmar tu email: abre el correo que te enviamos.",
-  reset: "te enviamos un correo para cambiar tu contraseña: ábrelo y pon la nueva.",
-  email: "escribe tu email primero.",
-  weak: "esa contraseña es muy débil: usa una más larga.",
-  saved: "contraseña guardada.",
-  limit: "se enviaron muchos correos. prueba de nuevo en un rato.",
-  error: "no se pudo. revisa los datos e intenta de nuevo.",
-}
 const css = (c: readonly number[]) => `rgb(${c.map((v) => Math.round(v * 255)).join(",")})`
 
 export default function AvatarCreator({
@@ -70,20 +59,32 @@ export default function AvatarCreator({
   initial,
   onSave,
   onClose,
+  onTry,
+  toAccount,
 }: {
   nick: string
   initial: Look | null
   onSave: (look: Look) => void
   onClose: () => void
+  onTry: (look: Look) => void // sin cuenta: se usa en esta visita, sin guardarse
+  toAccount?: boolean // abrir directo en la pestaña de la cuenta (desde el aviso de una sala nueva)
 }) {
   const [look, setLook] = useState<Look>(() => initial ?? lookOf(nick))
   const set = <K extends keyof Look>(k: K, v: number) => setLook((l) => ({ ...l, [k]: v }))
+  // La hallaca en la mano se gana haciendo una en la mesa de la navidad
+  const hasHallaca = useVisited().includes("hallaca")
+  const [handHint, setHandHint] = useState(false)
   const step = (k: keyof typeof LOOK_PARTS, d: number) => {
+    if (k === "hand" && !hasHallaca) return setHandHint(true)
     const n = LOOK_PARTS[k].length
-    set(k, (look[k] + d + n) % n)
+    set(k, ((look[k] ?? 0) + d + n) % n)
   }
 
-  const [tab, setTab] = useState(0)
+  const [tab, setTab] = useState(toAccount ? CUENTA : 0)
+  // La pestaña de la cuenta va en el idioma elegido (lang.ts); el resto del creador, en español
+  const lang = useLang()
+  const t = (es: string, en: string) => (lang === "en" ? en : es)
+  const STATUS = lang === "en" ? ACCOUNT_STATUS_EN : ACCOUNT_STATUS
   const current = TABS[tab]
   // Con las flechas se pasa de pestaña, como en cualquier ventana con pestañas
   const onTabKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -153,10 +154,11 @@ export default function AvatarCreator({
     setAcct((a) => a && { ...a, promo: on })
     if (!(await setPromo(on))) setAcct((a) => a && { ...a, promo: !on })
   }
-  // Sin cuenta el avatar no se guarda: "listo" lleva a la pestaña donde se crea
+  // Sin cuenta el avatar se usa igual, pero solo en esta visita: al volver, hay que armarlo de nuevo
+  // (o crear la cuenta, que lo guarda)
   const done = async () => {
-    if (HAS_SUPABASE && !sent && !(await account())) return setTab(CUENTA)
-    onSave(look)
+    if (HAS_SUPABASE && !sent && !(await account())) onTry(look)
+    else onSave(look)
     onClose()
   }
 
@@ -250,7 +252,7 @@ export default function AvatarCreator({
                       <PixelIcon name="left" className="h-2.5 w-2.5" />
                     </button>
                     <span aria-live="polite" className="ts-field flex h-7 w-28 items-center justify-center truncate">
-                      {LOOK_PARTS[k][look[k]]}
+                      {k === "hand" && !hasHallaca ? "???" : LOOK_PARTS[k][look[k] ?? 0]}
                     </span>
                     <button type="button" onClick={() => step(k, 1)} aria-label={`${PART_LABELS[k]}: siguiente`} className="ts-px-btn h-7 w-7">
                       <PixelIcon name="right" className="h-2.5 w-2.5" />
@@ -259,6 +261,9 @@ export default function AvatarCreator({
                 </div>
               ))}
 
+              {handHint && current.parts?.includes("hand") && (
+                <p className="text-[11px] opacity-80">haz una hallaca en la mesa de la navidad para llevarla en la mano.</p>
+              )}
               {current.colors?.map((k) => (
                 <div key={k} role="group" aria-label={COLOR_LABELS[k]} className="flex items-center justify-between gap-3">
                   <span aria-hidden="true">{COLOR_LABELS[k]}</span>
@@ -286,11 +291,14 @@ export default function AvatarCreator({
                     <p role="status" className="leading-tight">
                       {status
                         ? STATUS[status]
-                        : `tu avatar está guardado en ${acct.email}. entra con tu email y tu contraseña en otro dispositivo y lo tendrás contigo.`}
+                        : t(
+                            `tu avatar está guardado en ${acct.email}. entra con tu email y tu contraseña en otro dispositivo y lo tendrás contigo.`,
+                            `your avatar is saved in ${acct.email}. sign in with your email and password on another device and it'll be there.`,
+                          )}
                     </p>
                     <label className="flex items-center gap-2 leading-tight">
                       <input type="checkbox" checked={acct.promo} onChange={(e) => togglePromo(e.target.checked)} className="h-4 w-4 shrink-0 accent-[#8a2bb0]" />
-                      recibir novedades por correo
+                      {t("recibir novedades por correo", "get news by email")}
                     </label>
                     <form onSubmit={changePass} className="flex gap-1">
                       <input
@@ -300,12 +308,12 @@ export default function AvatarCreator({
                         autoComplete="new-password"
                         value={fresh}
                         onChange={(e) => setFresh(e.target.value)}
-                        placeholder="contraseña nueva"
-                        aria-label="Contraseña nueva"
+                        placeholder={t("contraseña nueva", "new password")}
+                        aria-label={t("Contraseña nueva", "New password")}
                         className="ts-field h-7 min-w-0 flex-1"
                       />
                       <button type="submit" disabled={status === "sending"} className="ts-px-btn h-7 px-3">
-                        cambiar
+                        {t("cambiar", "change")}
                       </button>
                     </form>
                   </div>
@@ -316,8 +324,11 @@ export default function AvatarCreator({
                         {status
                           ? STATUS[status]
                           : entering
-                            ? "entra a tu cuenta y recupera tu avatar."
-                            : "crea tu cuenta y guarda tu avatar, tus logros y los coleccionables que vienen."}
+                            ? t("entra a tu cuenta y recupera tu avatar.", "sign in to your account and get your avatar back.")
+                            : t(
+                                "crea tu cuenta y guarda tu avatar, tus logros y los coleccionables que vienen.",
+                                "create your account and keep your avatar, your achievements and the collectibles on the way.",
+                              )}
                       </span>{" "}
                       <button
                         type="button"
@@ -327,7 +338,7 @@ export default function AvatarCreator({
                         }}
                         className="underline"
                       >
-                        {entering ? "crear una cuenta" : "ya tengo cuenta"}
+                        {entering ? t("crear una cuenta", "create an account") : t("ya tengo cuenta", "i have an account")}
                       </button>
                     </p>
                     <input
@@ -338,7 +349,7 @@ export default function AvatarCreator({
                       value={typed}
                       onChange={(e) => setTyped(e.target.value)}
                       placeholder="tu@email.com"
-                      aria-label="Tu email"
+                      aria-label={t("Tu email", "Your email")}
                       className="ts-field h-7 min-w-0"
                     />
                     <div className="flex gap-1">
@@ -350,30 +361,40 @@ export default function AvatarCreator({
                         autoComplete={entering ? "current-password" : "new-password"}
                         value={pass}
                         onChange={(e) => setPass(e.target.value)}
-                        placeholder={entering ? "contraseña" : "contraseña (8 o más)"}
-                        aria-label="Contraseña"
+                        placeholder={entering ? t("contraseña", "password") : t("contraseña (8 o más)", "password (8 or more)")}
+                        aria-label={t("Contraseña", "Password")}
                         className="ts-field h-7 min-w-0 flex-1"
                       />
                       <button type="submit" disabled={status === "sending"} className="ts-px-btn h-7 px-3">
-                        {entering ? "entrar" : "crear cuenta"}
+                        {entering ? t("entrar", "sign in") : t("crear cuenta", "create account")}
                       </button>
                     </div>
                     {/* Aceptar los correos es aparte y opcional: la cuenta se crea igual sin marcarla */}
                     {!entering && (
                       <label className="flex items-start gap-2 leading-tight">
                         <input type="checkbox" checked={promo} onChange={(e) => setPromoBox(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-[#8a2bb0]" />
-                        quiero recibir novedades por correo: lanzamientos, coleccionables y eventos.
+                        {t("quiero recibir novedades por correo: lanzamientos, coleccionables y eventos.", "i want news by email: releases, collectibles and events.")}
                       </label>
                     )}
                     {entering && (
                       <button type="button" onClick={forgot} className="justify-self-start underline">
-                        olvidé mi contraseña
+                        {t("olvidé mi contraseña", "i forgot my password")}
                       </button>
                     )}
                   </form>
                 ))}
             </div>
 
+            {HAS_SUPABASE && !acct && !sent && (
+              <p className="shrink-0 px-3 leading-tight opacity-80">
+                {t("sin cuenta, tu avatar dura solo esta visita.", "without an account, your avatar only lasts this visit.")}{" "}
+                {tab !== CUENTA && (
+                  <button type="button" onClick={() => setTab(CUENTA)} className="underline">
+                    {t("guárdalo con una cuenta", "save it with an account")}
+                  </button>
+                )}
+              </p>
+            )}
             <div className="flex shrink-0 justify-end gap-2 p-3 pt-1">
               <button type="button" onClick={onClose} className="ts-px-btn h-7 min-w-24 px-3">
                 cancelar

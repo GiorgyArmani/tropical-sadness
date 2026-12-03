@@ -137,6 +137,7 @@ void main() {
         n = calcNormal(p, max(0.002, t * pxA * 0.25)); // de lejos, una normal más suave (menos ruido)
         // La sombra de los rincones mide menos de un metro: si una celda cubre más de 25 cm no se ve
         float ao = t * pxA < 0.25 ? calcAO(p, n) : 1.0;
+        gAO = ao;
         vec3 sc = shade(p, n, rd, m, ao);
 #ifdef AVATARS
         vec4 ground = avatarGround(p); // la sombra de contacto y el aura en el piso

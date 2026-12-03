@@ -8,6 +8,7 @@
 // salida nunca sature).
 
 import { normalize, PRESETS, renderPreset } from "./kits"
+import { LOOP_HITS, type Loop } from "./shared"
 
 export const PADS = 16
 export const BANKS = 4
@@ -225,6 +226,7 @@ export class Sampler {
   // Al salir de la sala: se para todo y el audio se suspende (no gasta batería ni molesta a la radio)
   sleep() {
     this.stop()
+    this.speakers(null)
     this.ambience(false)
     // Se pausa después de que el ambiente terminó de apagarse (si no, se corta de golpe)
     setTimeout(() => {
@@ -350,6 +352,7 @@ export class Sampler {
     this.skip.clear()
     this.timer = setInterval(() => this.tick(), 25)
     this.tick()
+    this.spkLevel()
     this.emit()
   }
 
@@ -364,6 +367,7 @@ export class Sampler {
       v.g.gain.cancelScheduledValues(t)
       v.g.gain.setTargetAtTime(0, t, 0.015)
     }
+    this.spkLevel()
     this.emit()
   }
 
@@ -454,6 +458,76 @@ export class Sampler {
     const n = this.totalSteps
     return this.seq.every((s, p) => !this.pads[p].buf || !s.subarray(0, n).some(Boolean))
   }
+  // --- Compartir en la sala (shared.ts) ---
+  // El patrón como loop: solo los pads con su sonido de fábrica (skipped: cuántos con sonido propio quedaron afuera)
+  exportLoop(): { loop: Loop; skipped: number } {
+    const n = this.totalSteps
+    const r2 = (v: number) => Math.round(v * 100) / 100
+    const loop: Loop = { bpm: this.bpm, swing: this.swing, bars: this.bars, hits: [], pads: [] }
+    let skipped = 0
+    this.seq.forEach((s, i) => {
+      const p = this.pads[i]
+      if (!p.buf || !s.subarray(0, n).some(Boolean)) return
+      if (p.buf !== p.orig.buf) return void skipped++
+      loop.pads.push([i, Math.round(p.tune), r2(p.decay), r2(p.cutoff), r2(p.gain)])
+      for (let k = 0; k < n; k++) if (s[k] && loop.hits.length < LOOP_HITS) loop.hits.push([i, k, r2(s[k])])
+    })
+    return { loop, skipped }
+  }
+  // --- Los parlantes de la sala: el loop que alguien puso suena para todos los del estudio ---
+  // Va aparte del patrón propio (no lo toca), con los sonidos de fábrica y el tempo del loop. Mientras
+  // suena lo tuyo, los parlantes bajan para no taparte
+  private spk: { timer: ReturnType<typeof setInterval>; out: GainNode } | null = null
+  private spkLevel() {
+    this.spk?.out.gain.setTargetAtTime(this.playing ? 0.15 : 0.7, this.ac.currentTime, 0.2)
+  }
+  speakers(l: Loop | null) {
+    const old = this.spk
+    this.spk = null
+    if (old) {
+      clearInterval(old.timer)
+      old.out.gain.setTargetAtTime(0, this.ac.currentTime, 0.05)
+      setTimeout(() => old.out.disconnect(), 600)
+    }
+    if (!l) return
+    this.resume()
+    const ac = this.ac
+    const out = ac.createGain()
+    out.gain.value = 0
+    out.connect(this.master) // pasa por el volumen y el compresor: nunca satura
+    const prm = new Map(l.pads.map(([i, tune, decay, cutoff, gain]) => [i, { tune, decay, cutoff, gain }]))
+    const steps = l.bars * STEPS_PER_BAR
+    const at: [pad: number, vel: number][][] = Array.from({ length: steps }, () => [])
+    for (const [i, k, v] of l.hits) at[k]?.push([i, v])
+    const dur = 60 / l.bpm / 4
+    const voices: Voice[] = []
+    let next = ac.currentTime + 0.1
+    let step = 0
+    const tick = () => {
+      while (next < ac.currentTime + LOOKAHEAD) {
+        const t = next + (step % 2 === 1 ? (SWINGS[l.swing] / 100 - 0.5) * 2 * dur : 0)
+        for (const [i, v] of at[step]) {
+          const p = this.pads[i]
+          voice(ac, out, { ...p, buf: p.orig.buf, ...prm.get(i) }, t, v, voices)
+        }
+        next += dur
+        step = (step + 1) % steps
+      }
+    }
+    this.spk = { timer: setInterval(tick, 25), out }
+    tick()
+    this.spkLevel()
+  }
+  // Carga el loop de otra persona en lugar del patrón propio y lo hace sonar ("deshacer" devuelve el patrón)
+  importLoop(l: Loop) {
+    this.snapshot()
+    this.seq.forEach((s) => s.fill(0))
+    for (const [i, k, v] of l.hits) this.seq[i][k] = v
+    for (const [i, tune, decay, cutoff, gain] of l.pads) Object.assign(this.pads[i], { tune, decay, cutoff, gain })
+    this.set({ bpm: l.bpm, swing: l.swing, bars: l.bars })
+    this.play()
+  }
+
   padUsed(pad: number) {
     return this.seq[pad].subarray(0, this.totalSteps).some(Boolean)
   }

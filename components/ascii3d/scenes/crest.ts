@@ -394,6 +394,7 @@ export const CREST_SCENE: Scene3D = {
   name: "cresta",
   label: "la cresta",
   blurb: "espacio 07 · una escalera sobre el lomo de la montaña, encima de las nubes",
+  en: { name: "crest", blurb: "space 07 · a stairway along the mountain ridge, above the clouds" },
   glsl: crest,
   avatars: true,
   exposure: 1.2,

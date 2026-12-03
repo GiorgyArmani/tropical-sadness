@@ -11,6 +11,7 @@ import { cleanNick } from "./ChatRoom"
 import { AUTH_EVENT, getClient, maybeSession } from "./supabase"
 import { readLook, saveLook } from "./useSavedLook"
 import { readNick, saveNick } from "./useSavedNick"
+import { readVisited, unlockRoom } from "./useVisited"
 
 // Sube el nick y el avatar de este dispositivo a la sesión que haya (sin sesión no hay a dónde subir)
 export const pushProfile = async () => {
@@ -22,6 +23,16 @@ export const pushProfile = async () => {
   if (!session) return
   const look = readLook()
   await sb.from("profiles").upsert({ user_id: session.user.id, nick, ...(look ? { look } : {}) })
+}
+
+// Las salas descubiertas (los logros) suben a la cuenta, en sus datos: así el historial sigue a quien
+// entra en otro dispositivo. Solo con cuenta de verdad (la sesión anónima del chat no)
+export const pushRooms = async () => {
+  if (!maybeSession()) return
+  const sb = await getClient()
+  const user = sb ? (await sb.auth.getSession()).data.session?.user : null
+  if (!sb || !user?.email || user.is_anonymous) return
+  await sb.auth.updateUser({ data: { salas: readVisited() } })
 }
 
 // Aviso: la cuenta ya confirmó su email y todavía no recibió el correo de bienvenida (lo atiende WelcomeMail)
@@ -43,8 +54,15 @@ const pullProfile = async () => {
     // La cuenta todavía no tiene avatar (se confirmó en otro navegador): sube el de acá
     else if (!look && readLook()) await pushProfile()
   }
-  // Con el avatar ya al día, la bienvenida: una sola vez, y recién con el email confirmado
   const { user } = session
+  // Las salas: se juntan las de la cuenta con las de acá; si acá había alguna nueva, sube
+  if (user.email && !user.is_anonymous) {
+    const saved: unknown = user.user_metadata.salas
+    if (Array.isArray(saved)) saved.forEach((id) => typeof id === "string" && /^[a-z]{1,24}$/.test(id) && unlockRoom(id))
+    const theirs = Array.isArray(saved) ? saved : []
+    if (readVisited().some((id) => !theirs.includes(id))) await pushRooms()
+  }
+  // Con el avatar ya al día, la bienvenida: una sola vez, y recién con el email confirmado
   if (user.email && !user.is_anonymous && !user.user_metadata.welcomed) window.dispatchEvent(new Event(WELCOME_EVENT))
 }
 
@@ -110,6 +128,34 @@ export const account = async () => {
   const sb = await getClient()
   const user = sb ? (await sb.auth.getSession()).data.session?.user : null
   return user?.email && !user.is_anonymous ? { email: user.email, promo: !!user.user_metadata.promo } : null
+}
+
+// Lo que responde la cuenta, en palabras (el creador de avatares y la pantalla de entrada)
+export const ACCOUNT_STATUS = {
+  sending: "un momento…",
+  confirm: "revisa tu correo y confirma tu cuenta. tu avatar ya quedó guardado.",
+  exists: "ese email ya tiene cuenta: entra con tu contraseña.",
+  wrong: "el email o la contraseña no coinciden.",
+  unconfirmed: "falta confirmar tu email: abre el correo que te enviamos.",
+  reset: "te enviamos un correo para cambiar tu contraseña: ábrelo y pon la nueva.",
+  email: "escribe tu email primero.",
+  weak: "esa contraseña es muy débil: usa una más larga.",
+  saved: "contraseña guardada.",
+  limit: "se enviaron muchos correos. prueba de nuevo en un rato.",
+  error: "no se pudo. revisa los datos e intenta de nuevo.",
+}
+export const ACCOUNT_STATUS_EN: typeof ACCOUNT_STATUS = {
+  sending: "one moment…",
+  confirm: "check your inbox and confirm your account. your avatar is already saved.",
+  exists: "that email already has an account: sign in with your password.",
+  wrong: "the email or password doesn't match.",
+  unconfirmed: "you still need to confirm your email: open the message we sent you.",
+  reset: "we sent you an email to change your password: open it and set a new one.",
+  email: "type your email first.",
+  weak: "that password is too weak: use a longer one.",
+  saved: "password saved.",
+  limit: "too many emails were sent. try again in a while.",
+  error: "that didn't work. check your details and try again.",
 }
 
 // A dónde vuelven los enlaces de los correos: a esta misma página

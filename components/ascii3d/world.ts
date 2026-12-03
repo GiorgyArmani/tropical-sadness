@@ -20,6 +20,7 @@ uniform float uRain;
 uniform float uFlash;
 // Laberinto: nivel del pasillo, número de la puerta que se abre y cuánto (0 cerrada, 1 abierta)
 uniform float uLevel;
+uniform float uCount; // algo que la sala tiene contado entre todos (las hallacas de la mesa de la navidad)
 uniform float uDoor;
 uniform float uOpen;
 // Susto: dónde está el demonio (xyz) y si está (w), hacia dónde mira, y cuánto se apagan las luces

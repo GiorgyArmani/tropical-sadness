@@ -11,6 +11,8 @@ import { g } from "./types"
 const TREE: [number, number, number] = [0, 0, -16] // el pie del árbol
 const TREE_R = 3.3 // no se pasa más cerca que esto del tronco (las ramas de abajo llegan a 3)
 const STAR_Y = 7.75
+// La mesa de las hallacas, a un costado del árbol (donde la nieve ya es lisa)
+const TABLE: [number, number, number] = [TREE[0] + 3, 0, TREE[2] + 3]
 
 const xmas = /* glsl */ `
 #define FOG 0.022
@@ -20,6 +22,7 @@ const xmas = /* glsl */ `
 const vec3 TREE = vec3(${g(TREE[0])}, ${g(TREE[1])}, ${g(TREE[2])});
 const vec3 STAR = vec3(${g(TREE[0])}, ${g(STAR_Y)}, ${g(TREE[2])});
 const vec3 DOOR = vec3(0.0, 0.0, -4.5);
+const vec3 TABLE = vec3(${g(TABLE[0])}, ${g(TABLE[1])}, ${g(TABLE[2])});
 #define AV_SUN normalize(vec3(0.0, 0.6, 0.8)) // los avatares se leen con la luz del árbol de frente
 
 // Colores del arcoíris para las olas de luz del árbol
@@ -146,7 +149,38 @@ vec2 map(vec3 p) {
     r = opU(r, vec2(max(st, abs(sx.y) - 0.06) - 0.03, 7.0));
   }
   if (rho > 14.0) r = forest(p, r);
+  // La mesa de las hallacas: hojas de plátano, la masa, la olla del guiso, el pabilo y, al frente, las
+  // que ya se hicieron en la sala (uCount, hasta 12)
+  vec3 tq = p - TABLE;
+  if (sdBox(tq - vec3(0.0, 0.5, 0.0), vec3(0.85, 0.6, 0.55)) < r.x) {
+    vec3 lg = vec3(abs(tq.x) - 0.62, tq.y - 0.38, abs(tq.z) - 0.33);
+    r = opU(r, vec2(min(sdBox(tq - vec3(0.0, 0.76, 0.0), vec3(0.7, 0.03, 0.4)), sdBox(lg, vec3(0.03, 0.38, 0.03))), 9.0));
+    r = opU(r, vec2(sdBox(tq - vec3(-0.42, 0.81, 0.05), vec3(0.2, 0.018, 0.15)) - 0.004, 10.0));
+    r = opU(r, vec2(sdEllipsoid(tq - vec3(-0.05, 0.83, -0.18), vec3(0.13, 0.06, 0.13)), 11.0));
+    vec3 oq = tq - vec3(0.38, 0.9, -0.12);
+    r = opU(r, vec2(max(length(oq.xz) - 0.14, abs(oq.y) - 0.11), 12.0));
+    vec3 pq = tq - vec3(-0.05, 0.82, 0.22);
+    r = opU(r, vec2(max(length(pq.xz) - 0.045, abs(pq.y) - 0.035), 13.0));
+    vec3 hq = tq - vec3(0.17, 0.82, 0.1);
+    float hc = clamp(floor(hq.x / 0.14 + 0.5), 0.0, 3.0);
+    float hr = clamp(floor(hq.z / 0.12 + 0.5), 0.0, 2.0);
+    if (hr * 4.0 + hc < min(uCount, 12.0)) r = opU(r, vec2(sdBox(hq - vec3(hc * 0.14, 0.0, hr * 0.12), vec3(0.055, 0.024, 0.042)) - 0.008, 14.0));
+  }
   return r;
+}
+
+// Los colores de la mesa de las hallacas
+vec3 hallacaShade(vec3 p, vec3 n, float m, vec3 light) {
+  vec3 tq = p - TABLE;
+  if (m < 9.5) return vec3(0.42, 0.27, 0.15) * light; // madera
+  if (m < 10.5) return vec3(0.1, 0.42, 0.14) * (0.8 + 0.2 * sin(tq.x * 90.0)) * light; // hojas, con sus vetas
+  if (m < 11.5) return vec3(1.0, 0.72, 0.28) * light; // masa con onoto
+  if (m < 12.5) return n.y > 0.7 ? vec3(0.6, 0.17, 0.06) * light : vec3(0.32, 0.32, 0.35) * light; // el guiso en su olla
+  if (m < 13.5) return vec3(0.92, 0.9, 0.82) * light; // pabilo
+  // Hallaca amarrada: la hoja y el pabilo en cruz
+  vec2 c = fract((tq.xz - vec2(0.17, 0.1)) / vec2(0.14, 0.12) + 0.5) - 0.5;
+  float tie = step(min(abs(c.x), abs(c.y)), 0.035);
+  return mix(vec3(0.08, 0.32, 0.1), vec3(0.92, 0.9, 0.82), tie) * light;
 }
 
 // El cielo de noche: azul casi negro, estrellas y la aurora
@@ -290,6 +324,7 @@ vec3 shade(vec3 p, vec3 n, vec3 rd, float m, float ao) {
     return c * (light * 0.9 + 0.22) + vec3(1.0) * spec * 0.9;
   }
   if (m < 7.5) return vec3(1.7, 1.45, 0.9) * (0.9 + 0.1 * sin(uTime * 1.3)); // la estrella
+  if (m > 8.5) return hallacaShade(p, n, m, light + vec3(0.06));
   // Pinos del bosque: verde oscuro con nieve en las ramas
   float sn = smoothstep(0.35, 0.75, n.y + (noise2(p.xz * 3.0 + p.y) - 0.5) * 0.4);
   return mix(vec3(0.03, 0.12, 0.07), vec3(0.7, 0.76, 0.88), sn) * light * (0.55 + 0.45 * ao);
@@ -333,18 +368,22 @@ const xmasLights = ({ t }: LightCtx): LightSet => {
       orbit(1),
       orbit(2),
       { type: "directional", dir: [0.2, -1, 0.4], color: [0.35, 0.9, 0.6], intensity: 0.12, wrap: 0.5 }, // la aurora
+      // Un foco sobre la mesa de las hallacas, casi blanco
+      { type: "spot", pos: [TABLE[0], 2.6, TABLE[2]], dir: [0, -1, 0], angle: 0.55, softness: 0.6, color: [0.97, 0.95, 0.9], intensity: 2.4, range: 4.5, falloff: 0.3 },
     ],
   }
 }
 
 // La altura del piso: plano (la nieve sube y baja poco) menos alrededor del árbol, que no se atraviesa
-const xmasFloor = (px: number, pz: number) => (Math.hypot(px - TREE[0], pz - TREE[2]) < TREE_R ? null : 0)
+const xmasFloor = (px: number, pz: number) =>
+  Math.hypot(px - TREE[0], pz - TREE[2]) < TREE_R || (Math.abs(px - TABLE[0]) < 0.85 && Math.abs(pz - TABLE[2]) < 0.55) ? null : 0
 
 export const XMAS: Scene3D = {
   id: "navidad",
   name: "navidad",
   label: "la navidad",
-  blurb: "espacio 09 · un árbol encendido en el medio del bosque, bajo la aurora",
+  blurb: "espacio 09 · un árbol encendido en el medio del bosque, bajo la aurora; al lado, una mesa para hacer hallacas",
+  en: { name: "christmas", blurb: "space 09 · a lit tree in the middle of the forest, under the aurora", action: "make a hallaca" },
   glsl: xmas,
   lights: xmasLights,
   avatars: true,
@@ -369,5 +408,6 @@ export const XMAS: Scene3D = {
       roam: { center: [TREE[0], TREE[2]], radius: 12, floor: xmasFloor },
     },
     exitDoor: { at: [0, 1.0, -4.5], facing: [0, 0, -1] },
+    action: { at: [TABLE[0], 1.15, TABLE[2]], near: 2.2, label: "hacer una hallaca" },
   },
 }
