@@ -8,6 +8,7 @@
 
 import { useEffect, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react"
 import dynamic from "next/dynamic"
+import ItemIcon from "./ItemIcon"
 import OsIcon, { type OsIconName } from "./OsIcon"
 import PixelIcon from "./PixelIcon"
 import { useLang } from "./lang"
@@ -48,10 +49,18 @@ const TABS: { name: string; parts?: (keyof typeof LOOK_PARTS)[]; colors?: (keyof
   { name: "cuerpo", parts: ["body"], colors: ["skin"] },
   { name: "pelo", parts: ["hair"], colors: ["hairColor"] },
   { name: "ropa", parts: ["dress"], colors: ["cloth"] },
-  { name: "extras", parts: ["wings", "crown", "tail", "hand"], colors: ["glow"] },
+  { name: "cabeza", parts: ["crown"] },
+  { name: "extras", parts: ["wings", "hand", "tail"], colors: ["glow"] },
   { name: "cuenta" },
 ]
 const CUENTA = TABS.length - 1
+// De dónde sale cada cosa para la mano (por su índice en LOOK_PARTS.hand): el logro o la sala que la da
+const HAND_FROM: Record<number, { id: string; hint: string }> = {
+  1: { id: "hallaca", hint: "haz una hallaca en la mesa de la navidad para llevarla en la mano." },
+  2: { id: "cementerio", hint: "hay una vela esperándote en el cementerio. encuéntralo." },
+  3: { id: "isla", hint: "en la isla caen cocos. encuéntrala." },
+  4: { id: "orilla", hint: "un farol alumbra la orilla. encuéntrala." },
+}
 const css = (c: readonly number[]) => `rgb(${c.map((v) => Math.round(v * 255)).join(",")})`
 
 export default function AvatarCreator({
@@ -71,14 +80,11 @@ export default function AvatarCreator({
 }) {
   const [look, setLook] = useState<Look>(() => initial ?? lookOf(nick))
   const set = <K extends keyof Look>(k: K, v: number) => setLook((l) => ({ ...l, [k]: v }))
-  // La hallaca en la mano se gana haciendo una en la mesa de la navidad
-  const hasHallaca = useVisited().includes("hallaca")
-  const [handHint, setHandHint] = useState(false)
-  const step = (k: keyof typeof LOOK_PARTS, d: number) => {
-    if (k === "hand" && !hasHallaca) return setHandHint(true)
-    const n = LOOK_PARTS[k].length
-    set(k, ((look[k] ?? 0) + d + n) % n)
-  }
+  // Lo de la mano se gana: la hallaca haciendo una en la navidad, lo demás descubriendo su sala.
+  // Lo que todavía no se ganó sale como "???" en el inventario, y al tocarlo dice dónde buscarlo
+  const visited = useVisited()
+  const [handHint, setHandHint] = useState(0)
+  const locked = (k: keyof typeof LOOK_PARTS, i: number) => k === "hand" && i > 0 && !visited.includes(HAND_FROM[i].id)
 
   const [tab, setTab] = useState(toAccount ? CUENTA : 0)
   // La pestaña de la cuenta va en el idioma elegido (lang.ts); el resto del creador, en español
@@ -244,25 +250,40 @@ export default function AvatarCreator({
                 </>
               )}
 
+              {/* Como el inventario de un RPG: cada parte muestra todas sus opciones en casillas; la que
+                  lleva puesta queda marcada y se ve en el avatar al tocar otra */}
               {current.parts?.map((k) => (
-                <div key={k} className="flex items-center justify-between gap-3">
-                  <span>{PART_LABELS[k]}</span>
-                  <div className="flex items-center gap-1">
-                    <button type="button" onClick={() => step(k, -1)} aria-label={`${PART_LABELS[k]}: anterior`} className="ts-px-btn h-7 w-7">
-                      <PixelIcon name="left" className="h-2.5 w-2.5" />
-                    </button>
-                    <span aria-live="polite" className="ts-field flex h-7 w-28 items-center justify-center truncate">
-                      {k === "hand" && !hasHallaca ? "???" : LOOK_PARTS[k][look[k] ?? 0]}
-                    </span>
-                    <button type="button" onClick={() => step(k, 1)} aria-label={`${PART_LABELS[k]}: siguiente`} className="ts-px-btn h-7 w-7">
-                      <PixelIcon name="right" className="h-2.5 w-2.5" />
-                    </button>
+                <div key={k} role="group" aria-label={PART_LABELS[k]} className="grid gap-1.5">
+                  <p className="flex items-baseline justify-between">
+                    <span className="ts-bold">{PART_LABELS[k]}</span>
+                    <span className="truncate pl-2 text-[11px] opacity-70">{LOOK_PARTS[k][look[k] ?? 0]}</span>
+                  </p>
+                  <div className="grid grid-cols-3 gap-1 sm:grid-cols-4">
+                    {LOOK_PARTS[k].map((name, i) => {
+                      const on = (look[k] ?? 0) === i
+                      const lock = locked(k, i)
+                      return (
+                        <button
+                          key={name}
+                          type="button"
+                          aria-pressed={on}
+                          aria-label={lock ? `${PART_LABELS[k]}: bloqueado` : `${PART_LABELS[k]}: ${name}`}
+                          title={lock ? "bloqueado" : name}
+                          onClick={() => (lock ? setHandHint(i) : set(k, i))}
+                          className={`ts-px-btn relative h-14 min-w-0 flex-col gap-1 px-1 text-[10px] leading-tight ${on ? "ts-px-btn--on" : ""} ${lock ? "opacity-60" : ""}`}
+                        >
+                          {lock ? <span className="ts-bold text-base leading-5">?</span> : <ItemIcon part={k} index={i} />}
+                          <span className="line-clamp-1 break-all">{lock ? "???" : name}</span>
+                          {on && <span aria-hidden="true" className="absolute right-0.5 top-0 text-[9px]">■</span>}
+                        </button>
+                      )
+                    })}
                   </div>
                 </div>
               ))}
 
               {handHint && current.parts?.includes("hand") && (
-                <p className="text-[11px] opacity-80">haz una hallaca en la mesa de la navidad para llevarla en la mano.</p>
+                <p className="text-[11px] opacity-80">{HAND_FROM[handHint].hint}</p>
               )}
               {current.colors?.map((k) => (
                 <div key={k} role="group" aria-label={COLOR_LABELS[k]} className="flex items-center justify-between gap-3">

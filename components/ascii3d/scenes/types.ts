@@ -30,6 +30,7 @@ export type Scene3D = {
   glsl: string
   exposure?: number // cuánta luz recibe el ASCII (1 por defecto)
   outdoor?: boolean // al aire libre: le llueve encima (si tiene clima)
+  particles?: "snow" | "fireflies" | "ash" // partículas ASCII por delante, como la lluvia (nieve, luciérnagas, ceniza)
   weather?: boolean // el clima real de la ubicación (nubes, lluvia, niebla, tormenta): solo la isla y el cementerio
   saturation?: number // cuánto color pasa al ASCII (0 gris, 1 todo; 0.5 por defecto)
   grade?: number // cuánto se tiñe con la paleta de la isla (0.45 por defecto)

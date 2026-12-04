@@ -18,7 +18,7 @@ import { createLiveSky } from "./live"
 import { AsciiFilm } from "./engine/ascii"
 import { Camera, dolly, sub, type V3 } from "./engine/camera"
 import { LightRig } from "./engine/lighting"
-import { lookOf, MAX_AVATARS, STRIDE, uploadAvatars, withAvatars, type Avatar, type Look } from "./engine/avatars"
+import { lookOf, poseDrop, MAX_AVATARS, STRIDE, uploadAvatars, withAvatars, type Avatar, type Look } from "./engine/avatars"
 import { createBots, stepBots } from "./bots"
 import { SAY_EVENT, SAY_MAX, drawBubble, sayAlpha, sayLife, type Said } from "./bubbles"
 import { createRoomLink } from "./net"
@@ -174,6 +174,8 @@ export default function Ascii3D({
   const [pose, setPose] = useState(0)
   const en = useLang() === "en"
   const t = (es: string, eng: string) => (en ? eng : es)
+  const enRef = useRef(en)
+  useEffect(() => void (enRef.current = en), [en])
   const runRef = useRef({ toggle: false, shift: false, joyAt: 0 })
   const poseRef = useRef(0)
   useEffect(() => {
@@ -183,6 +185,13 @@ export default function Ascii3D({
     poseRef.current = pose
   }, [pose])
   const togglePose = (n: number) => setPose((v) => (v === n ? 0 : n))
+  // La rueda de gestos del celular (un botón en vez de seis chiquitos)
+  const [wheel, setWheel] = useState(false)
+  // Quiénes están en tu sala, y el aviso de quién entró o salió
+  const [roster, setRoster] = useState<string[]>([])
+  const [rosterNote, setRosterNote] = useState("")
+  // Reacciones: salen como burbuja sobre la cabeza y van a la sala, sin quedar en el chat
+  const react = (text: string) => window.dispatchEvent(new CustomEvent(SAY_EVENT, { detail: text }))
   // Saludar dura un momento; bailar y celebrar siguen hasta que uno se mueve o los vuelve a tocar
   useEffect(() => {
     if (pose !== 3) return
@@ -303,7 +312,14 @@ export default function Ascii3D({
           if (kind > 0 && SCENE_OF[kind]) ids.add(SCENE_OF[kind])
         }
       }
-      return preloadRef.current.filter((s) => ids.has(s.id) && !shaders.has(s.id))
+      const rest = preloadRef.current.filter((s) => ids.has(s.id) && !shaders.has(s.id))
+      // Ya adentro de una sala con avatares, su versión con avatares también se prepara de antemano: si
+      // no, el primero que aparece (o verse en tercera persona) esperaba varios segundos a que compile.
+      // Sin compilación en paralelo (algunos celulares) eso traba un momento, así que el pasillo, que es
+      // de paso, la sigue compilando recién cuando aparece alguien
+      const sc = sceneRef.current
+      const crowd = sc.avatars && shaders.has(sc.id) && (parallel || sc.camera.walk?.roam) ? crowdSource(sc) : null
+      return crowd && !shaders.has(crowd.id) ? [...rest, crowd] : rest
     }
     // Precarga: con compilación en paralelo se piden todas juntas; sin ella, una por vez y con calma
     let preloadAt = performance.now() + 1500
@@ -381,6 +397,12 @@ export default function Ascii3D({
     // Una hallaca terminada: va a la mesa de la sala; sin sala, se cuenta solo acá
     let myHallacas = 0
     const onHallaca = () => void (link?.hallaca() || myHallacas++)
+    let rosterRoom = "" // la sala de la lista (al cambiar, los que ya estaban no se anuncian)
+    let rosterKey = ""
+    let rosterPrev: string[] = []
+    let quietUntil = 0
+    const tr = (es: string, eng: string) => (enRef.current ? eng : es)
+    let noteTimer = 0
     let dancedWith = false // el logro de bailar con alguien ya se pidió en esta visita
     let myStep = 0
     let myWalk = 0
@@ -655,7 +677,7 @@ export default function Ascii3D({
             charYaw += thirdK < 0.01 ? turn : turn * ease(0.15)
           }
           const steady = 1 - thirdK // de lejos no se nota el bamboleo del paso
-          const low = 0.3 * crouchK + 0.72 * sitK // cuánto bajó el cuerpo
+          const low = poseDrop(avatarLookRef.current, crouchK, sitK) // cuánto bajó el cuerpo
           const eye: V3 = [px + Math.sin(walk * 1.1) * 0.04 * steady, roamY + cam.target[1] + bob * steady - low, pz]
           const tilt = pitch + THIRD_TILT * thirdK
           if (thirdK > 0.001) {
@@ -882,6 +904,29 @@ export default function Ascii3D({
             : { x: roamPos.x, y: roamY, z: roamPos.z, yaw: charYaw, walk: myWalk, pose: poseRef.current },
         )
       const people = link?.avatars(dt) ?? []
+      const room = inRoom ? (hall ? `${sc.id}${level}` : sc.id) : ""
+      if (room !== rosterRoom) {
+        rosterRoom = room
+        rosterPrev = []
+        quietUntil = now + 2500 // lo que llega con la bienvenida no es "entró"
+      }
+      const names = people.map((o) => o.nick).filter(Boolean)
+      const nk = [...names].sort().join(",")
+      if (nk !== rosterKey) {
+        rosterKey = nk
+        if (now > quietUntil) {
+          const inn = names.find((n) => !rosterPrev.includes(n))
+          const out = rosterPrev.find((n) => !names.includes(n))
+          const note = inn ? tr(`${inn} entró`, `${inn} joined`) : out ? tr(`${out} salió`, `${out} left`) : ""
+          if (note) {
+            setRosterNote(note)
+            clearTimeout(noteTimer)
+            noteTimer = window.setTimeout(() => setRosterNote(""), 4000)
+          }
+        }
+        rosterPrev = names
+        setRoster(names)
+      }
       // Logro: bailar al lado de otra persona que también baila (los bots no cuentan)
       if (!dancedWith && poseRef.current === 4 && people.some((o) => o.pose === 4 && Math.hypot(o.pos[0] - (hall ? hallAt.x : roamPos.x), o.pos[2] - (hall ? hallAt.z : roamPos.z)) < 3)) {
         dancedWith = true
@@ -962,6 +1007,42 @@ export default function Ascii3D({
           for (let j = 0; j < 3; j++) ctx.fillText(j === 2 ? "'" : ch, x + slant * lh * j, y - lh * j)
         }
       }
+      // Partículas por delante (nieve, luciérnagas, ceniza): pocas, en pantalla, igual de baratas que la
+      // lluvia. Se corren un poco al girar la cámara, así parecen estar en el aire y no pegadas al vidrio
+      if (sc.particles && staticAmt < 0.5) {
+        const { ctx, W, H } = film
+        const kind = sc.particles
+        const n = Math.floor(film.cols * film.rows * (kind === "snow" ? 0.004 : 0.0012))
+        const pan = (charYaw * W) / 2
+        for (let k = 0; k < n; k++) {
+          const sp = 0.6 + hash(k, 2) * 0.8 // las más rápidas parecen más cerca
+          let x = hash(k, 3) * W
+          let y = hash(k, 1) * H
+          let a = 0.5
+          let ch = "*"
+          if (kind === "snow") {
+            y = (y + t * H * 0.06 * sp) % H
+            x += Math.sin(t * 0.8 + k) * 12 * sp
+            ch = sp > 1 ? "*" : "."
+            a = 0.35 + 0.35 * sp
+            ctx.fillStyle = rgb([235, 240, 255], a)
+          } else if (kind === "fireflies") {
+            x += Math.sin(t * 0.3 * sp + k * 1.7) * 40
+            y = H * (0.35 + 0.6 * hash(k, 1)) + Math.cos(t * 0.4 * sp + k) * 25
+            a = Math.max(0, Math.sin(t * 1.3 * sp + k * 2.3)) // se prenden y se apagan
+            ch = "*"
+            ctx.fillStyle = rgb([210, 255, 140], a * 0.9)
+          } else {
+            y = H - ((H - y + t * H * 0.03 * sp) % H) // la ceniza sube despacio
+            x += Math.sin(t * 0.5 + k) * 18
+            ch = "."
+            ctx.fillStyle = rgb([200, 190, 185], 0.3 + 0.2 * sp)
+          }
+          if (a < 0.05) continue
+          x = (((x - pan * sp) % W) + W) % W
+          ctx.fillText(ch, x, y)
+        }
+      }
       // Sobre la cabeza de cada persona, su nick (los bots no tienen), más tenue de lejos; y encima, lo
       // último que dijo en el chat, un rato. La burbuja propia se ve en tercera persona (sobre el avatar)
       const heads: (Avatar & { nick: string; say?: Said; pose?: number })[] =
@@ -972,7 +1053,7 @@ export default function Ascii3D({
           const far = Math.hypot(o.pos[0] - ro[0], o.pos[2] - ro[2])
           if (far > 16) continue
           // La cabeza baja si está agachado o sentado
-          const q = camera.project([o.pos[0], o.pos[1] + 2.05 - 0.72 * (o.sit ?? 0) - 0.3 * (o.crouch ?? 0), o.pos[2]])
+          const q = camera.project([o.pos[0], o.pos[1] + 2.05 - poseDrop(o.look, o.crouch ?? 0, o.sit ?? 0), o.pos[2]])
           if (!q) continue
           const sp = film.toScreen(q)
           const near = clamp((16 - far) / 6, 0, 1)
@@ -1172,6 +1253,23 @@ export default function Ascii3D({
       <p ref={failRef} hidden className="absolute inset-x-0 top-1/2 text-center font-mono text-xs text-white/60">
         {t("este navegador no puede dibujar en 3d", "this browser can't draw in 3d")}
       </p>
+      {/* Quiénes están en tu sala (debajo del "?"), y quién entró o salió */}
+      {(roster.length > 0 || rosterNote) && (
+        <div className="ts-os pointer-events-none absolute left-2 top-11 z-20 max-w-[45%] bg-black/70 px-2 py-1 text-[11px] leading-tight text-white sm:left-3 sm:top-12">
+          {roster.length > 0 && (
+            <p>
+              <span className="text-[#2ef2c4]">{t(`en la sala (${roster.length + 1})`, `in the room (${roster.length + 1})`)}</span>
+              <br />
+              <span className="opacity-80">{roster.slice(0, 6).join(", ") + (roster.length > 6 ? "…" : "")}</span>
+            </p>
+          )}
+          {rosterNote && (
+            <p role="status" className="text-[#ffd600]">
+              {rosterNote}
+            </p>
+          )}
+        </div>
+      )}
       {/* Siempre montado (el motor lo muestra y lo mueve); solo aparece al lado de una puerta con luz */}
       <button
         ref={doorBtnRef}
@@ -1232,9 +1330,10 @@ export default function Ascii3D({
           />
           {/* Arriba: correr, agacharse, sentarse y los gestos (saludar, bailar, celebrar); abajo: darse la vuelta y la cámara */}
           <div className="flex flex-col items-center gap-1">
-            {scene.avatars && (scene.camera.walk?.roam || scene.camera.doors) && (
-              <div className="grid grid-cols-3 gap-1">
-                {(
+            {scene.avatars &&
+              (scene.camera.walk?.roam || scene.camera.doors) &&
+              (() => {
+                const items = (
                   [
                     ["run", t("Correr (Shift)", "Run (Shift)"), runOn, () => setRunOn((v) => !v)],
                     ["crouch", t("Agacharse (C)", "Crouch (C)"), pose === 1, () => togglePose(1)],
@@ -1246,7 +1345,8 @@ export default function Ascii3D({
                 )
                   // En el pasillo no hay tercera persona ni piso libre: solo los gestos
                   .filter(([icon]) => scene.camera.walk?.roam || icon === "wave" || icon === "dance" || icon === "cheer")
-                  .map(([icon, label, on, act]) => (
+                const reactions = ["<3", "!", "?", "jaja"]
+                const btn = (icon: (typeof items)[number][0], label: string, on: boolean, act: () => void, big = false) => (
                   <button
                     key={icon}
                     type="button"
@@ -1254,13 +1354,56 @@ export default function Ascii3D({
                     aria-pressed={on}
                     aria-label={label}
                     title={label}
-                    className={`ts-px-btn pointer-events-auto h-6 w-6 ${on ? "ts-px-btn--on" : ""}`}
+                    className={`ts-px-btn pointer-events-auto ${big ? "h-10 w-10" : "h-6 w-6"} ${on ? "ts-px-btn--on" : ""}`}
                   >
-                    <PixelIcon name={icon} className="h-2.5 w-2.5" />
+                    <PixelIcon name={icon} className={big ? "h-3.5 w-3.5" : "h-2.5 w-2.5"} />
                   </button>
-                ))}
-              </div>
-            )}
+                )
+                const say = (r: string, big = false, after?: () => void) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => (react(r), after?.())}
+                    aria-label={t(`Reaccionar: ${r}`, `React: ${r}`)}
+                    title={r}
+                    className={`ts-px-btn pointer-events-auto px-1 ${big ? "h-10 min-w-10 text-sm" : "h-6 min-w-6 text-[10px]"}`}
+                  >
+                    {r}
+                  </button>
+                )
+                return (
+                  <>
+                    {/* Compu: los gestos en una grilla y las reacciones debajo */}
+                    <div className="grid grid-cols-3 gap-1 pointer-coarse:hidden">{items.map(([icon, label, on, act]) => btn(icon, label, on, act))}</div>
+                    <div className="flex gap-1 pointer-coarse:hidden">{reactions.map((r) => say(r))}</div>
+                    {/* Celular: un botón abre la rueda con todos; elegir uno la cierra */}
+                    <div className="relative hidden pointer-coarse:block">
+                      {wheel &&
+                        [...items.map((it) => ["g", it] as const), ...reactions.map((r) => ["r", r] as const)].map((e, k, all) => {
+                          // Un arco por encima y a la derecha del botón: a la izquierda está el joystick
+                          const ang = Math.PI * (1.25 + (0.75 * k) / (all.length - 1))
+                          const style = { left: `calc(50% + ${Math.cos(ang) * 150}px - 20px)`, top: `calc(${Math.sin(ang) * 150}px - 4px)` }
+                          return (
+                            <div key={k} className="absolute" style={style}>
+                              {e[0] === "g"
+                                ? btn(e[1][0], e[1][1], e[1][2], () => (e[1][3](), setWheel(false)), true)
+                                : say(e[1], true, () => setWheel(false))}
+                            </div>
+                          )
+                        })}
+                      <button
+                        type="button"
+                        onClick={() => setWheel((v) => !v)}
+                        aria-expanded={wheel}
+                        aria-label={t("Gestos y reacciones", "Gestures and reactions")}
+                        className={`ts-px-btn pointer-events-auto h-10 w-10 ${wheel ? "ts-px-btn--on" : ""}`}
+                      >
+                        <PixelIcon name="wave" className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </>
+                )
+              })()}
             <div className="flex gap-3">
               {scene.camera.walk && (
                 <button

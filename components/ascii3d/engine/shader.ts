@@ -171,6 +171,15 @@ void main() {
     // 254 queda para el brillo y 255 para el cielo.
     depth = (floor(clamp(fd / MAXD, 0.0, 0.98) * 125.0) * 2.0 + crease) / 255.0;
   }
+  // Los rayos de luz de los focos (solo en la compu)
+  col += shafts(uRo, rd, m >= 0.0 ? t : 14.0, fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5));
+#ifdef AVATARS
+  // El contorno de los avatares, del color de su brillo: así se despegan del fondo aun en lo más oscuro
+  if (!av && gAvRim >= 0.0) {
+    col = mix(col, avatarGlow(gAvRim) * 0.9, 0.7);
+    depth = 254.0 / 255.0; // como lo que brilla: el ASCII lo pinta con su color, sin la paleta
+  }
+#endif
 #ifdef HAS_GLOW
   // Cosas que brillan a través de la niebla. Donde el brillo es fuerte, la profundidad vale 254
   // como marca: el ASCII pinta ese píxel con su color puro, sin mezclarlo con la paleta.

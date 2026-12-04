@@ -251,6 +251,7 @@ const isleFloor = (x: number, z: number) => {
 
 export const ISLAND: Scene3D = {
   id: "isla",
+  particles: "fireflies",
   name: "isla",
   label: "la isla",
   blurb: "espacio 03 · la tele sigue prendida; los delfines saltan y una ballena sale a respirar",

@@ -212,6 +212,7 @@ const cemFloor = (x: number, z: number) => {
 
 export const CEMETERY: Scene3D = {
   id: "cementerio",
+  particles: "ash",
   name: "cementerio",
   label: "el cementerio",
   blurb: "espacio 04 · las velas no se apagan",

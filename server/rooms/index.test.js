@@ -155,7 +155,8 @@ test("limpieza de datos", () => {
   const ok = { body: 1, hair: 3, dress: 3, wings: 3, crown: 3, tail: 1, skin: 4, cloth: 5, hairColor: 5, glow: 5 }
   assert.deepEqual(cleanLook({ ...ok, extra: "x" }), { ...ok, hand: 0 })
   assert.equal(cleanLook({ ...ok, hand: 1 })?.hand, 1) // con la hallaca en la mano
-  assert.equal(cleanLook({ ...ok, hand: 2 }), null)
+  assert.equal(cleanLook({ ...ok, hand: 4 })?.hand, 4) // el farol de la orilla
+  assert.equal(cleanLook({ ...ok, hand: 5 }), null)
   assert.equal(cleanLook({ ...ok, wings: 8 }), null)
   assert.equal(cleanLook({ ...ok, crown: 7, wings: 7 })?.crown, 7) // astas de reno y bufanda
   assert.equal(cleanLook({ ...ok, body: 2 }), null)

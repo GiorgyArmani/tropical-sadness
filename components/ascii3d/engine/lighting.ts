@@ -89,6 +89,32 @@ vec3 lighting(vec3 p, vec3 n, vec3 rd, float spec) {
   return sum;
 }
 
+// Rayos de luz: el polvo del aire dentro del cono de cada foco, sumado a lo largo del rayo hasta lo
+// que se ve (8 muestras, corridas un poco por celda para que no se vean escalones). Sin sombras: es una
+// bruma tenue. Solo en la compu (uShadows): en el celular cuesta demasiado
+vec3 shafts(vec3 ro, vec3 rd, float tmax, float jit) {
+  if (uShadows < 0.5) return vec3(0.0);
+  float tm = min(tmax, 14.0);
+  float dt = tm / 8.0;
+  vec3 sum = vec3(0.0);
+  for (int s = 0; s < 8; s++) {
+    vec3 p = ro + rd * (dt * (float(s) + jit));
+    for (int i = 0; i < MAX_LIGHTS; i++) {
+      if (i >= uLightN) break;
+      vec4 lp = uLPos[i];
+      if (lp.w < 0.5 || lp.w > 1.5) continue;
+      vec3 d = lp.xyz - p;
+      float dist = length(d);
+      float x = dist / uLRange[i];
+      if (x > 1.0) continue;
+      float win = 1.0 - x * x;
+      float cone = smoothstep(uLDir[i].w, uLOpt[i].x, dot(-d / dist, uLDir[i].xyz));
+      sum += uLCol[i].rgb * uLCol[i].w * cone * win * win / (1.0 + uLOpt[i].z * dist * dist);
+    }
+  }
+  return sum * dt * 0.035;
+}
+
 // El color de las lámparas que están a menos de r de p (sin la intensidad: una luz que se desvanece
 // a lo lejos sigue viéndose encendida). Devuelve w = 1 si encontró alguna.
 vec4 lightAt(vec3 p, float r) {

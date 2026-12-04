@@ -380,6 +380,7 @@ const xmasFloor = (px: number, pz: number) =>
 
 export const XMAS: Scene3D = {
   id: "navidad",
+  particles: "snow",
   name: "navidad",
   label: "la navidad",
   blurb: "espacio 09 · un árbol encendido en el medio del bosque, bajo la aurora; al lado, una mesa para hacer hallacas",

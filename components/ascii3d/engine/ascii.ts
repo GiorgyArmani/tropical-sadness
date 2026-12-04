@@ -36,6 +36,7 @@ const STROKES = "-/|\\"
 const strokeOf = (dx: number, dy: number) => STROKES.indexOf(dirChar(dx, dy))
 const NONE = -1
 const CREASE = 4 // esquina sin dirección todavía: la decide la votación
+const HOLD = 0.85 // cuánto (en escalones de la rampa) tiene que moverse la luz para cambiar de letra
 
 const FONT_PX = 8 // letra chica: más celdas, más detalle
 const FONT_PX_SMALL = 7 // en pantallas angostas
@@ -87,6 +88,7 @@ export class AsciiFilm {
   private lum = new Float32Array(0)
   private raw = new Int8Array(0) // borde de cada celda antes de votar
   private edge = new Int8Array(0) // borde ya votado
+  private held = new Uint8Array(0) // el escalón de la rampa que mostró cada celda en el cuadro anterior (255: ninguno)
   private coarse = 0 // calidad automática: cuántos puntos se agrandó la letra
   // Los extras de la compu. En el celular no se usan nunca: las esquinas ni siquiera están en su
   // shader, y el 2x2 cuadruplica el trabajo de la GPU (los celulares se caían al pasar puertas)
@@ -150,6 +152,7 @@ export class AsciiFilm {
     this.lum = new Float32Array(n)
     this.raw = new Int8Array(n)
     this.edge = new Int8Array(n)
+    this.held = new Uint8Array(n).fill(255)
     this.cells = new Uint8Array(n * 4)
     const { cols, rows, cw, lh, font } = this
     this.glyphs.resize({ cols, rows, W, H, cw, lh, font, glyphs: GLYPHS })
@@ -323,7 +326,14 @@ export class AsciiFilm {
         const v = clamp(lum[k], 0, 0.999)
         const isEdge = edge[k] !== NONE
         // Nunca vacío: hasta la sombra tiene una textura tenue
-        let ch = isEdge ? STROKES[edge[k]] : ramp(RAMP, Math.max(v, 0.09))
+        // Letras estables: la celda sigue con su escalón mientras la luz no se aleje de él un buen
+        // trecho. Así lo que apenas cambia (el ruido de la textura al mover la cámara) no parpadea
+        const lv = Math.max(v, 0.09) * RAMP.length
+        let step = Math.min(Math.floor(lv), RAMP.length - 1)
+        const was = this.held[k]
+        if (was !== 255 && Math.abs(lv - (was + 0.5)) < HOLD) step = was
+        this.held[k] = isEdge ? 255 : step
+        let ch = isEdge ? STROKES[edge[k]] : RAMP[step]
         // Casi monocromo: el color se insinúa, la luz manda. El tono sale a brillo pleno dividiendo
         // por el canal más fuerte (sin pasar por HSB) y después se oscurece según la luz de la celda:
         // así un azul o un rojo puro no se pasan de 255 en un canal y no cambian de tono al recortarse
