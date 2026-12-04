@@ -67,6 +67,9 @@ export type Scene3D = {
         exitAt?: [number, number]
         exitR?: number
         floor?: (x: number, z: number) => number | null
+        // cam: dónde puede ir la cámara en tercera persona (va por encima de lápidas, mesas y agua; solo
+        // la frenan paredes). Sin cam, la frena lo mismo que a los pies (el piso)
+        cam?: (x: number, z: number) => boolean
       }
     }
     doors?: boolean // el pasillo del laberinto: sus puertas llevan a otras escenas (maze.ts)

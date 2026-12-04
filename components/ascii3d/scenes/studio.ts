@@ -19,9 +19,9 @@ float beat() { return floor(uTime * 6.0); }
 vec2 map(vec3 p) {
   // Piso, paredes de los costados, del fondo y del frente, y techo
   vec2 r = vec2(p.y, 1.0);
-  r = opU(r, vec2(3.2 - abs(p.x), 2.0));
+  r = opU(r, vec2(4.2 - abs(p.x), 2.0));
   r = opU(r, vec2(p.z + 2.6, 2.0));
-  r = opU(r, vec2(3.0 - p.z, 2.0));
+  r = opU(r, vec2(4.4 - p.z, 2.0));
   r = opU(r, vec2(2.9 - p.y, 2.0));
   // La puerta de vuelta, metida en la pared del fondo
   float door = sdBox(p - vec3(DOOR.x, DOOR.y, -2.6), vec3(0.45, 1.05, 0.04));
@@ -86,7 +86,7 @@ vec2 map(vec3 p) {
   r = opU(r, vec2(length(lp - vec3(0.0, -0.02, 0.0)) - 0.06, 11.0)); // la bombita
 
   // Una planta en una maceta, en el rincón
-  vec3 pp = p - vec3(-2.3, 0.0, -1.9);
+  vec3 pp = p - vec3(-3.6, 0.0, -1.9);
   float pot = sdBox(pp - vec3(0.0, 0.22, 0.0), vec3(0.2, 0.22, 0.2)) - 0.02;
   r = opU(r, vec2(pot, 3.0));
   float leaves = 1e3;
@@ -212,7 +212,7 @@ const studioLights = ({ t }: LightCtx): LightSet => {
       // La puerta del fondo deja pasar algo del pasillo
       { type: "point", pos: [1.9, 1.1, -2.3], color: [1, 0.9, 0.55], intensity: 0.9, range: 3.5, falloff: 0.8 },
       // La parte de adelante, donde se junta la gente: luz blanca, suave y desde arriba
-      { type: "point", pos: [0, 2.6, 1.7], color: [0.9, 0.93, 1], intensity: 2.6, range: 6, falloff: 0.6 },
+      { type: "point", pos: [0, 2.6, 2.3], color: [0.9, 0.93, 1], intensity: 2.6, range: 7, falloff: 0.6 },
       // Un baño de luz sobre la espuma del fondo, para que el cuarto tenga profundidad
       { type: "spot", pos: [-1.2, 2.7, 0.6], dir: [0.15, -0.45, -1], angle: 0.6, softness: 0.7, color: [0.9, 0.92, 1], intensity: 2.2, range: 6, falloff: 0.4 },
       // El brillo de los pads y la pantalla sobre la mesa
@@ -221,11 +221,14 @@ const studioLights = ({ t }: LightCtx): LightSet => {
   }
 }
 
+// La cámara en tercera: adentro de las paredes (sobre la mesa y la planta pasa)
+const studioCam = (x: number, z: number) => Math.abs(x) < 4.0 && z > -2.4 && z < 4.2
+
 // Dónde se puede pisar: adentro de las paredes, sin atravesar la mesa ni la planta del rincón
 const studioFloor = (x: number, z: number) => {
-  if (Math.abs(x) > 2.85 || z < -2.25 || z > 2.7) return null
+  if (Math.abs(x) > 3.85 || z < -2.25 || z > 4.1) return null
   if (Math.abs(x) < 1.3 && Math.abs(z + 0.9) < 0.68) return null
-  if (Math.hypot(x + 2.3, z + 1.9) < 0.6) return null
+  if (Math.hypot(x + 3.6, z + 1.9) < 0.6) return null
   return 0
 }
 
@@ -243,13 +246,13 @@ export const STUDIO: Scene3D = {
   grade: 0,
   // Se llega adelante, de frente a la mesa y la lámpara
   camera: {
-    target: [0, 1.6, 2.2],
+    target: [0, 1.6, 3.0],
     yaw: 0,
     pitch: 0.25,
     frame: 1.4,
     clip: 1e4,
     pitchRange: [-1.0, 1.2],
-    walk: { drift: 0, loop: 30, fov: 72, roam: { center: [0, 0.2], radius: 4.2, floor: studioFloor } },
+    walk: { drift: 0, loop: 30, fov: 72, roam: { center: [0, 0.9], radius: 5.6, floor: studioFloor, cam: studioCam } },
     exitDoor: { at: [1.9, 1.05, -2.55], facing: [0, 0, 1] },
     action: { at: [0, 1.0, -0.9], near: 2.4, label: "tocar el sampler" }, // encima del sampler
   },

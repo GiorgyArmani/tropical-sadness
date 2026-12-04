@@ -210,6 +210,9 @@ const cemFloor = (x: number, z: number) => {
   return gy(x, z)
 }
 
+// La cámara en tercera pasa sobre la reja y las lápidas; solo no se mete en la cripta
+const cemCam = (x: number, z: number) => !(Math.abs(x) < 1.45 && z > -2.45 && z < -0.05)
+
 export const CEMETERY: Scene3D = {
   id: "cementerio",
   particles: "ash",
@@ -232,7 +235,7 @@ export const CEMETERY: Scene3D = {
     frame: 1.4,
     clip: 1e4,
     pitchRange: [-1.2, 1.2],
-    walk: { drift: 0, loop: 30, fov: 72, roam: { center: [0, 0], radius: 4.6, floor: cemFloor } },
+    walk: { drift: 0, loop: 30, fov: 72, roam: { center: [0, 0], radius: 4.6, floor: cemFloor, cam: cemCam } },
     exitDoor: { at: [0, 1.12, -0.3], facing: [0, 0, 1] }, // la puerta de la cripta
   },
 }

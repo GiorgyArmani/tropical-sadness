@@ -249,6 +249,9 @@ const isleFloor = (x: number, z: number) => {
   return h
 }
 
+// La cámara en tercera pasa sobre el agua y las palmeras; solo no entra a la tele ni a la puerta
+const isleCam = (x: number, z: number) => !(Math.abs(x - 0.7) < 0.9 && Math.abs(z - 0.9) < 0.75) && Math.hypot(x - 2.1, z - 1.3) > 0.65
+
 export const ISLAND: Scene3D = {
   id: "isla",
   particles: "fireflies",
@@ -272,7 +275,7 @@ export const ISLAND: Scene3D = {
     frame: 1.4,
     clip: 1e4,
     pitchRange: [-1.2, 1.2],
-    walk: { drift: 0, loop: 30, fov: 72, roam: { center: [0, 0], radius: 5.5, floor: isleFloor } },
+    walk: { drift: 0, loop: 30, fov: 72, roam: { center: [0, 0], radius: 5.5, floor: isleFloor, cam: isleCam } },
     exitDoor: { at: [2.1, 1.25, 1.3], facing: [-0.6, 0, 0.8] },
   },
 }

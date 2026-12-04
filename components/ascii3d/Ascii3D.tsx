@@ -407,6 +407,7 @@ export default function Ascii3D({
     let myStep = 0
     let myWalk = 0
     let thirdK = 0 // 0 primera persona, 1 tercera (suavizado)
+    let thirdBack = THIRD_BACK // a cuántos metros está la cámara en tercera (se acerca de golpe, se aleja despacio)
     let charYaw = 0 // hacia dónde mira el avatar propio (en tercera persona la cámara orbita sin girarlo)
     let myPhase = 0 // el paso del avatar propio (radianes)
     let crouchK = 0 // agachado y sentado, suavizados (0..1)
@@ -683,15 +684,20 @@ export default function Ascii3D({
           if (thirdK > 0.001) {
             const far = THIRD_BACK * viewRef.current
             let back = far
-            if (roam.floor) {
+            if (roam.cam || roam.floor) {
               for (let d = 0.3; d <= far; d += 0.15) {
-                const h = roam.floor(px + Math.sin(face) * d, pz + Math.cos(face) * d)
-                if (h === null || Math.abs(h - roamY) > 0.6) {
+                const x = px + Math.sin(face) * d
+                const z = pz + Math.cos(face) * d
+                const h = roam.cam ? 0 : roam.floor!(x, z)
+                if (roam.cam ? !roam.cam(x, z) : h === null || Math.abs(h - roamY) > 0.6) {
                   back = Math.max(0.6, d - 0.3)
                   break
                 }
               }
             }
+            // Contra una pared se acerca enseguida; al despejarse vuelve despacio, sin saltos al pasar junto a algo
+            thirdBack = back < thirdBack ? back : thirdBack + (back - thirdBack) * ease(0.05)
+            back = thirdBack
             // Detrás del pecho del avatar, en la dirección opuesta a donde mira la cámara (sin bajar del piso)
             const ch = Math.cos(tilt)
             const orbit: V3 = [
