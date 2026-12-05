@@ -39,6 +39,8 @@ test("nada se repite antes de su separación, tampoco al pasar la medianoche", (
     if (prev !== undefined && s.track.kind !== "cortina") assert.ok(s.at - prev >= GAP[s.track.kind] - 600, `${s.track.key} a ${s.at - prev} s`)
     last.set(s.track.key, s.at)
   }
+  // Nada suena pegado a sí mismo: ni la misma cortina alrededor de una pieza, ni la misma pieza dos veces en una tanda
+  slots.forEach((s, i) => assert.ok(i < 2 || slots[i - 2].track.key !== s.track.key, `${s.track.key} repetido en ${i}`))
   // En cualquier visita de una hora suenan publicidad y programas (skit o entrevista)
   const maxGap = (kinds: Kind[]) => {
     const at = slots.filter((s) => kinds.includes(s.track.kind)).map((s) => s.at)

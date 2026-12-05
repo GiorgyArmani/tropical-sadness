@@ -27,7 +27,7 @@ const K = ({ children }: { children: ReactNode }) => <span className="text-[#ffd
 
 const pages = (nick: string, total: number): ReactNode[] => [
   <span key="hola">
-    ¡hola, <K>{nick}</K>! bienvenido a los espacios de tropi.OS. te explico rápido cómo moverte.
+    ¡hola, <K>{nick}</K>! te damos la bienvenida a los espacios de tropi.OS. te explico rápido cómo moverte.
   </span>,
   <Both
     key="caminar"

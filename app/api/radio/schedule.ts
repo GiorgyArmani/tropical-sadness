@@ -28,9 +28,10 @@ const rand = (seed: number) => () => {
 
 // Separación mínima, en segundos, entre dos pasadas de la misma pieza. Una publicidad, un skit o una entrevista que
 // sonó hace poco se salta; si no queda nada para la tanda, no hay tanda. Así, con pocas piezas hay menos tandas en vez
-// de la misma cuña a cada rato. Temas y cortinas nunca se saltan: si nada cumple la separación, suena el siguiente del mazo
+// de la misma cuña a cada rato. Temas y cortinas nunca se saltan: si nada cumple la separación, suena la que hace más
+// tiempo no sonó. Las cortinas siempre rotan así: nunca la misma alrededor de un skit
 // La gente entra un rato: importa que en una visita suene de todo, no cuántas veces al día
-export const GAP: Record<Kind, number> = { song: 4 * 3600, cortina: 60, publicidad: 1800, skit: 3600, entrevista: 3600 }
+export const GAP: Record<Kind, number> = { song: 4 * 3600, cortina: Infinity, publicidad: 1800, skit: 3600, entrevista: 3600 }
 const ALWAYS: Kind[] = ["song", "cortina"]
 
 // Desde este día la programación es continua: los mazos y lo que sonó pasan de un día al siguiente, así lo que cerró
@@ -55,7 +56,8 @@ function playDay(tracks: Track[], day: number, st: State): Slot[] {
     }
     // El siguiente del mazo que no sonó hace poco (también cubre el rebarajado: lo último del mazo viejo queda fuera)
     let i = deck.findLastIndex((x) => at - (st.last.get(x.key) ?? -Infinity) >= GAP[kind])
-    if (i < 0 && ALWAYS.includes(kind)) i = deck.length - 1
+    const ago = (x: Track) => st.last.get(x.key) ?? -Infinity
+    if (i < 0 && ALWAYS.includes(kind)) i = deck.reduce((best, x, j) => (ago(x) < ago(deck[best]) ? j : best), deck.length - 1)
     if (i < 0) return undefined
     const track = deck.splice(i, 1)[0]
     st.last.set(track.key, at)

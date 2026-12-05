@@ -1371,8 +1371,8 @@ export default function Ascii3D({
               if (x) lookRef.current(x * PAD_TURN * dt, 0)
             }}
           />
-          {/* Arriba: correr, agacharse, sentarse y los gestos (saludar, bailar, celebrar); abajo: darse la vuelta y la cámara */}
-          <div className="flex flex-col items-center gap-1">
+          {/* Una fila: los gestos y reacciones (un botón que abre el panel), darse la vuelta y la cámara */}
+          <div className="flex items-end gap-1.5">
             {scene.avatars &&
               (scene.camera.walk?.roam || scene.camera.doors) &&
               (() => {
@@ -1389,6 +1389,7 @@ export default function Ascii3D({
                   // En el pasillo no hay tercera persona ni piso libre: solo los gestos
                   .filter(([icon]) => scene.camera.walk?.roam || icon === "wave" || icon === "dance" || icon === "cheer")
                 const reactions = ["<3", "!", "?", "jaja"]
+                const close = () => setWheel(false)
                 const btn = (icon: (typeof items)[number][0], label: string, on: boolean, act: () => void, big = false) => (
                   <button
                     key={icon}
@@ -1397,9 +1398,9 @@ export default function Ascii3D({
                     aria-pressed={on}
                     aria-label={label}
                     title={label}
-                    className={`ts-px-btn pointer-events-auto ${big ? "h-10 w-10" : "h-6 w-6"} ${on ? "ts-px-btn--on" : ""}`}
+                    className={`ts-px-btn pointer-events-auto ${big ? "h-10 w-10" : "h-8 w-8"} ${on ? "ts-px-btn--on" : ""}`}
                   >
-                    <PixelIcon name={icon} className={big ? "h-3.5 w-3.5" : "h-2.5 w-2.5"} />
+                    <PixelIcon name={icon} className={big ? "h-3.5 w-3.5" : "h-3 w-3"} />
                   </button>
                 )
                 const say = (r: string, big = false, after?: () => void) => (
@@ -1409,69 +1410,73 @@ export default function Ascii3D({
                     onClick={() => (react(r), after?.())}
                     aria-label={t(`Reaccionar: ${r}`, `React: ${r}`)}
                     title={r}
-                    className={`ts-px-btn pointer-events-auto px-1 ${big ? "h-10 min-w-10 text-sm" : "h-6 min-w-6 text-[10px]"}`}
+                    className={`ts-px-btn pointer-events-auto px-1.5 ${big ? "h-10 min-w-10 text-sm" : "h-8 min-w-8 text-xs"}`}
                   >
                     {r}
                   </button>
                 )
                 return (
-                  <>
-                    {/* Compu: los gestos en una grilla y las reacciones debajo */}
-                    <div className="grid grid-cols-3 gap-1 pointer-coarse:hidden">{items.map(([icon, label, on, act]) => btn(icon, label, on, act))}</div>
-                    <div className="flex gap-1 pointer-coarse:hidden">{reactions.map((r) => say(r))}</div>
-                    {/* Celular: un botón abre la rueda con todos; elegir uno la cierra */}
-                    <div className="relative hidden pointer-coarse:block">
-                      {wheel &&
-                        [...items.map((it) => ["g", it] as const), ...reactions.map((r) => ["r", r] as const)].map((e, k, all) => {
+                  <div className="relative">
+                    {/* Compu: un panel encima del botón, los gestos en una grilla y las reacciones debajo */}
+                    {wheel && (
+                      <div className="ts-px-panel pointer-events-auto absolute bottom-full left-0 mb-2 flex flex-col gap-1.5 p-2 font-mono text-[10px] lowercase text-white/70 pointer-coarse:hidden">
+                        <span>{t("gestos", "gestures")}</span>
+                        <div className="grid grid-cols-3 gap-1">{items.map(([icon, label, on, act]) => btn(icon, label, on, () => (act(), close())))}</div>
+                        <span>{t("reacciones", "reactions")}</span>
+                        <div className="flex gap-1">{reactions.map((r) => say(r, false, close))}</div>
+                      </div>
+                    )}
+                    {/* Celular: la rueda con todos; elegir uno la cierra */}
+                    {wheel && (
+                      <div className="hidden pointer-coarse:block">
+                        {[...items.map((it) => ["g", it] as const), ...reactions.map((r) => ["r", r] as const)].map((e, k, all) => {
                           // Un arco por encima y a la derecha del botón: a la izquierda está el joystick
                           const ang = Math.PI * (1.25 + (0.75 * k) / (all.length - 1))
                           const style = { left: `calc(50% + ${Math.cos(ang) * 150}px - 20px)`, top: `calc(${Math.sin(ang) * 150}px - 4px)` }
                           return (
                             <div key={k} className="absolute" style={style}>
-                              {e[0] === "g"
-                                ? btn(e[1][0], e[1][1], e[1][2], () => (e[1][3](), setWheel(false)), true)
-                                : say(e[1], true, () => setWheel(false))}
+                              {e[0] === "g" ? btn(e[1][0], e[1][1], e[1][2], () => (e[1][3](), close()), true) : say(e[1], true, close)}
                             </div>
                           )
                         })}
-                      <button
-                        type="button"
-                        onClick={() => setWheel((v) => !v)}
-                        aria-expanded={wheel}
-                        aria-label={t("Gestos y reacciones", "Gestures and reactions")}
-                        className={`ts-px-btn pointer-events-auto h-10 w-10 ${wheel ? "ts-px-btn--on" : ""}`}
-                      >
-                        <PixelIcon name="wave" className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </>
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setWheel((v) => !v)}
+                      aria-expanded={wheel}
+                      aria-label={t("Gestos y reacciones", "Gestures and reactions")}
+                      title={t("Gestos y reacciones", "Gestures and reactions")}
+                      className={`ts-px-btn pointer-events-auto h-8 w-8 pointer-coarse:h-10 pointer-coarse:w-10 ${wheel ? "ts-px-btn--on" : ""}`}
+                    >
+                      <PixelIcon name="wave" className="h-3 w-3 pointer-coarse:h-3.5 pointer-coarse:w-3.5" />
+                    </button>
+                  </div>
                 )
               })()}
-            <div className="flex gap-3">
-              {scene.camera.walk && (
-                <button
-                  type="button"
-                  onClick={turnAround}
-                  className="ts-px-btn pointer-events-auto h-8 w-8"
-                  aria-label={t("Darse la vuelta", "Turn around")}
-                  title={t("Darse la vuelta", "Turn around")}
-                >
-                  <PixelIcon name="turn" className="h-3 w-3" />
-                </button>
-              )}
-              {scene.avatars && scene.camera.walk?.roam && (
-                <button
-                  type="button"
-                  onClick={() => setThird((v) => !v)}
-                  aria-pressed={third}
-                  className="ts-px-btn pointer-events-auto h-8 w-8"
-                  aria-label={third ? t("Volver a primera persona", "Back to first person") : t("Verte en tercera persona", "See yourself in third person")}
-                  title={third ? t("Primera persona", "First person") : t("Tercera persona", "Third person")}
-                >
-                  <PixelIcon name={third ? "eye" : "person"} className="h-3 w-3" />
-                </button>
-              )}
-            </div>
+            {scene.camera.walk && (
+              <button
+                type="button"
+                onClick={turnAround}
+                className="ts-px-btn pointer-events-auto h-8 w-8 pointer-coarse:h-10 pointer-coarse:w-10"
+                aria-label={t("Darse la vuelta", "Turn around")}
+                title={t("Darse la vuelta", "Turn around")}
+              >
+                <PixelIcon name="turn" className="h-3 w-3 pointer-coarse:h-3.5 pointer-coarse:w-3.5" />
+              </button>
+            )}
+            {scene.avatars && scene.camera.walk?.roam && (
+              <button
+                type="button"
+                onClick={() => setThird((v) => !v)}
+                aria-pressed={third}
+                className="ts-px-btn pointer-events-auto h-8 w-8 pointer-coarse:h-10 pointer-coarse:w-10"
+                aria-label={third ? t("Volver a primera persona", "Back to first person") : t("Verte en tercera persona", "See yourself in third person")}
+                title={third ? t("Primera persona", "First person") : t("Tercera persona", "Third person")}
+              >
+                <PixelIcon name={third ? "eye" : "person"} className="h-3 w-3 pointer-coarse:h-3.5 pointer-coarse:w-3.5" />
+              </button>
+            )}
           </div>
         </div>
       </div>

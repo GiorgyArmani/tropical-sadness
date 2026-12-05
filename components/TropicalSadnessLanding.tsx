@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation"
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react"
 import AddressBar from "./AddressBar"
 import MusicBar, { type RadioHandle } from "./MusicBar"
-import AsciiWorld, { type Clima } from "./ascii/AsciiWorld"
+import AsciiWorld from "./ascii/AsciiWorld"
 import { SCENES, useScene } from "./ascii/scenes"
 import Ascii3D from "./ascii3d/Ascii3D"
 import { lookOf, type Look } from "./ascii3d/engine/avatars"
@@ -94,7 +94,6 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
   }, [has3d])
   const params = useSearchParams()
   const { scene, next, go } = useScene()
-  const [clima, setClima] = useState<Clima | null>(null)
 
   // El 3D es un laberinto: se está en un lugar, y se vuelve al pasillo por la puerta por la que se entró
   const [place, setPlace] = useState(() => {
@@ -303,7 +302,6 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
   // Dónde se está, para el título, la dirección y la barra de estado
   const here = mode === "2d" ? scene : scene3d
   const address = mode === "2d" ? `tropi://${scene.id}` : `tropi://3d/${scene3d.id}`
-  const status = mode === "3d" ? (lang === "en" ? scene3d.en.blurb : scene3d.blurb) : clima ? [clima.label, clima.city].filter(Boolean).join(" · ") : scene.label
 
   return (
     <main className="ts-cursor relative flex h-dvh w-full flex-col overflow-hidden bg-black">
@@ -375,7 +373,7 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
         <div className="ts-well min-h-0 flex-1">
           <div className="relative h-full w-full overflow-hidden bg-black text-white">
             <div className={mode === "2d" ? "absolute inset-0" : "hidden"}>
-              <AsciiWorld scene={scene} active={powered && mode === "2d"} onPortal={onPortal} onClima={setClima} />
+              <AsciiWorld scene={scene} active={powered && mode === "2d"} onPortal={onPortal} />
             </div>
             {has3d && (
               <div className={mode === "3d" ? "absolute inset-0" : "hidden"}>
@@ -503,13 +501,6 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
             )}
           </div>
         </div>
-
-        <footer className="ts-os flex shrink-0 gap-0.5 pt-[3px] short:hidden">
-          <p role="status" className="ts-inset flex h-[22px] min-w-0 flex-1 items-center px-1.5">
-            <span className="truncate">{status}</span>
-          </p>
-          <p className="ts-inset flex h-[22px] shrink-0 items-center px-2">{mode}</p>
-        </footer>
       </div>
 
       {/* La barra de tareas: la radio a la izquierda; el chat y la hora a la derecha */}
