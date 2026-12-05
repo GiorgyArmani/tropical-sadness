@@ -265,6 +265,16 @@ export const edgePass = (gl: GL) => {
   }
   return p
 }
+// La imagen donde dibuja el pase de los avatares (camera.ts): solo se usa su begin() y su sceneTex
+const avTargets = new WeakMap<GL, EdgePass>()
+export const avatarTarget = (gl: GL) => {
+  let p = avTargets.get(gl)
+  if (!p) {
+    p = new EdgePass(gl)
+    avTargets.set(gl, p)
+  }
+  return p
+}
 const finePasses = new WeakMap<GL, EdgePass>()
 export const finePass = (gl: GL) => {
   let p = finePasses.get(gl)

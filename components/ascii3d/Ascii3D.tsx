@@ -27,7 +27,7 @@ import { PLAY_LOOP_EVENT, SHARE_LOOP_EVENT, type Loop } from "../sampler/shared"
 import { HALLACA_EVENT, unlockFeat } from "../useVisited"
 import { useLang } from "../lang"
 import { createShaderCache, fullscreenTriangle } from "./engine/shader"
-import { buildShader } from "./world"
+import { AVATAR_PASS, buildAvatarShader, buildShader } from "./world"
 import { DOOR_GAP, DOORS, kindAt, SCENE_OF, sideOf, type Entry } from "./maze"
 import { createSfx } from "./sfx"
 import type { Scene3D } from "./scenes"
@@ -286,18 +286,13 @@ export default function Ascii3D({
     // al entrar a una escena (Safari y Chrome lo compilan recién ahí)
     const shaders = createShaderCache<Scene3D>(
       gl,
-      (s) => (phone ? "" : "#define CREASES\n") + buildShader(s.glsl),
+      (s) => (phone ? "" : "#define CREASES\n") + buildShader(s.avatars ? withAvatars(s.glsl) : s.glsl),
       () => (hitch = true),
     )
     const { request, ready, parallel } = shaders
-    // La misma escena con avatares es otro programa: tarda unos segundos más en compilar, así que se
-    // prepara aparte, sin frenar la llegada, y se usa recién cuando está lista y hay alguien que mostrar
-    const crowdSources = new Map<string, Scene3D>()
-    const crowdSource = (sc: Scene3D) => {
-      let s = crowdSources.get(sc.id)
-      if (!s) crowdSources.set(sc.id, (s = { ...sc, id: `${sc.id}+avatares`, glsl: withAvatars(sc.glsl) }))
-      return s
-    }
+    // Los avatares son un programa aparte, uno solo para todas las salas: tarda en compilar, pero una vez
+    // por visita (antes cada sala compilaba el suyo y uno tardaba hasta un minuto en verse)
+    const avShaders = createShaderCache(gl, buildAvatarShader, () => (hitch = true))
     const camera = new Camera()
     camera.reset(sceneRef.current.camera.yaw, sceneRef.current.camera.pitch)
     camRef.current = camera
@@ -314,14 +309,7 @@ export default function Ascii3D({
           if (kind > 0 && SCENE_OF[kind]) ids.add(SCENE_OF[kind])
         }
       }
-      const rest = preloadRef.current.filter((s) => ids.has(s.id) && !shaders.has(s.id))
-      // Ya adentro de una sala con avatares, su versión con avatares también se prepara de antemano: si
-      // no, el primero que aparece (o verse en tercera persona) esperaba varios segundos a que compile.
-      // Sin compilación en paralelo (algunos celulares) eso traba un momento, así que el pasillo, que es
-      // de paso, la sigue compilando recién cuando aparece alguien
-      const sc = sceneRef.current
-      const crowd = sc.avatars && shaders.has(sc.id) && (parallel || sc.camera.walk?.roam) ? crowdSource(sc) : null
-      return crowd && !shaders.has(crowd.id) ? [...rest, crowd] : rest
+      return preloadRef.current.filter((s) => ids.has(s.id) && !shaders.has(s.id))
     }
     // Precarga: con compilación en paralelo se piden todas juntas; sin ella, una por vez y con calma
     let preloadAt = performance.now() + 1500
@@ -334,13 +322,19 @@ export default function Ascii3D({
         return
       }
       const rest = wanted()
-      if (!rest.length) return
+      // El programa de los avatares: con compilación en paralelo, de una; sin ella (traba un momento),
+      // recién estando en una sala con avatares para quedarse
+      const sc = sceneRef.current
+      const av = !avShaders.has(AVATAR_PASS.id) && (parallel || (!!sc.avatars && !!sc.camera.walk?.roam))
+      if (!rest.length && !av) return
       if (parallel) {
         rest.forEach(request)
         rest.forEach((s) => ready(s, false))
+        if (av) avShaders.ready(AVATAR_PASS, false)
         preloadAt = now + 200
       } else {
-        ready(rest[0], true)
+        if (rest.length) ready(rest[0], true)
+        else avShaders.ready(AVATAR_PASS, true)
         preloadAt = now + 900
       }
     }
@@ -562,7 +556,7 @@ export default function Ascii3D({
         if (phase.kind === "in") phase.at = now
         return
       }
-      let program = shaders.get(sc.id)
+      const program = shaders.get(sc.id)
       if (!program) return
 
       // Cámara suavizada hacia lo que pide el visitante
@@ -726,7 +720,10 @@ export default function Ascii3D({
                 const x = px + Math.sin(face) * d
                 const z = pz + Math.cos(face) * d
                 const h = roam.cam ? 0 : roam.floor!(x, z)
-                if (roam.cam ? !roam.cam(x, z) : h === null || Math.abs(h - roamY) > 0.6) {
+                // Lo frena el piso que sube por encima de donde iría la cámara (un escalón que sube, no uno
+                // que baja) o, salvo donde afuera es aire, salirse del piso
+                const camY = Math.max(roamY + 0.25, roamY + THIRD_AIM - low + Math.sin(tilt) * d)
+                if (roam.cam ? !roam.cam(x, z) : h === null ? !roam.open : h > camY - 0.15) {
                   back = Math.max(0.6, d - 0.3)
                   break
                 }
@@ -977,22 +974,14 @@ export default function Ascii3D({
       }
       // En tercera persona, uno mismo también (ya lejos de la cámara, para no verse desde adentro)
       const me: Avatar[] =
-        sc.avatars && cam.walk?.roam && phase.kind !== "out" && thirdK > 0.35
+        sc.avatars && cam.walk?.roam && phase.kind !== "out" && thirdK > 0.35 && thirdBack > 0.9
           ? [{ pos: [roamPos.x, roamY, roamPos.z], yaw: charYaw, look: avatarLookRef.current ?? lookOf(nickRef.current || "anon"), walk: myWalk, phase: myPhase, seed: 0.5, crouch: crouchK, sit: sitK, emote: myEmote, emoteK }]
           : []
       const crowd: Avatar[] = me.length || people.length ? [...me, ...people, ...bots].slice(0, MAX_AVATARS) : bots
-      if (sc.avatars && crowd.length && phase.kind !== "out") {
-        // Con compilación en paralelo se pregunta sin esperar; sin ella se espera una vez (la primera
-        // vez que aparece alguien)
-        const withCrowd = crowdSource(sc)
-        if (ready(withCrowd, !parallel)) program = shaders.get(withCrowd.id) ?? program
-      }
+      // Con compilación en paralelo se pregunta sin esperar; sin ella se espera una vez (la primera vez
+      // que aparece alguien)
+      const avp = sc.avatars && crowd.length && phase.kind !== "out" && avShaders.ready(AVATAR_PASS, !parallel) ? avShaders.get(AVATAR_PASS.id) : null
 
-      program.use()
-      program.f1("uTime", t)
-      program.f1("uStart", cam.walk ? 0 : Math.max(0, dist - cam.clip))
-      program.f1("uFogRef", cam.walk ? 0 : Math.max(0, dist - cam.frame * 1.5))
-      camera.upload(program)
       // Luces dinámicas: la escena las arma para este cuadro
       if (sc.lights) {
         rig.set(
@@ -1006,36 +995,45 @@ export default function Ascii3D({
           }),
         )
       } else rig.clear()
-      rig.upload(program)
       const sky = liveSky.read(now, t, !!sc.weather)
       // De noche se puede abrir más la exposición; de día no, o el cielo se quema
       const exposure = (sc.exposure ?? 1) * (1 + (sc.nightBoost ?? 0) * (1 - sky.light)) * phoneBoost
       const wea = sky.wea
       const dl = Math.hypot(...sky.dir)
-      program.f3("uSkyTop", sky.top)
-      program.f3("uSkyHor", sky.hor)
-      program.f3("uSkyCloud", sky.cloud)
-      program.f1("uLight", sky.light)
-      program.f1("uStars", sky.stars)
-      program.f3("uSunDir", [sky.dir[0] / dl, sky.dir[1] / dl, sky.dir[2] / dl])
-      program.f3("uLightCol", sky.lightCol)
-      program.f1("uClouds", wea.clouds)
-      program.f1("uRain", wea.rain)
-      program.f1("uFogW", wea.fog)
-      program.f1("uFlash", sky.flash)
-      program.f1("uLevel", level)
-      program.f1("uCount", Math.max(link?.hallacas() ?? 0, myHallacas))
-      program.f1("uDoor", door ? door.n : -1)
-      program.f1("uOpen", open)
       const sp = scare?.pos ?? [0, 0, 0]
-      program.f4("uScare", sp[0], sp[1], sp[2], scareW)
-      program.f1("uScareA", scare?.ang ?? 0)
-      program.f1("uDim", dim)
-      program.f2("uAppear", appOn ? appT : -1, appKind)
-      uploadAvatars(program, crowd)
+      // Los mismos uniforms al programa de los avatares (si hay) y al de la escena, que queda en uso
+      for (const p of avp ? [avp, program] : [program]) {
+        p.use()
+        p.f1("uTime", t)
+        p.f1("uStart", cam.walk ? 0 : Math.max(0, dist - cam.clip))
+        p.f1("uFogRef", cam.walk ? 0 : Math.max(0, dist - cam.frame * 1.5))
+        camera.upload(p)
+        rig.upload(p)
+        p.f3("uSkyTop", sky.top)
+        p.f3("uSkyHor", sky.hor)
+        p.f3("uSkyCloud", sky.cloud)
+        p.f1("uLight", sky.light)
+        p.f1("uStars", sky.stars)
+        p.f3("uSunDir", [sky.dir[0] / dl, sky.dir[1] / dl, sky.dir[2] / dl])
+        p.f3("uLightCol", sky.lightCol)
+        p.f1("uClouds", wea.clouds)
+        p.f1("uRain", wea.rain)
+        p.f1("uFogW", wea.fog)
+        p.f1("uFlash", sky.flash)
+        p.f1("uLevel", level)
+        p.f1("uCount", Math.max(link?.hallacas() ?? 0, myHallacas))
+        p.f1("uDoor", door ? door.n : -1)
+        p.f1("uOpen", open)
+        p.f4("uScare", sp[0], sp[1], sp[2], scareW)
+        p.f1("uScareA", scare?.ang ?? 0)
+        p.f1("uDim", dim)
+        p.f2("uAppear", appOn ? appT : -1, appKind)
+        p.f4("uAvSun", ...(sc.avSun ?? [0, 0, 0]), sc.avSun ? 1 : 0)
+        uploadAvatars(p, crowd)
+      }
       // La foto, revelada en ASCII
       const tick = Math.floor(now / 50)
-      camera.shoot(program, film, { exposure, saturation: sc.saturation, grade: sc.grade, detail: sc.detail }, staticAmt, tick, sc.avatars && phase.kind !== "out" ? avatarCells(crowd) : null)
+      camera.shoot(program, film, { exposure, saturation: sc.saturation, grade: sc.grade, detail: sc.detail }, staticAmt, tick, avp ? avatarCells(crowd) : null, avp)
       // Lluvia por delante, solo en los espacios abiertos
       if (sc.outdoor && wea.rain > 0.02 && staticAmt < 0.5) {
         const { ctx, W, H, lh } = film
@@ -1131,6 +1129,7 @@ export default function Ascii3D({
         // En pausa: no se dibuja nada; con compilación en paralelo se siguen preparando las escenas
         if (parallel && now >= preloadAt) {
           wanted().forEach((s) => ready(s, false))
+          avShaders.ready(AVATAR_PASS, false) // los avatares se van preparando desde la isla
           preloadAt = now + 500
         }
         return

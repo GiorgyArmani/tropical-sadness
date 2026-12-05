@@ -9,7 +9,7 @@ import { LOOK_COLORS, uploadAvatars, withAvatars, type Avatar, type Look } from 
 import { Camera } from "./engine/camera"
 import { LightRig } from "./engine/lighting"
 import { createShaderCache, fullscreenTriangle, type ShaderSource } from "./engine/shader"
-import { buildShader } from "./world"
+import { AVATAR_PASS, buildAvatarShader, buildShader } from "./world"
 
 const VESTIDOR: ShaderSource = {
   id: "vestidor",
@@ -55,6 +55,7 @@ export default function AvatarPreview({ look, className = "", onShot }: { look: 
     fullscreenTriangle(gl)
     const phone = window.matchMedia("(pointer: coarse)").matches || /Android/i.test(navigator.userAgent)
     const shaders = createShaderCache<ShaderSource>(gl, (s) => (phone ? "" : "#define CREASES\n") + buildShader(withAvatars(s.glsl)))
+    const avShaders = createShaderCache(gl, buildAvatarShader)
     const film = new AsciiFilm(canvas, text, null, phone, fineRef.current)
     film.fineOn = true // la figura llena el cuadro y el cuadro es chico: alcanza también en el celular
     film.resize()
@@ -93,22 +94,16 @@ export default function AvatarPreview({ look, className = "", onShot }: { look: 
       const t = (now - start) / 1000
       const tick = Math.floor(now / 50)
       if (film.stale()) film.resize()
-      if (!shaders.ready(VESTIDOR, !shaders.parallel)) {
+      if (!shaders.ready(VESTIDOR, !shaders.parallel) || !avShaders.ready(AVATAR_PASS, !shaders.parallel)) {
         film.drawStatic(1, tick)
         return
       }
       const program = shaders.get(VESTIDOR.id)
+      const avp = avShaders.get(AVATAR_PASS.id)
       if (!program) return
       yaw += spin / FPS
       avatar.look = lookRef.current
       const glow = LOOK_COLORS.glow[avatar.look.glow].rgb
-      program.use()
-      program.f1("uTime", t)
-      program.f3("uSkyTop", [0.09, 0.05, 0.14])
-      program.f3("uSkyHor", [0.05, 0.03, 0.08])
-      program.f1("uLight", 0.25)
-      program.f3("uSunDir", [0.3, 0.8, 0.5])
-      program.f3("uLightCol", [0.8, 0.8, 1])
       rig.set({
         ambient: [0.04, 0.035, 0.06],
         lights: [
@@ -116,11 +111,21 @@ export default function AvatarPreview({ look, className = "", onShot }: { look: 
           { type: "point", pos: [0, 1.7, -1.6], range: 5, falloff: 0.3, color: glow, intensity: 1.6 },
         ],
       })
-      rig.upload(program)
-      uploadAvatars(program, [avatar])
+      // Los mismos uniforms a los avatares (su programa) y a la escena, que queda en uso
+      for (const p of avp ? [avp, program] : [program]) {
+        p.use()
+        p.f1("uTime", t)
+        p.f3("uSkyTop", [0.09, 0.05, 0.14])
+        p.f3("uSkyHor", [0.05, 0.03, 0.08])
+        p.f1("uLight", 0.25)
+        p.f3("uSunDir", [0.3, 0.8, 0.5])
+        p.f3("uLightCol", [0.8, 0.8, 1])
+        rig.upload(p)
+        uploadAvatars(p, [avatar])
+      }
       // Entra de pies a aureola, también el espectro que flota y las alas abiertas
       camera.orbit([0, 1.12, 0], yaw, 0.1, 5.6, CAM_TAN)
-      camera.shoot(program, film, { exposure: 1.25, saturation: 0.8, grade: 0.12, detail: "fine" }, 0, tick, { c0: 0, r0: 0, c1: film.cols, r1: film.rows })
+      camera.shoot(program, film, { exposure: 1.25, saturation: 0.8, grade: 0.12, detail: "fine" }, 0, tick, { c0: 0, r0: 0, c1: film.cols, r1: film.rows }, avp)
       // La foto se copia acá mismo: las letras las estampa la GPU y, pasado el cuadro, ese lienzo ya está en blanco
       if (shotRef.current && ++shown === SHOT_FRAME) {
         const out = document.createElement("canvas")

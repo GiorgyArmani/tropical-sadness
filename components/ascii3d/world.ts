@@ -1,6 +1,7 @@
 // Lo que todas las escenas del juego comparten en el shader: los uniforms del mundo (cielo en vivo,
 // laberinto, susto) y cómo se arma el programa completo. Lo usan Ascii3D y la vista previa del avatar.
 
+import { GLSL_AVATAR_PASS } from "./engine/avatars"
 import { GLSL_CAMERA } from "./engine/camera"
 import { GLSL_LIGHTING } from "./engine/lighting"
 import { GLSL_HEADER, GLSL_LIB, GLSL_RAYMARCH } from "./engine/shader"
@@ -33,3 +34,6 @@ uniform vec2 uAppear;
 `
 
 export const buildShader = (glsl: string) => GLSL_HEADER + GLSL_CAMERA + GLSL_WORLD + GLSL_LIGHTING + GLSL_LIB + glsl + GLSL_RAYMARCH
+// El programa de los avatares, uno para todas las salas (engine/avatars.ts)
+export const AVATAR_PASS = { id: "avatares", glsl: "" }
+export const buildAvatarShader = () => GLSL_HEADER + GLSL_CAMERA + GLSL_WORLD + GLSL_LIGHTING + GLSL_LIB + GLSL_AVATAR_PASS

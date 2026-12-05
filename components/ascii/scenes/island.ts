@@ -164,7 +164,7 @@ export const island: Scene = {
   id: "isla",
   name: "isla",
   label: "la isla",
-  portal: { label: "Entrar", aria: "Entrar a la tele: lleva al cementerio" },
+  portal: { label: "Entrar", aria: "Entrar a la tele: lleva a la cripta" },
 
   // Arena que recibe la luz del cielo
   land: (f) => {

@@ -186,8 +186,9 @@ export type Avatar = {
   emoteK?: number // cuánto del gesto (0..1, suavizado)
 }
 
-const GLSL_AVATARS = /* glsl */ `
-#define AVATARS
+// Lo que comparten el pase de los avatares y las escenas que los muestran: los uniforms de las figuras,
+// leer el código de partes, cuánto flota y la sombra en el piso
+const GLSL_AV_COMMON = /* glsl */ `
 #define MAX_AV ${MAX_AVATARS}
 #define AV_MAT 100.0
 uniform int uAvN;
@@ -197,6 +198,7 @@ uniform vec4 uAvC[MAX_AV]; // rgb la ropa, w la piel (r)
 uniform vec4 uAvH[MAX_AV]; // rgb el pelo, w la piel (g)
 uniform vec4 uAvG[MAX_AV]; // rgb el brillo, w la piel (b)
 uniform vec4 uAvB[MAX_AV]; // x agachado, y sentado (0..1), z el gesto (3 saluda, 4 baila, 5 celebra), w cuánto
+uniform vec4 uAvSun; // el sol fijo de la escena (xyz), si lo tiene (w = 1)
 // Material: AV_MAT + número de avatar + parte / 10
 // partes: 0 piel, 1 ropa, 2 pelo, 3 alas, 4 brillo (aureola, alas de luz), 5 cuernos y cola
 
@@ -206,6 +208,52 @@ float avDigit(float code, float base, float n) {
   return x - n * floor((x + 0.5) / n);
 }
 float avHover(float dress, float seed) { return dress > 1.5 && dress < 2.5 ? 0.3 + 0.05 * sin(uTime * 1.7 + seed) : 0.0; }
+
+// Dónde entra y sale el rayo de las esferas que envuelven a los avatares (t0, t1; t1 < t0 si no toca
+// ninguna). El pase de los avatares guarda la distancia del choque dentro de ese tramo, y la escena
+// la recupera con la misma cuenta
+vec2 avRange(vec3 rd) {
+  float t0 = 1e9;
+  float t1 = -1.0;
+  for (int i = 0; i < MAX_AV; i++) {
+    if (i >= uAvN) break;
+    vec3 oc = uRo - (uAvP[i].xyz + vec3(0.0, 1.05, 0.0));
+    float b = dot(oc, rd);
+    float h = b * b - dot(oc, oc) + 1.69; // radio 1.3
+    if (h < 0.0) continue;
+    h = sqrt(h);
+    t0 = min(t0, max(-b - h, 0.0));
+    t1 = max(t1, -b + h);
+  }
+  return vec2(t0, t1);
+}
+
+// El piso debajo de cada avatar, en un solo recorrido: la sombra de contacto (menos si flota, que
+// queda más lejos) y el aura de color (como en MU), un anillo del brillo que late suave. rgb: lo que
+// suma el aura; w: cuánto oscurece la sombra. Los que quedan lejos de este punto se saltan enseguida
+vec4 avatarGround(vec3 p) {
+  vec4 g = vec4(0.0, 0.0, 0.0, 1.0);
+  for (int i = 0; i < MAX_AV; i++) {
+    if (i >= uAvN) break;
+    vec3 d = p - uAvP[i].xyz;
+    float r2 = dot(d.xz, d.xz);
+    if (r2 > 0.81 || abs(d.y) > 0.4) continue;
+    float rr = sqrt(r2);
+    float lift = avHover(avDigit(uAvA[i].z, 8.0, 8.0), uAvA[i].w);
+    float shade = (1.0 - smoothstep(0.08, 0.42 + lift * 0.5, rr)) * (1.0 - smoothstep(0.0, 0.35, abs(d.y)));
+    g.w *= 1.0 - shade * (0.55 - lift * 0.8);
+    float x = (rr - 0.42) / 0.045;
+    float k = exp(-x * x) * (0.75 + 0.25 * sin(uTime * 2.5 + uAvA[i].w)) + 0.25 * exp(-r2 / 0.06);
+    g.rgb += uAvG[i].rgb * k * 0.45 * (1.0 - smoothstep(0.05, 0.3, abs(d.y)));
+  }
+  return g;
+}
+`
+
+// El pase de los avatares: un programa propio, el mismo para todas las salas. Se compila una sola vez
+// por visita (tarda); cada sala solo lo mezcla con lo suyo (withAvatars), que compila casi gratis
+const GLSL_AVATAR_CODE = /* glsl */ `
+${GLSL_AV_COMMON}
 float avSmin(float a, float b, float k) {
   float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
   return mix(b, a, h) - k * h * (1.0 - h);
@@ -589,19 +637,9 @@ float avatarsTrace(vec3 rd, float tmax, float pxA, out float am, out vec3 an) {
   gAvRim = -1.0;
   float rimBest = 1.0;
   an = vec3(0.0, 1.0, 0.0);
-  float t0 = 1e9;
-  float t1 = -1.0;
-  for (int i = 0; i < MAX_AV; i++) {
-    if (i >= uAvN) break;
-    vec3 oc = uRo - (uAvP[i].xyz + vec3(0.0, 1.05, 0.0));
-    float b = dot(oc, rd);
-    float h = b * b - dot(oc, oc) + 1.69; // radio 1.3
-    if (h < 0.0) continue;
-    h = sqrt(h);
-    t0 = min(t0, max(-b - h, 0.0));
-    t1 = max(t1, -b + h);
-  }
-  t1 = min(t1, tmax);
+  vec2 range = avRange(rd);
+  float t0 = range.x;
+  float t1 = min(range.y, tmax);
   if (t1 <= t0) return -1.0;
   float t = t0;
   float hit = -1.0;
@@ -649,26 +687,6 @@ vec3 avatarGlow(float m) {
   return g;
 }
 
-// El piso debajo de cada avatar, en un solo recorrido: la sombra de contacto (menos si flota, que
-// queda más lejos) y el aura de color (como en MU), un anillo del brillo que late suave. rgb: lo que
-// suma el aura; w: cuánto oscurece la sombra. Los que quedan lejos de este punto se saltan enseguida
-vec4 avatarGround(vec3 p) {
-  vec4 g = vec4(0.0, 0.0, 0.0, 1.0);
-  for (int i = 0; i < MAX_AV; i++) {
-    if (i >= uAvN) break;
-    vec3 d = p - uAvP[i].xyz;
-    float r2 = dot(d.xz, d.xz);
-    if (r2 > 0.81 || abs(d.y) > 0.4) continue;
-    float rr = sqrt(r2);
-    float lift = avHover(avDigit(uAvA[i].z, 8.0, 8.0), uAvA[i].w);
-    float shade = (1.0 - smoothstep(0.08, 0.42 + lift * 0.5, rr)) * (1.0 - smoothstep(0.0, 0.35, abs(d.y)));
-    g.w *= 1.0 - shade * (0.55 - lift * 0.8);
-    float x = (rr - 0.42) / 0.045;
-    float k = exp(-x * x) * (0.75 + 0.25 * sin(uTime * 2.5 + uAvA[i].w)) + 0.25 * exp(-r2 / 0.06);
-    g.rgb += uAvG[i].rgb * k * 0.45 * (1.0 - smoothstep(0.05, 0.3, abs(d.y)));
-  }
-  return g;
-}
 
 
 // Las luces de la escena sobre el avatar, sin sombras (las sombras consultan el mundo entero y se
@@ -789,11 +807,9 @@ vec3 avatarShade(vec3 p, vec3 n, vec3 rd, float m) {
     base = mix(base, mix(base, G.rgb, 0.5) + 0.25, trim * 0.6);
   }
   vec3 L = avatarLight(p, n);
-#ifdef AV_SUN
-  L += vec3(1.0, 0.95, 0.85) * max(dot(n, AV_SUN), 0.0) * 0.8;
-#else
-  L += uLightCol * max(dot(n, uSunDir), 0.0) * uLight * 0.8;
-#endif
+  // Una escena con su propio sol fijo (la cresta, la navidad) lo manda en uAvSun (w = 1)
+  if (uAvSun.w > 0.5) L += vec3(1.0, 0.95, 0.85) * max(dot(n, uAvSun.xyz), 0.0) * 0.8;
+  else L += uLightCol * max(dot(n, uSunDir), 0.0) * uLight * 0.8;
   L += mix(uSkyHor, uSkyTop, n.y * 0.5 + 0.5) * 0.35;
   float rim = pow(1.0 - max(dot(n, -rd), 0.0), 3.0);
   // Lo oscuro (la tela negra del demonio) se dibuja sobre todo por el borde: ahí el brillo pesa más
@@ -846,8 +862,46 @@ vec3 avatarAura(vec3 rd, float tHit, float pxA) {
 }
 `
 
+// El programa del pase de los avatares (va después de los módulos del motor: ver world.ts). Dibuja a
+// una imagen aparte, del tamaño de la escena, lo que los avatares ponen en cada píxel:
+//   RGB -> el color (el cuerpo con su luz y sus ojos, el contorno o el brillo de los ojos)
+//   A   -> 0 nada; si no, qué es en los bits altos (avK: 0 brillo de los ojos, 1 contorno, 2 cuerpo,
+//          3 cuerpo que brilla) y en los bajos (1..63) dónde chocó dentro de avRange
+// El mundo no se consulta acá: la escena lo compara con su propia distancia (lo de adelante tapa)
+export const GLSL_AVATAR_PASS = /* glsl */ `
+vec2 map(vec3 p) { return vec2(1e5, -1.0); } // el mundo no está en este programa
+${GLSL_AVATAR_CODE}
+void main() {
+  vec2 uv = vec2((gl_FragCoord.x - 0.5 * uRes.x) * uAspect, gl_FragCoord.y - 0.5 * uRes.y) / uRes.y;
+  vec3 rd = normalize(uFw + (uv.x * uRt + uv.y * uUp) * 2.0 * uTan);
+  float pxA = 2.0 * uTan / uRes.y;
+  float am;
+  vec3 an;
+  float hit = avatarsTrace(rd, 1e5, pxA, am, an);
+  vec3 aura = avatarAura(rd, hit > 0.0 ? hit : 1e4, pxA);
+  vec4 o = vec4(0.0);
+  if (hit > 0.0) {
+    vec2 rg = avRange(rd);
+    float q = clamp((hit - rg.x) / max(rg.y - rg.x, 1e-3), 0.0, 1.0);
+    float k = abs(avatarPart(am) - 4.0) < 0.5 || max(aura.r, max(aura.g, aura.b)) > 0.5 ? 3.0 : 2.0;
+    o = vec4(clamp(avatarShade(uRo + rd * hit, an, rd, am) + aura, 0.0, 1.0), (k * 64.0 + 1.0 + floor(q * 62.0 + 0.5)) / 255.0);
+  } else if (gAvRim >= 0.0) o = vec4(avatarGlow(gAvRim) * 0.9, 65.0 / 255.0);
+  else if (max(aura.r, max(aura.g, aura.b)) > 0.004) o = vec4(clamp(aura, 0.0, 1.0), 1.0 / 255.0);
+  gl_FragColor = o;
+}
+`
+
+// Lo que suma a una escena para mostrar avatares: leer la imagen del pase (uAvTex, prendida con uAvOn)
+// y la sombra en el piso. Ver GLSL_RAYMARCH (shader.ts)
+const GLSL_AV_SCENE = /* glsl */ `
+#define AVATARS
+${GLSL_AV_COMMON}
+uniform sampler2D uAvTex;
+uniform float uAvOn;
+`
+
 // El GLSL de una escena, con avatares
-export const withAvatars = (glsl: string) => glsl + GLSL_AVATARS
+export const withAvatars = (glsl: string) => glsl + GLSL_AV_SCENE
 
 const P = new Float32Array(MAX_AVATARS * 4)
 const A = new Float32Array(MAX_AVATARS * 4)

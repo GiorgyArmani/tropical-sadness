@@ -181,7 +181,7 @@ export const STAIRS: Scene3D = {
       loop: 1,
       fov: 70,
       flash: 1.5,
-      roam: { center: [6, -6], radius: 40, floor: stairsFloor, exitAt: EXIT_LANDING.door!.at, exitR: 0.7 },
+      roam: { center: [6, -6], radius: 40, floor: stairsFloor, open: true, exitAt: EXIT_LANDING.door!.at, exitR: 0.7 },
     },
     exitDoor: { at: [EXIT_LANDING.door!.at[0], EXIT_LANDING.h + 1.2, EXIT_LANDING.door!.at[1]], facing: [0, 0, 1] },
   },

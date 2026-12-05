@@ -80,7 +80,6 @@ const crest = /* glsl */ `
 #define HAS_GLOW
 
 const vec3 SUN = vec3(0.15, 0.42, -1.0) / 1.095; // de frente, alto
-#define AV_SUN SUN // los avatares se iluminan con este sol y no con el del cielo real
 
 // Colores que giran (psicodelia): el tono h da la vuelta al arcoíris
 vec3 pal(float h) { return 0.5 + 0.5 * cos(6.2832 * (h + vec3(0.0, 0.33, 0.67))); }
@@ -397,6 +396,7 @@ export const CREST_SCENE: Scene3D = {
   en: { name: "crest", blurb: "space 07 · a stairway along the mountain ridge, above the clouds" },
   glsl: crest,
   avatars: true,
+  avSun: [0.15 / 1.095, 0.42 / 1.095, -1 / 1.095], // los avatares se iluminan con el SUN de la cresta y no con el del cielo real
   exposure: 1.2,
   saturation: 1,
   grade: 0.1,
@@ -417,7 +417,7 @@ export const CREST_SCENE: Scene3D = {
       flash: 2.5,
       start: ARRIVE,
       speed: 1,
-      roam: { center: [0, -130], radius: 142, floor: crestFloor, exitAt: [crestX(CREST_DOOR_Z), CREST_DOOR_Z], exitR: 0.7 },
+      roam: { center: [0, -130], radius: 142, floor: crestFloor, open: true, exitAt: [crestX(CREST_DOOR_Z), CREST_DOOR_Z], exitR: 0.7 },
     },
     exitDoor: { at: [crestX(CREST_DOOR_Z), crestH(CREST_DOOR_Z) + 1.2, CREST_DOOR_Z], facing: [0, 0, 1] },
   },

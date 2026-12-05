@@ -92,25 +92,25 @@ void main() {
   // Si el corte de maqueta cae adentro de algo sólido, primero sale de ahí (lo mira el primer paso)
   bool outside = true;
 #ifdef AVATARS
-  // Los avatares van en una pasada aparte (engine/avatars.ts): metidos en map() el compilador los copiaba
-  // en cada consulta al mundo y el shader tardaba 10 veces más. Normalmente se buscan después del mundo y
-  // solo hasta donde chocó; con uAvOnly se buscan primero, en todo el rayo, y si no hay ninguno cerca el
-  // píxel se descarta con la marca 253 (no se calcula el mundo). El bucle de dos vueltas deja un solo
-  // lugar que llama a avatarsTrace: llamarlo en dos duplicaría su código y el shader tardaría en compilar
-  bool avFirst = uAvOnly > 0.5;
-  float am = -1.0;
-  vec3 an = vec3(0.0, 1.0, 0.0);
+  // Los avatares los dibuja su propio pase (engine/avatars.ts, un programa para todas las salas) a la
+  // imagen uAvTex: acá solo se lee qué hay en este píxel (avK, ver GLSL_AVATAR_PASS) y a qué distancia.
+  // Con uAvOnly (la capa fina redibujada) el píxel sin avatar se descarta con la marca 253 sin calcular el mundo
+  vec4 avc = vec4(0.0);
+  float avK = -1.0;
   float tav = -1.0;
-  for (int j = 0; j < 2; j++) {
-    if (j >= uLoops) break;
-    if ((j == 0) == avFirst) {
-      tav = avatarsTrace(rd, !avFirst && m >= 0.0 ? t : uStart + MAXD, pxA, am, an);
-      if (avFirst && tav <= 0.0 && gAvRim < 0.0) {
-        gl_FragColor = vec4(0.0, 0.0, 0.0, 253.0 / 255.0);
-        return;
-      }
+  if (uAvOn > 0.5) {
+    avc = texture2D(uAvTex, gl_FragCoord.xy / uRes);
+    float a = floor(avc.a * 255.0 + 0.5);
+    if (a > 0.5) {
+      avK = floor(a / 64.0);
+      vec2 rg = avRange(rd);
+      tav = mix(rg.x, rg.y, (a - avK * 64.0 - 1.0) / 62.0);
     }
-    if (j > 0) continue;
+  }
+  if (uAvOnly > 0.5 && avK < 0.5) {
+    gl_FragColor = vec4(0.0, 0.0, 0.0, 253.0 / 255.0);
+    return;
+  }
 #endif
   for (int i = 0; i < 96; i++) {
     vec2 h = map(uRo + rd * t);
@@ -125,14 +125,13 @@ void main() {
     if (t > uStart + MAXD) break;
   }
 #ifdef AVATARS
-  }
-  // El mundo tapa al avatar que quedó detrás (con uAvOnly se buscó sin ese límite)
-  if (tav > 0.0 && m >= 0.0 && t < tav) tav = -1.0;
-  if (tav > 0.0) {
+  // El mundo tapa al avatar que quedó detrás
+  if (avK > -0.5 && m >= 0.0 && t < tav) avK = -1.0;
+  bool av = avK > 1.5;
+  if (av) {
     t = tav;
-    m = am;
+    m = AV_MAT;
   }
-  bool av = m >= AV_MAT;
 #else
   bool av = false;
 #endif
@@ -149,10 +148,8 @@ void main() {
     // Si la niebla ya lo tapa todo, ni se calcula la superficie
     if (fogK < 0.985) {
 #ifdef AVATARS
-      if (av) {
-        n = an;
-        col = mix(avatarShade(p, n, rd, m), sk, fogK * 0.7); // la niebla los tapa menos que al resto
-      } else
+      if (av) col = mix(avc.rgb, sk, fogK * 0.7); // la niebla los tapa menos que al resto
+      else
 #endif
       {
         n = calcNormal(p, max(0.002, t * pxA * 0.25)); // de lejos, una normal más suave (menos ruido)
@@ -198,8 +195,8 @@ void main() {
   col += shafts(uRo, rd, m >= 0.0 ? t : 14.0, fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5));
 #ifdef AVATARS
   // El contorno de los avatares, del color de su brillo: así se despegan del fondo aun en lo más oscuro
-  if (!av && gAvRim >= 0.0) {
-    col = mix(col, avatarGlow(gAvRim) * 0.9, 0.7);
+  if (avK > 0.5 && avK < 1.5) {
+    col = mix(col, avc.rgb, 0.7);
     depth = 254.0 / 255.0; // como lo que brilla: el ASCII lo pinta con su color, sin la paleta
   }
 #endif
@@ -212,9 +209,8 @@ void main() {
 #endif
 #ifdef AVATARS
   // Los ojos de los avatares y lo que brilla en ellos (aureola, alas de luz), con la misma marca
-  vec3 aura = avatarAura(rd, m >= 0.0 ? t : 1e4, pxA);
-  col += aura;
-  if (max(aura.r, max(aura.g, aura.b)) > 0.5 || (m >= AV_MAT && abs(avatarPart(m) - 4.0) < 0.5)) depth = 254.0 / 255.0;
+  if (avK > -0.5 && avK < 0.5) col += avc.rgb;
+  if ((avK > -0.5 && avK < 0.5 && max(avc.r, max(avc.g, avc.b)) > 0.5) || avK > 2.5) depth = 254.0 / 255.0;
 #endif
   gl_FragColor = vec4(clamp(col, 0.0, 1.0), depth);
 }

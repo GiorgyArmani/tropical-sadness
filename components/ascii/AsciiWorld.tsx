@@ -39,7 +39,7 @@ const PORTAL_ZOOM = 1.5 // desde este zoom (bien cerca) aparece el botón sobre 
 export type Clima = { label: string; city: string }
 
 // active = false: montado pero en pausa (mientras se ven los espacios 3D), así volver no lo rearma.
-// onPortal: se usó la entrada de la escena (la tele de la isla, la cripta del cementerio)
+// onPortal: se usó la entrada de la escena (la tele de la isla, que lleva a la cripta)
 // onClima: el clima real de la ubicación, cuando llega (la página lo muestra en la barra de estado)
 export default function AsciiWorld({
   scene,

@@ -213,8 +213,7 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
     })
   }
 
-  // La barra de dirección: se escribe a dónde ir. tropi://isla y tropi://cementerio son los escenarios
-  // 2D; tropi://3d/<espacio>, los espacios 3D (tropi://3d solo lleva al pasillo). El "tropi://" se puede
+  // La barra de dirección: se escribe a dónde ir. tropi://isla es el escenario 2D; tropi://3d/<espacio>, los espacios 3D (tropi://3d solo lleva al pasillo). El "tropi://" se puede
   // omitir. Si la dirección no existe, lo dice una ventana de error (lost)
   // locked: la sala existe pero todavía no se descubrió (no está en el historial)
   const [lost, setLost] = useState<{ text: string; locked: boolean } | null>(null)
@@ -248,16 +247,11 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
     }
   }
 
-  // Las entradas del 2D: la tele de la isla lleva al cementerio, y la cripta del cementerio a los
-  // espacios 3D (se aparece en el pasillo, frente a la puerta del cementerio que se cierra detrás)
+  // La entrada del 2D: la tele de la isla lleva a la cripta, los espacios 3D (se aparece en el pasillo,
+  // frente a la puerta del cementerio que se cierra detrás)
   const onPortal = useCallback(
     (from: string) => {
       if (from === "isla") {
-        const cemetery = SCENES.find((s) => s.id === "cementerio")
-        if (cemetery) go(cemetery)
-        return
-      }
-      if (from === "cementerio") {
         setHas3d(true)
         const door = nextDoorOf(0, KIND.cementerio)
         setOrigin({ level: 0, door })
@@ -268,7 +262,7 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
         })
       }
     },
-    [go, travel],
+    [travel],
   )
 
   // El navegador solo deja sonar audio después de un gesto: si ya hay nombre guardado, la radio
@@ -339,7 +333,7 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
             </button>
           </div>
 
-          {/* Al 3D se entra por la isla (la tele y la cripta); desde el 3D, "atrás" vuelve */}
+          {/* Al 3D se entra por la tele de la isla (lleva a la cripta); desde el 3D, "atrás" vuelve */}
           <div className="flex items-center gap-1 py-[3px]">
             <button
               type="button"
@@ -352,7 +346,7 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
               <OsIcon name="back" />
               <span className="hidden sm:inline">atrás</span>
             </button>
-            {mode === "2d" && (
+            {mode === "2d" && next !== scene && (
               <button type="button" onClick={() => go(next)} aria-label={`Ir a ${next.label}`} className="ts-px-btn h-7 gap-1.5 px-1.5">
                 <OsIcon name={PLACE_ICON[next.id] ?? "door"} />
                 {next.name}

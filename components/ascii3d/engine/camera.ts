@@ -8,7 +8,7 @@
 // shoot() saca la foto: la GPU dibuja la escena y la película (ascii.ts) la revela en caracteres.
 
 import type { AsciiFilm, AsciiLook } from "./ascii"
-import { edgePass, finePass, type CellRect } from "./edges"
+import { avatarTarget, edgePass, finePass, type CellRect } from "./edges"
 import type { Program } from "./shader"
 
 export type V3 = [number, number, number]
@@ -123,8 +123,9 @@ export class Camera {
 
   // Saca la foto con el programa de la escena (ya en uso y con sus uniforms puestos) y la revela en
   // ASCII sobre la película. staticAmt: cuánta estática la tapa; tick: el reloj de la estática.
-  // avatars: el recuadro de celdas donde están los avatares, para la capa fina (null si no hay)
-  shoot(p: Program, film: AsciiFilm, look: AsciiLook, staticAmt = 0, tick = 0, avatars: CellRect | null = null) {
+  // avatars: el recuadro de celdas donde están los avatares, para la capa fina (null si no hay).
+  // avp: el programa de los avatares (con sus uniforms puestos), o null si no hay nadie que mostrar
+  shoot(p: Program, film: AsciiFilm, look: AsciiLook, staticAmt = 0, tick = 0, avatars: CellRect | null = null, avp: Program | null = null) {
     const gl = p.gl
     const { cols, rows, sub } = film
     const pass = edgePass(gl)
@@ -134,7 +135,31 @@ export class Camera {
     // película va un cuadro atrás, 33 ms, que no se nota). Recién después se saca la de ahora
     if (pass.read(cols, rows, film.pixels)) film.develop(look, staticAmt, tick, fp && fine ? fp.readRect(cols * 2, rows * 2, fine.pixels) : null)
     else film.clear()
-    const mark = !!avatars && film.fineActive
+    const mark = !!avp && !!avatars && film.fineActive
+    if (avp) {
+      // Primero los avatares, a su imagen: con la capa fina, a su resolución (dos píxeles por celda) y
+      // solo en el recuadro; si no, a la de la escena. Lo demás queda en cero (nada)
+      const s = mark ? 2 : sub
+      const at = avatarTarget(gl)
+      at.begin(cols, rows, s)
+      gl.clearColor(0, 0, 0, 0)
+      gl.clear(gl.COLOR_BUFFER_BIT)
+      if (mark) at.begin(cols, rows, s, avatars)
+      avp.use()
+      avp.f2("uRes", cols * s, rows * s)
+      avp.f1("uAspect", film.cw / film.lh)
+      avp.i1("uLoops", 99)
+      this.upload(avp)
+      gl.drawArrays(gl.TRIANGLES, 0, 3)
+      gl.disable(gl.SCISSOR_TEST)
+      p.use()
+      gl.activeTexture(gl.TEXTURE1)
+      gl.bindTexture(gl.TEXTURE_2D, at.sceneTex)
+      gl.activeTexture(gl.TEXTURE0)
+    }
+    // Siempre en la unidad 1: sin asignar apuntaría a la 0, la imagen donde se dibuja la escena (WebGL no dibuja)
+    p.i1("uAvTex", 1)
+    p.f1("uAvOn", avp ? 1 : 0)
     // La escena va a una imagen aparte de sub x sub píxeles por celda; edges.ts la resume en celdas
     pass.begin(cols, rows, sub)
     p.f2("uRes", cols * sub, rows * sub)

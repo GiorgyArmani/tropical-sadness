@@ -23,7 +23,6 @@ const vec3 TREE = vec3(${g(TREE[0])}, ${g(TREE[1])}, ${g(TREE[2])});
 const vec3 STAR = vec3(${g(TREE[0])}, ${g(STAR_Y)}, ${g(TREE[2])});
 const vec3 DOOR = vec3(0.0, 0.0, -4.5);
 const vec3 TABLE = vec3(${g(TABLE[0])}, ${g(TABLE[1])}, ${g(TABLE[2])});
-#define AV_SUN normalize(vec3(0.0, 0.6, 0.8)) // los avatares se leen con la luz del árbol de frente
 
 // Colores del arcoíris para las olas de luz del árbol
 vec3 pal3(float h) { return 1.4 * (0.5 + 0.5 * cos(6.2832 * (h + vec3(0.0, 0.33, 0.67)))); }
@@ -388,6 +387,7 @@ export const XMAS: Scene3D = {
   glsl: xmas,
   lights: xmasLights,
   avatars: true,
+  avSun: [0, 0.6, 0.8], // los avatares se leen con la luz del árbol de frente
   exposure: 1.35,
   saturation: 0.95,
   grade: 0,

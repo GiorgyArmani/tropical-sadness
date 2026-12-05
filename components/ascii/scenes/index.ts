@@ -2,10 +2,10 @@
 
 import { useEffect, useState } from "react"
 import type { Scene } from "../types"
-import { cemetery } from "./cemetery"
 import { island } from "./island"
 
-export const SCENES: Scene[] = [island, cemetery]
+// Pasado Halloween queda solo la isla: su tele lleva directo a la cripta (el 3D)
+export const SCENES: Scene[] = [island]
 const byId = (id: string | undefined) => SCENES.find((s) => s.id === id)
 
 // Escena según la hora local. Se pueden sumar franjas, por ejemplo

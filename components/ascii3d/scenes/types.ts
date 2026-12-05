@@ -38,6 +38,7 @@ export type Scene3D = {
   nightBoost?: number // exposición extra de noche (0.8 = 80% más con el cielo apagado)
   lights?: (ctx: LightCtx) => LightSet // luces dinámicas del cuadro (ver engine/lighting.ts)
   avatars?: boolean // se ven las otras personas (engine/avatars.ts); por ahora solo en planos redondos
+  avSun?: [number, number, number] // un sol fijo para los avatares (hacia la luz), en vez del del cielo real
   camera: {
     target: [number, number, number] // punto que se mira
     yaw: number // giro alrededor del punto (0 = mirando hacia -z)
@@ -70,6 +71,7 @@ export type Scene3D = {
         // cam: dónde puede ir la cámara en tercera persona (va por encima de lápidas, mesas y agua; solo
         // la frenan paredes). Sin cam, la frena lo mismo que a los pies (el piso)
         cam?: (x: number, z: number) => boolean
+        open?: boolean // fuera del piso hay aire (nubes, barranco), no paredes: la cámara puede quedar ahí
       }
     }
     doors?: boolean // el pasillo del laberinto: sus puertas llevan a otras escenas (maze.ts)
