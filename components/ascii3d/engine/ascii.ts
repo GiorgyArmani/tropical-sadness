@@ -10,9 +10,14 @@
 //   "classic" -> 12 escalones de luz y trazos en siluetas y esquinas (donde la superficie dobla)
 //   "fine"    -> 19 escalones y trazos también donde la luz cambia de golpe (el borde de un charco
 //                de luz, el marco de una ventana encendida, el tubo contra el techo)
+//
+// La capa fina de los avatares: una película hija, con celdas de la mitad de tamaño, revela solo el
+// recuadro donde están (finePass en edges.ts) y se dibuja en su propio lienzo, encima. Donde toca un
+// avatar, la celda gruesa queda vacía y la cubren sus cuatro celdas finas: el avatar sale con cuatro
+// veces más letras que el resto de la escena. Es un extra de calidad: en el celular arranca apagado.
 
 import { clamp, dirChar, hash, ramp, rgb } from "../../ascii/math"
-import { EDGE_MASK, EDGE_NONE, GLOW_BIT } from "./edges"
+import { AV_BIT, EDGE_MASK, EDGE_NONE, EMPTY_BIT, GLOW_BIT, type CellRect } from "./edges"
 import { GlyphGL } from "./glyphs"
 
 export type AsciiDetail = "classic" | "fine"
@@ -85,6 +90,12 @@ export class AsciiFilm {
   rows = 0
   pixels = new Uint8Array(0) // de la GPU, de abajo hacia arriba: RGB color, A trazo y brillo (edges.ts)
   sub = 1 // píxeles de escena por celda, por lado (2 = bordes y color a más resolución)
+  px = 8 // tamaño de la letra
+  readonly fine: AsciiFilm | null = null // la capa fina de los avatares (la película hija)
+  private cover = new Uint8Array(0) // celdas gruesas tapadas por la capa fina en este cuadro
+  fineOn: boolean // la calidad automática la apaga si no alcanza (y en el celular la prende si sobra)
+  private fineFailed = false
+  private lastRect: CellRect | null = null // en la hija: lo que dibujó en el cuadro anterior
   private lum = new Float32Array(0)
   private raw = new Int8Array(0) // borde de cada celda antes de votar
   private edge = new Int8Array(0) // borde ya votado
@@ -109,9 +120,13 @@ export class AsciiFilm {
     textCanvas: HTMLCanvasElement, // donde la GPU estampa las letras (debajo del anterior)
     readonly glowCanvas: HTMLCanvasElement | null = null,
     readonly phone = false, // en el celular el color sale un poco más fuerte (la pantalla muestra más oscuro)
+    fineCanvas: HTMLCanvasElement | null = null, // donde se estampa la capa fina (sin él, no hay capa fina)
+    private readonly parent: AsciiFilm | null = null,
   ) {
     this.octx = canvas.getContext("2d")!
     this.glyphs = new GlyphGL(textCanvas)
+    if (fineCanvas) this.fine = new AsciiFilm(canvas, fineCanvas, null, phone, null, this)
+    this.fineOn = !phone
     this.creases = !phone
     this.creasesFailed = phone
     this.subFailed = phone
@@ -121,32 +136,47 @@ export class AsciiFilm {
 
   // Mide la pantalla y decide cuántas celdas entran
   resize() {
-    const { canvas, octx: ctx } = this
-    const W = (this.W = canvas.clientWidth)
-    const H = (this.H = canvas.clientHeight)
-    // El lienzo de encima se suelta: vuelve a tomar tamaño recién cuando alguien dibuja en él
-    canvas.width = canvas.height = 0
-    this.overlaySized = false
-    this.overlayDirty = false
-    if (this.glowCanvas) {
-      this.glowCanvas.width = Math.ceil(W / 4)
-      this.glowCanvas.height = Math.ceil(H / 4)
-    }
-    let px = (this.phone ? FONT_PX_PHONE : W < 640 ? FONT_PX_SMALL : FONT_PX) + this.coarse
-    const measure = () => {
-      ctx.font = FONT(px)
-      return ctx.measureText("M").width
-    }
-    this.cw = measure()
-    // Con pantallas enormes se agranda la letra para no pasarse de celdas
-    while ((W / this.cw) * (H / (px * 1.1)) > MAX_CELLS) {
-      px += 1
+    const p = this.parent
+    if (p) {
+      // La hija: la misma pantalla con celdas de la mitad de tamaño, alineadas con las de la madre
+      this.W = p.W
+      this.H = p.H
+      this.px = p.px / 2
+      this.cw = p.cw / 2
+      this.lh = p.lh / 2
+      this.cols = p.cols * 2
+      this.rows = p.rows * 2
+      this.font = FONT(this.px)
+      this.lastRect = null
+    } else {
+      const { canvas, octx: ctx } = this
+      const W = (this.W = canvas.clientWidth)
+      const H = (this.H = canvas.clientHeight)
+      // El lienzo de encima se suelta: vuelve a tomar tamaño recién cuando alguien dibuja en él
+      canvas.width = canvas.height = 0
+      this.overlaySized = false
+      this.overlayDirty = false
+      if (this.glowCanvas) {
+        this.glowCanvas.width = Math.ceil(W / 4)
+        this.glowCanvas.height = Math.ceil(H / 4)
+      }
+      let px = (this.phone ? FONT_PX_PHONE : W < 640 ? FONT_PX_SMALL : FONT_PX) + this.coarse
+      const measure = () => {
+        ctx.font = FONT(px)
+        return ctx.measureText("M").width
+      }
       this.cw = measure()
+      // Con pantallas enormes se agranda la letra para no pasarse de celdas
+      while ((W / this.cw) * (H / (px * 1.1)) > MAX_CELLS) {
+        px += 1
+        this.cw = measure()
+      }
+      this.px = px
+      this.font = FONT(px)
+      this.lh = Math.round(px * 1.1)
+      this.cols = Math.ceil(W / this.cw)
+      this.rows = Math.ceil(H / this.lh)
     }
-    this.font = FONT(px)
-    this.lh = Math.round(px * 1.1)
-    this.cols = Math.ceil(W / this.cw)
-    this.rows = Math.ceil(H / this.lh)
     const n = this.cols * this.rows
     this.pixels = new Uint8Array(n * 4)
     this.lum = new Float32Array(n)
@@ -154,8 +184,17 @@ export class AsciiFilm {
     this.edge = new Int8Array(n)
     this.held = new Uint8Array(n).fill(255)
     this.cells = new Uint8Array(n * 4)
-    const { cols, rows, cw, lh, font } = this
+    const { cols, rows, cw, lh, font, W, H } = this
     this.glyphs.resize({ cols, rows, W, H, cw, lh, font, glyphs: GLYPHS })
+    if (this.fine) {
+      this.cover = new Uint8Array(n)
+      this.fine.resize()
+    }
+  }
+
+  // ¿Se dibuja la capa fina? (la calidad automática la apaga si no alcanza)
+  get fineActive() {
+    return !!this.fine && this.fineOn && this.fine.glyphs.ok
   }
 
   // El lienzo de encima, para dibujar con 2D (la lluvia). Toma tamaño la primera vez que se pide
@@ -193,6 +232,11 @@ export class AsciiFilm {
         this.subFailed = true
         return true
       }
+      if (this.fineOn && this.fine) {
+        this.fineOn = false
+        this.fineFailed = true
+        return true
+      }
       if (this.creases) {
         this.creases = false
         this.creasesFailed = true
@@ -206,6 +250,9 @@ export class AsciiFilm {
       return true
     } else if (room && this.sub === 1 && !this.subFailed) {
       this.sub = 2
+      return true
+    } else if (room && this.fine && !this.fineOn && !this.fineFailed) {
+      this.fineOn = true
       return true
     } else return false
     this.resize()
@@ -229,13 +276,13 @@ export class AsciiFilm {
   //      esquinas ya los votó la GPU (edges.ts); acá se suman los saltos de luz
   //   2. votación con las 8 vecinas: el trazo sigue la dirección que más se repite alrededor, y una
   //      celda de borde sola, sin ninguna vecina que también lo sea, vuelve a ser relleno (sin puntitos)
-  private findEdges(fine: boolean) {
+  private findEdges(fine: boolean, { c0, r0, c1, r1 }: CellRect) {
     const { pixels, lum, raw, edge, cols, rows } = this
     const at = (c: number, r: number) => ((rows - 1 - r) * cols + c) * 4
     const li = (c: number, r: number) => clamp(r, 0, rows - 1) * cols + clamp(c, 0, cols - 1)
     const L = (c: number, r: number) => lum[li(c, r)]
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
+    for (let r = r0; r < r1; r++) {
+      for (let c = c0; c < c1; c++) {
         const k = r * cols + c
         const i = at(c, r)
         const gpu = pixels[i + 3] & EDGE_MASK
@@ -251,11 +298,11 @@ export class AsciiFilm {
         if (Math.abs(lx) + Math.abs(ly) > LIGHT_EDGE && v > 0.3 && v - lo > LIGHT_EDGE * 0.6) raw[k] = strokeOf(-ly, lx)
       }
     }
-    const R = (c: number, r: number) => (c < 0 || r < 0 || c >= cols || r >= rows ? NONE : raw[r * cols + c])
+    const R = (c: number, r: number) => (c < c0 || r < r0 || c >= c1 || r >= r1 ? NONE : raw[r * cols + c])
     const on = (c: number, r: number) => (R(c, r) !== NONE ? 1 : 0)
     const votes = [0, 0, 0, 0]
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
+    for (let r = r0; r < r1; r++) {
+      for (let c = c0; c < c1; c++) {
         const k = r * cols + c
         const own = raw[k]
         edge[k] = NONE
@@ -286,9 +333,68 @@ export class AsciiFilm {
     }
   }
 
-  // Revela los píxeles en caracteres. staticAmt: cuánta estática tapa la imagen (0..1)
-  develop(look: AsciiLook, staticAmt: number, tick: number) {
+  // Revela los píxeles en caracteres. staticAmt: cuánta estática tapa la imagen (0..1). fineRect: el
+  // recuadro (en celdas de la hija) que la capa fina leyó para este cuadro, o null si no hay
+  develop(look: AsciiLook, staticAmt: number, tick: number, fineRect: CellRect | null = null) {
+    const f = this.fine
+    let skip: ((c: number, r: number) => boolean) | null = null
+    if (f) {
+      const cover = this.cover
+      const cols = this.cols
+      cover.fill(0)
+      if (fineRect) {
+        f.revealFine(look, staticAmt, tick, fineRect, cover, cols)
+        skip = (c, r) => cover[r * cols + c] === 1
+      } else f.blank()
+    }
+    this.reveal(look, staticAmt, tick, { c0: 0, r0: 0, c1: this.cols, r1: this.rows }, skip)
+    this.present()
+  }
+
+  // La hija: marca qué celdas de la madre tapa un avatar y revela solo las suyas que caen en ellas
+  private revealFine(look: AsciiLook, staticAmt: number, tick: number, rect: CellRect, cover: Uint8Array, pcols: number) {
+    const { pixels, cols, rows } = this
+    const pp = this.parent!.pixels
+    const prows = this.parent!.rows
+    for (let r = rect.r0; r < rect.r1; r++) {
+      for (let c = rect.c0; c < rect.c1; c++) {
+        const i = ((rows - 1 - r) * cols + c) * 4
+        if (pixels[i + 3] & AV_BIT) cover[(r >> 1) * pcols + (c >> 1)] = 1
+        else if (pixels[i + 3] & EMPTY_BIT) {
+          // Sin dibujar (lejos de los avatares): el color de su celda gruesa, sin trazo
+          const j = ((prows - 1 - (r >> 1)) * pcols + (c >> 1)) * 4
+          pixels[i] = pp[j]
+          pixels[i + 1] = pp[j + 1]
+          pixels[i + 2] = pp[j + 2]
+          pixels[i + 3] = EDGE_NONE
+        }
+      }
+    }
+    this.wipe()
+    this.reveal(look, staticAmt, tick, rect, (c, r) => cover[(r >> 1) * pcols + (c >> 1)] !== 1)
+    this.lastRect = rect
+    this.present()
+  }
+
+  // La hija: borra lo que dibujó en el cuadro anterior
+  private wipe() {
+    const r = this.lastRect
+    if (!r) return
+    for (let y = r.r0; y < r.r1; y++) for (let x = r.c0; x < r.c1; x++) this.cells[(y * this.cols + x) * 4 + 3] = 0
+  }
+
+  // La hija, sin avatares a la vista: queda vacía
+  private blank() {
+    if (!this.lastRect) return
+    this.wipe()
+    this.lastRect = null
+    this.glyphs.clear()
+  }
+
+  // Revela el recuadro rect. skip: celdas que quedan vacías (las tapa la otra capa)
+  private reveal(look: AsciiLook, staticAmt: number, tick: number, rect: CellRect, skip: ((c: number, r: number) => boolean) | null) {
     const { pixels, lum, edge, cols, rows } = this
+    const { c0, r0, c1, r1 } = rect
     const exposure = look.exposure
     const sat = look.saturation ?? 0.5
     const gr = look.grade ?? 0.45
@@ -298,8 +404,8 @@ export class AsciiFilm {
     // La imagen de WebGL viene de abajo hacia arriba
     const at = (c: number, r: number) => ((rows - 1 - r) * cols + c) * 4
     // Primero la luz de cada celda ya expuesta (los bordes de luz miran a los vecinos)
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
+    for (let r = r0; r < r1; r++) {
+      for (let c = c0; c < c1; c++) {
         const i = at(c, r)
         const l = lightOf(pixels[i], pixels[i + 1], pixels[i + 2])
         // La curva levanta los medios tonos: lo iluminado llega a los caracteres llenos y la
@@ -307,13 +413,18 @@ export class AsciiFilm {
         lum[r * cols + c] = Math.pow(Math.min(l * exposure, 1), 0.85)
       }
     }
-    this.findEdges(fine)
+    this.findEdges(fine, rect)
     const cells = this.cells
     const st = this.staticAt(staticAmt, tick)
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
+    for (let r = r0; r < r1; r++) {
+      for (let c = c0; c < c1; c++) {
         const k = r * cols + c
         const o = k * 4
+        if (skip && skip(c, r)) {
+          cells[o + 3] = 0
+          this.held[k] = 255
+          continue
+        }
         // Celda tapada por la estática
         if (st && hash(c + tick * 13, r + tick * 7) < staticAmt * 0.95) {
           st(c, r, o)
@@ -366,7 +477,6 @@ export class AsciiFilm {
         cells[o + 3] = GLYPH_OF.get(ch) ?? 0
       }
     }
-    this.present()
   }
 
   // La estática en una celda: letra y tono de una hoja fija corrida unas celdas al azar en cada cuadro
@@ -393,6 +503,7 @@ export class AsciiFilm {
     const { cols, rows, cells } = this
     const st = this.staticAt(amount, tick)
     if (this.W <= 0 || !st) return
+    this.fine?.blank()
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
         const o = (r * cols + c) * 4
@@ -439,6 +550,8 @@ export class AsciiFilm {
     g.clearRect(0, 0, this.glowCanvas.width, this.glowCanvas.height)
     const src = this.glyphs.ok ? this.glyphs.canvas : this.canvas
     if (src.width) g.drawImage(src, 0, 0, this.glowCanvas.width, this.glowCanvas.height)
+    const f = this.fine
+    if (f?.lastRect && f.glyphs.canvas.width) g.drawImage(f.glyphs.canvas, 0, 0, this.glowCanvas.width, this.glowCanvas.height)
   }
 
   // Antes había que preparar una hoja de estática en un rato libre; ahora la estática sale sola
@@ -448,5 +561,6 @@ export class AsciiFilm {
 
   dispose() {
     this.glyphs.dispose()
+    this.fine?.dispose()
   }
 }

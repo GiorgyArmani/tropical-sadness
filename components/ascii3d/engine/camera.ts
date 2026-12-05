@@ -8,7 +8,7 @@
 // shoot() saca la foto: la GPU dibuja la escena y la película (ascii.ts) la revela en caracteres.
 
 import type { AsciiFilm, AsciiLook } from "./ascii"
-import { edgePass } from "./edges"
+import { edgePass, finePass, type CellRect } from "./edges"
 import type { Program } from "./shader"
 
 export type V3 = [number, number, number]
@@ -123,23 +123,46 @@ export class Camera {
 
   // Saca la foto con el programa de la escena (ya en uso y con sus uniforms puestos) y la revela en
   // ASCII sobre la película. staticAmt: cuánta estática la tapa; tick: el reloj de la estática.
-  shoot(p: Program, film: AsciiFilm, look: AsciiLook, staticAmt = 0, tick = 0) {
+  // avatars: el recuadro de celdas donde están los avatares, para la capa fina (null si no hay)
+  shoot(p: Program, film: AsciiFilm, look: AsciiLook, staticAmt = 0, tick = 0, avatars: CellRect | null = null) {
     const gl = p.gl
     const { cols, rows, sub } = film
     const pass = edgePass(gl)
+    const fine = film.fine
+    const fp = fine ? finePass(gl) : null
     // Se revela la foto del cuadro anterior: la GPU ya la terminó y leerla no hace esperar (la
     // película va un cuadro atrás, 33 ms, que no se nota). Recién después se saca la de ahora
-    if (pass.read(cols, rows, film.pixels)) film.develop(look, staticAmt, tick)
+    if (pass.read(cols, rows, film.pixels)) film.develop(look, staticAmt, tick, fp && fine ? fp.readRect(cols * 2, rows * 2, fine.pixels) : null)
     else film.clear()
+    const mark = !!avatars && film.fineActive
     // La escena va a una imagen aparte de sub x sub píxeles por celda; edges.ts la resume en celdas
     pass.begin(cols, rows, sub)
     p.f2("uRes", cols * sub, rows * sub)
     p.f1("uAspect", film.cw / film.lh) // las celdas no son cuadradas
     p.f1("uCrease", film.creases ? 1 : 0)
+    p.f1("uAvMark", mark ? 1 : 0)
+    p.f1("uAvOnly", 0)
     p.i1("uLoops", 99)
     this.upload(p)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
-    pass.render(cols, rows, sub)
+    pass.render(cols, rows, sub, mark)
+    if (mark && fp && avatars) {
+      // La capa fina: el recuadro de los avatares a dos píxeles por celda gruesa, por lado. Con el 2x2
+      // la escena ya está a esa resolución y se reusa; si no, se vuelve a dibujar solo ese recuadro
+      // (con un píxel de más alrededor: los bordes miran a los vecinos), y solo donde hay avatares cerca
+      const C = cols * 2
+      const R = rows * 2
+      const r = { c0: avatars.c0 * 2, r0: avatars.r0 * 2, c1: avatars.c1 * 2, r1: avatars.r1 * 2 }
+      if (sub === 2) fp.render(C, R, 1, true, r, pass.sceneTex)
+      else {
+        fp.begin(C, R, 1, { c0: Math.max(r.c0 - 1, 0), r0: Math.max(r.r0 - 1, 0), c1: Math.min(r.c1 + 1, C), r1: Math.min(r.r1 + 1, R) })
+        p.use()
+        p.f2("uRes", C, R)
+        p.f1("uAvOnly", 1)
+        gl.drawArrays(gl.TRIANGLES, 0, 3)
+        fp.render(C, R, 1, true, r)
+      }
+    }
     p.use() // el programa de la escena sigue en uso para el cuadro que viene
   }
 

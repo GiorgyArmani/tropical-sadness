@@ -2,8 +2,8 @@
 // al ASCII igual que el resto de la escena (luz, trazos, sombras, niebla).
 //
 // La figura sigue a Galatea (public/models): proporciones de anime, cabeza grande, piernas largas,
-// vestido acampanado con mangas abullonadas, descalza. El cuerpo masculino ensancha hombros y cuello,
-// angosta la cadera y endereza las mangas. Encima, lo fantástico que cada quien elige en el creador:
+// vestido acampanado con mangas abullonadas, descalza. La complexión (de fina a ancha) ensancha hombros
+// y cuello, angosta la cadera y endereza las mangas. Encima, lo fantástico que cada quien elige en el creador:
 // pelo, ropa (vestido, túnica, pantalón; el espectro flota y se deshace en bruma), alas de plumas, de
 // murciélago o de luz, aureola, cuernos, cola y colores. Los ojos y la aureola brillan a través de la niebla.
 //
@@ -41,7 +41,7 @@ export type Look = {
 }
 
 export const LOOK_PARTS = {
-  body: ["femenino", "masculino"],
+  body: ["fina", "ligera", "media", "fuerte", "ancha"], // la complexión: las medidas se mezclan entre los extremos
   hair: ["largo", "corto", "moño", "velo", "coletas", "melena"],
   dress: ["vestido", "túnica", "espectro", "pantalón", "falda"],
   wings: ["sin alas", "plumas", "dragón", "de luz", "hada", "espinas", "capa", "bufanda"],
@@ -102,14 +102,11 @@ export const LOOK_LIMITS: Record<keyof Look, number> = {
 }
 const KEYS = Object.keys(LOOK_LIMITS) as (keyof Look)[]
 
-// Puntos de partida del creador. El cuerpo no lo cambian (lo conserva el creador); con cuerpo
-// masculino se aplica male encima: en ASCII lo que más pesa es la silueta, y pelo largo con vestido
-// acampanado se lee femenino aunque los hombros sean anchos
-export const LOOK_PRESETS: { name: string; look: Look; male?: Partial<Look> }[] = [
+// Puntos de partida del creador. El cuerpo no lo cambian (lo conserva el creador)
+export const LOOK_PRESETS: { name: string; look: Look }[] = [
   {
     name: "ángel",
     look: { body: 0, hair: 0, dress: 0, wings: 1, crown: 1, tail: 0, skin: 0, cloth: 0, hairColor: 0, glow: 0 },
-    male: { hair: 1, dress: 1 }, // pelo corto y túnica larga
   },
   {
     name: "demonio",
@@ -125,27 +122,20 @@ export const LOOK_PRESETS: { name: string; look: Look; male?: Partial<Look> }[] 
       hairColor: 1,
       glow: 2,
     }, // coletas, falda y cuernos finos
-    male: { hair: 1, dress: 3 }, // pelo corto, chaqueta y pantalón negros
   },
   { name: "espectro", look: { body: 0, hair: 3, dress: 2, wings: 0, crown: 0, tail: 0, skin: 4, cloth: 4, hairColor: 0, glow: 3 } },
   {
     name: "urbano", // como Giorgy Armani: melena castaña, franela negra, pantalón oscuro y brillo verde
     look: { body: 0, hair: 5, dress: 3, wings: 0, crown: 0, tail: 0, skin: 0, cloth: 1, hairColor: 6, glow: 5 },
-    male: { hair: 1 },
   },
   {
     name: "caído",
     look: { body: 0, hair: 0, dress: 0, wings: 3, crown: 3, tail: 0, skin: 2, cloth: 1, hairColor: 0, glow: 4 },
-    male: { hair: 1, dress: 3 }, // pelo corto, chaqueta y pantalón
   },
 ]
 
-// Un punto de partida con el cuerpo que se pide (0 femenino, 1 masculino)
-export const presetLook = (p: (typeof LOOK_PRESETS)[number], body: number): Look => ({
-  ...p.look,
-  ...(body ? p.male : null),
-  body,
-})
+// Un punto de partida con la complexión que ya se eligió
+export const presetLook = (p: (typeof LOOK_PRESETS)[number], body: number): Look => ({ ...p.look, body })
 
 // Cuánto baja la cabeza agachado (crouch) o sentado (sit), 0..1: el espectro, que flota, baja menos
 // (lo mismo que drop en avatarSdf)
@@ -181,7 +171,7 @@ export const lookOf = (nick: string) => {
 }
 
 // Las partes en un solo número para el shader (avDigit lo desarma)
-const lookCode = (l: Look) => l.hair + 8 * l.dress + 64 * l.wings + 512 * l.crown + 4096 * l.tail + 8192 * l.body + 16384 * (l.hand ?? 0)
+const lookCode = (l: Look) => l.hair + 8 * l.dress + 64 * l.wings + 512 * l.crown + 4096 * l.tail + 8192 * l.body + 65536 * (l.hand ?? 0)
 
 export type Avatar = {
   pos: V3 // los pies (en el piso, aunque flote)
@@ -280,8 +270,8 @@ vec2 avatarSdf(vec3 q, vec4 a, vec4 b) {
   float wings = avDigit(code, 64.0, 8.0);
   float crown = avDigit(code, 512.0, 8.0);
   float tail = avDigit(code, 4096.0, 2.0);
-  float body = avDigit(code, 8192.0, 2.0); // 0 femenino, 1 masculino: las medidas se mezclan con él
-  float item = avDigit(code, 16384.0, 8.0); // lo que lleva en la mano derecha (ver LOOK_PARTS.hand)
+  float body = avDigit(code, 8192.0, 8.0) / 4.0; // la complexión, de fina (0) a ancha (1): las medidas se mezclan con ella
+  float item = avDigit(code, 65536.0, 8.0); // lo que lleva en la mano derecha (ver LOOK_PARTS.hand)
   float ghost = avIs(dress, 2.0); // el espectro no camina: flota y se deshace en bruma
   float pants = avIs(dress, 3.0);
   float skirt = avIs(dress, 4.0);
@@ -338,7 +328,7 @@ vec2 avatarSdf(vec3 q, vec4 a, vec4 b) {
     float torso = sdEllipsoid(q - vec3(0.0, 1.25, 0.0), vec3(mix(0.105, 0.135, body), 0.11, mix(0.075, 0.08, body)));
     torso = avSmin(torso, sdEllipsoid(q - vec3(0.0, 1.07, 0.005), vec3(mix(0.078, 0.105, body), 0.1, 0.062)), 0.06);
     torso = avSmin(torso, sdEllipsoid(q - vec3(0.0, 0.91, 0.01), vec3(mix(0.122, 0.11, body), 0.09, mix(0.085, 0.075, body))), 0.06);
-    torso = avSmin(torso, length(m - vec3(0.048, 1.235, -0.045)) - 0.052 + body * 10.0, 0.03);
+    torso = avSmin(torso, length(m - vec3(0.048, 1.235, -0.045)) - 0.052 * (1.0 - body), 0.03);
 
     // Brazos finos: hombro, codo, muñeca y mano; se mecen al caminar, corriendo el codo se dobla más
     vec3 sh = vec3(mix(0.13, 0.16, body), 1.33, 0.0);
@@ -395,7 +385,7 @@ vec2 avatarSdf(vec3 q, vec4 a, vec4 b) {
     float cloth = max(torso - 0.012, 0.9 + 0.03 * street - q.y);
     cloth = avSmin(cloth, avTaper(m, sh - vec3(0.02 * street, 0.0, 0.0), mix(elb, mix(sh, elb, 0.55), street), mix(mix(0.05, 0.042, body), 0.05, street), mix(0.036, 0.043, street)), 0.03);
     cloth = min(cloth, avTaper(m, elb, wr + vec3(0.0, 0.035, 0.0), 0.034, mix(0.056, 0.036, body)) + street * 10.0);
-    cloth = avSmin(cloth, length(m - sh - vec3(0.01, -0.03, 0.0)) - 0.042 + (1.0 - gown * (1.0 - body)) * 10.0, 0.025); // hombros abullonados
+    cloth = avSmin(cloth, length(m - sh - vec3(0.01, -0.03, 0.0)) - 0.042 * (1.0 - body) + (1.0 - gown) * 10.0, 0.025); // hombros abullonados
     skin = min(skin, arms + gown * 10.0); // con franela los brazos van al aire
 
     // Abajo, un solo cono con el largo y el vuelo de cada ropa: vestido corto acampanado, túnica hasta
@@ -710,25 +700,31 @@ vec3 avatarLight(vec3 p, vec3 n) {
 float avatarPart(float m) { return floor(fract(m - AV_MAT + 0.01) * 10.0); }
 
 // Su color: la luz de la escena, el sol o la luna, el cielo, y un borde del color de su brillo
-// (lo etéreo) para que nunca se pierda en la penumbra
+// (lo etéreo) para que nunca se pierda en la penumbra. Encima, lo que no hace falta modelar y se
+// pinta: cejas y boca, mechones, pliegues y ribetes de la ropa. Se calcula una vez por píxel (la
+// figura, en cambio, decenas de veces por rayo): el detalle sale casi gratis
 vec3 avatarShade(vec3 p, vec3 n, vec3 rd, float m) {
   float idx = floor(m - AV_MAT + 0.01);
   float part = avatarPart(m);
   vec4 C = vec4(0.8);
   vec4 H = vec4(0.8);
   vec4 G = vec4(1.0);
-  float code = 0.0;
-  float footY = 0.0;
+  vec4 P = vec4(0.0);
+  vec4 A = vec4(0.0);
+  vec4 B = vec4(0.0);
   for (int i = 0; i < MAX_AV; i++) {
     if (i >= uAvN) break;
     if (abs(float(i) - idx) < 0.5) {
-      footY = uAvP[i].y;
+      P = uAvP[i];
+      A = uAvA[i];
+      B = uAvB[i];
       C = uAvC[i];
       H = uAvH[i];
       G = uAvG[i];
-      code = uAvA[i].z;
     }
   }
+  float code = A.z;
+  float footY = P.y;
   if (part > 3.5 && part < 4.5) return G.rgb * 1.6;
   vec3 base = vec3(C.w, H.w, G.w); // piel
   if (part > 0.5) base = C.rgb;
@@ -747,6 +743,51 @@ vec3 avatarShade(vec3 p, vec3 n, vec3 rd, float m) {
   if (part > 6.5) base = vec3(0.85, 0.07, 0.09); // rojo navidad
   if (part > 7.5) base = vec3(0.45, 0.29, 0.16); // astas
   if (part > 8.5) base = vec3(0.12, 0.42, 0.15); // la hoja de la hallaca
+
+  // El punto en el cuerpo (pies en el origen, el frente hacia -z), con lo que más lo mueve en
+  // avatarSdf: el salto del paso, agacharse o sentarse, inclinarse al andar y la cabeza que mira
+  vec3 d = p - P.xyz;
+  float yc = cos(P.w);
+  float ys = sin(P.w);
+  vec3 lq = vec3(d.x * yc - d.z * ys, d.y, d.x * ys + d.z * yc);
+  float dress = avDigit(code, 8.0, 8.0);
+  float ghost = avIs(dress, 2.0);
+  float w = (1.0 - ghost) * min(A.y, 1.0);
+  float run = (1.0 - ghost) * clamp(A.y - 1.0, 0.0, 1.0);
+  float drop = (1.0 - ghost) * (0.3 * B.x + 0.72 * B.y) + ghost * (0.2 * B.x + 0.42 * B.y);
+  lq.y -= avHover(dress, A.w) + abs(sin(A.x)) * (0.025 + 0.03 * run) * w - drop + avLift(A, B);
+  lq.z += max(lq.y - 0.8, 0.0) * (0.07 * w + 0.12 * run + 0.25 * B.x);
+  float turn = avGlance(A, B) * smoothstep(1.34, 1.42, lq.y);
+  lq.xz = mat2(cos(turn), -sin(turn), sin(turn), cos(turn)) * lq.xz;
+  vec2 f = vec2(abs(lq.x), lq.y);
+  // La cara, solo de frente: cejas, pestañas y boca del color del pelo, bien oscuro, y algo de rubor
+  if (part < 0.5 && lq.y > 1.44) {
+    float front = smoothstep(-0.03, -0.075, lq.z);
+    float brow = length((f - vec2(0.043, 1.602 - 2.5 * (f.x - 0.043) * (f.x - 0.043))) / vec2(0.026, 0.0075));
+    float lash = length((f - vec2(0.04, 1.569)) / vec2(0.022, 0.0065));
+    float mouth = length((lq.xy - vec2(0.0, 1.503)) / vec2(0.017, 0.0055));
+    float ink = front * (1.0 - smoothstep(0.75, 1.15, min(min(brow, lash), mouth)));
+    float blush = front * (1.0 - smoothstep(0.4, 1.0, length((f - vec2(0.058, 1.527)) / vec2(0.022, 0.012))));
+    base = mix(base, vec3(0.95, 0.5, 0.55), blush * 0.3);
+    base = mix(base, H.rgb * 0.2, ink * 0.85);
+  }
+  // El pelo: mechones a lo largo y el aro de brillo del anime en la coronilla
+  if (part > 1.5 && part < 2.5) {
+    float strand = 0.5 + 0.5 * sin(atan(lq.x, lq.z) * 26.0 + sin(lq.y * 9.0) * 1.5);
+    base *= 0.75 + 0.35 * strand;
+    float ring = exp(-pow((lq.y - 1.655) / 0.014, 2.0)) * smoothstep(-0.2, 0.4, n.y);
+    base = mix(base, vec3(1.0), ring * 0.4);
+  }
+  // La ropa: pliegues que se abren hacia abajo, arrugas en la cintura y un ribete claro en el borde
+  if (part > 0.5 && part < 1.5) {
+    float below = clamp((0.95 - lq.y) * 3.0, 0.0, 1.0);
+    float pleat = 0.5 + 0.5 * sin(atan(lq.z, lq.x) * 12.0 + lq.y * 2.0);
+    base *= 1.0 - 0.25 * below * (1.0 - pleat);
+    base *= 1.0 - 0.12 * exp(-pow((lq.y - 1.0) / 0.05, 2.0)) * (0.5 + 0.5 * sin(lq.y * 160.0));
+    float hem = 0.59 * avIs(dress, 0.0) + 0.09 * avIs(dress, 1.0) + 0.93 * (avIs(dress, 3.0) + avIs(dress, 4.0)) - ghost * 10.0;
+    float trim = exp(-pow((lq.y - hem - 0.014) / 0.011, 2.0));
+    base = mix(base, mix(base, G.rgb, 0.5) + 0.25, trim * 0.6);
+  }
   vec3 L = avatarLight(p, n);
 #ifdef AV_SUN
   L += vec3(1.0, 0.95, 0.85) * max(dot(n, AV_SUN), 0.0) * 0.8;
@@ -761,7 +802,8 @@ vec3 avatarShade(vec3 p, vec3 n, vec3 rd, float m) {
   vec3 col = base * max(L + 0.1, vec3(0.4 + 0.25 * dark)) + mix(base, G.rgb, 0.7 + 0.3 * dark) * rim * (1.4 + 1.0 * dark);
   // Más color del que hace falta: las escenas grises (la niebla deja pasar 40%) lo apagan después
   float lum = dot(col, vec3(0.3, 0.55, 0.15));
-  return max(mix(vec3(lum), col, 1.7), 0.0);
+  // La luz de contorno, casi blanca y fina: la silueta se recorta sobre cualquier fondo
+  return max(mix(vec3(lum), col, 1.7), 0.0) + vec3(0.92, 0.94, 1.0) * pow(1.0 - max(dot(n, -rd), 0.0), 5.0) * 0.45;
 }
 
 // Los ojos: dos puntos de luz del color del brillo que se ven de frente, también de lejos y en la

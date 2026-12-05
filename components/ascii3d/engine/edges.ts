@@ -11,12 +11,22 @@
 //   RGB -> color de la celda (si hay un brillo marcado por la escena, el color puro del brillo)
 //   A   -> el trazo en los bits 0-2 (0 "-", 1 "/", 2 "|", 3 "\", 4 esquina sin dirección, 5 nada)
 //          y en el bit 3 (GLOW_BIT) si la celda tiene un brillo marcado (los ojos)
+//          y en el bit 4 (AV_BIT) si toca un avatar (solo con la marca prendida: ver la capa fina en ascii.ts)
+//          y en el bit 5 (EMPTY_BIT) si el píxel se descartó por no tener avatar cerca (marca 253, uAvOnly)
+//
+// La capa fina de los avatares usa una segunda pasada (finePass) que resume solo el recuadro donde
+// están, a celdas de la mitad de tamaño, en una imagen aparte que se lee por pedazos.
 
 type GL = WebGLRenderingContext
 
 export const EDGE_NONE = 5
 export const EDGE_MASK = 7
 export const GLOW_BIT = 8
+export const AV_BIT = 16
+export const EMPTY_BIT = 32
+
+// Un recuadro de celdas: columnas c0..c1 y filas r0..r1 (sin incluir c1 ni r1), las filas desde arriba
+export type CellRect = { c0: number; r0: number; c1: number; r1: number }
 
 const VERT = "attribute vec2 a; void main() { gl_Position = vec4(a, 0.0, 1.0); }"
 
@@ -25,6 +35,7 @@ precision highp float;
 uniform sampler2D uScene;
 uniform vec2 uSrc; // tamaño de la imagen de la escena (celdas * sub)
 uniform float uSub;
+uniform float uMark; // 1: el bit bajo de la profundidad marca avatar (no esquina)
 
 vec4 px(vec2 q) {
   q = clamp(q, vec2(0.0), uSrc - 1.0);
@@ -45,6 +56,7 @@ void main() {
   float glowAny = 0.0;
   vec4 votes = vec4(0.0);
   float crease = 0.0;
+  float avAny = 0.0;
   float n = 0.0;
   for (int j = 0; j < 2; j++) {
     for (int i = 0; i < 2; i++) {
@@ -52,12 +64,19 @@ void main() {
       vec2 q = o + vec2(float(i), float(j));
       vec4 c = px(q);
       float a = byteA(c);
+      // Descartado (solo pasa en la capa fina, un píxel por celda): la película pone el color de la celda gruesa
+      if (a == 253.0) {
+        gl_FragColor = vec4(0.0, 0.0, 0.0, (${EDGE_NONE}.0 + ${EMPTY_BIT}.0) / 255.0);
+        return;
+      }
       sum += c.rgb;
       n += 1.0;
       if (a == 254.0) {
         glowAny = 1.0;
         if (dot(c.rgb, vec3(1.0)) > dot(glow, vec3(1.0))) glow = c.rgb;
       }
+      // Con la marca, el avatar (y lo que brilla, como su contorno y sus ojos) va a la capa fina
+      if (uMark > 0.5 && (a == 254.0 || (a < 252.0 && mod(a, 2.0) == 1.0))) avAny = 1.0;
       if (lightOf(c.rgb) <= 0.06) continue;
       float d = a >= 252.0 ? a : a - mod(a, 2.0);
       float e = dep(q + vec2(1.0, 0.0));
@@ -77,7 +96,7 @@ void main() {
         float ang = mod(degrees(atan(-gx, -gy)) + 360.0, 180.0);
         float b = ang < 22.5 || ang >= 157.5 ? 0.0 : ang < 67.5 ? 1.0 : ang < 112.5 ? 2.0 : 3.0;
         votes += vec4(equal(vec4(b), vec4(0.0, 1.0, 2.0, 3.0)));
-      } else if (a < 252.0 && mod(a, 2.0) == 1.0) crease += 1.0;
+      } else if (uMark < 0.5 && a < 252.0 && mod(a, 2.0) == 1.0) crease += 1.0;
     }
   }
   // El trazo que más se repite entre los píxeles de la celda
@@ -88,7 +107,7 @@ void main() {
   if (votes.z > best) { best = votes.z; code = 2.0; }
   if (votes.w > best) { best = votes.w; code = 3.0; }
   if (best == 0.0 && crease > 0.0) code = 4.0;
-  gl_FragColor = vec4(glowAny > 0.0 ? glow : sum / n, (code + glowAny * ${GLOW_BIT}.0) / 255.0);
+  gl_FragColor = vec4(glowAny > 0.0 ? glow : sum / n, (code + glowAny * ${GLOW_BIT}.0 + avAny * ${AV_BIT}.0) / 255.0);
 }
 `
 
@@ -105,12 +124,22 @@ const texture = (gl: GL) => {
 class EdgePass {
   private prog: WebGLProgram
   private loc: Record<string, WebGLUniformLocation | null>
-  private sceneTex: WebGLTexture
+  readonly sceneTex: WebGLTexture
   private sceneFb: WebGLFramebuffer
   private sw = 0
   private sh = 0
+  // Fuera de pantalla (la capa fina): las celdas van a una imagen propia en vez de al lienzo
+  private outTex: WebGLTexture | null = null
+  private outFb: WebGLFramebuffer | null = null
+  private ow = 0
+  private oh = 0
+  private rect: CellRect | null = null // el recuadro que dejó el último render() fuera de pantalla
+  private tmp = new Uint8Array(0)
 
-  constructor(readonly gl: GL) {
+  constructor(
+    readonly gl: GL,
+    offscreen = false,
+  ) {
     const sh = (type: number, src: string) => {
       const s = gl.createShader(type)!
       gl.shaderSource(s, src)
@@ -124,13 +153,26 @@ class EdgePass {
     gl.linkProgram(prog)
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) console.error("[ascii3d] edges:", gl.getProgramInfoLog(prog))
     this.prog = prog
-    this.loc = Object.fromEntries(["uScene", "uSrc", "uSub"].map((n) => [n, gl.getUniformLocation(prog, n)]))
+    this.loc = Object.fromEntries(["uScene", "uSrc", "uSub", "uMark"].map((n) => [n, gl.getUniformLocation(prog, n)]))
     this.sceneTex = texture(gl)
     this.sceneFb = gl.createFramebuffer()!
+    if (offscreen) {
+      this.outTex = texture(gl)
+      this.outFb = gl.createFramebuffer()!
+    }
   }
 
-  // Deja todo listo para que la escena se dibuje a su imagen (cols * sub por rows * sub)
-  begin(cols: number, rows: number, sub: number) {
+  // Solo se dibuja adentro del recuadro (en píxeles de una imagen de h de alto; las filas van desde arriba)
+  private scissor(r: CellRect | null, k: number, h: number) {
+    const gl = this.gl
+    if (!r) return gl.disable(gl.SCISSOR_TEST)
+    gl.enable(gl.SCISSOR_TEST)
+    gl.scissor(r.c0 * k, h - r.r1 * k, (r.c1 - r.c0) * k, (r.r1 - r.r0) * k)
+  }
+
+  // Deja todo listo para que la escena se dibuje a su imagen (cols * sub por rows * sub). Con rect,
+  // solo adentro de ese recuadro de celdas
+  begin(cols: number, rows: number, sub: number, rect: CellRect | null = null) {
     const gl = this.gl
     const w = cols * sub
     const h = rows * sub
@@ -144,25 +186,60 @@ class EdgePass {
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.sceneFb)
     gl.viewport(0, 0, w, h)
+    this.scissor(rect, sub, h)
   }
 
-  // Resume la escena en celdas sobre el lienzo (cols x rows). No la lee todavía: ver read()
-  render(cols: number, rows: number, sub: number) {
+  // Resume la escena en celdas sobre el lienzo (cols x rows). No la lee todavía: ver read().
+  // mark: los píxeles de avatar vienen marcados. Fuera de pantalla resume solo rect, y src es la
+  // imagen de la escena si no es la propia (la del revelado grueso, cuando ya está a esta resolución)
+  render(cols: number, rows: number, sub: number, mark: boolean, rect: CellRect | null = null, src: WebGLTexture | null = null) {
     const { gl, loc } = this
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
-    if (gl.canvas.width !== cols || gl.canvas.height !== rows) {
-      gl.canvas.width = cols
-      gl.canvas.height = rows
+    if (this.outFb) {
+      if (cols !== this.ow || rows !== this.oh) {
+        gl.bindTexture(gl.TEXTURE_2D, this.outTex)
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, cols, rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
+        gl.bindFramebuffer(gl.FRAMEBUFFER, this.outFb)
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.outTex, 0)
+        this.ow = cols
+        this.oh = rows
+      }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.outFb)
+      this.rect = rect
+    } else {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+      if (gl.canvas.width !== cols || gl.canvas.height !== rows) {
+        gl.canvas.width = cols
+        gl.canvas.height = rows
+      }
+      this.pending = cols * 65536 + rows
     }
     gl.viewport(0, 0, cols, rows)
+    this.scissor(this.outFb ? rect : null, 1, rows)
     gl.useProgram(this.prog)
     gl.activeTexture(gl.TEXTURE0)
-    gl.bindTexture(gl.TEXTURE_2D, this.sceneTex)
+    gl.bindTexture(gl.TEXTURE_2D, src ?? this.sceneTex)
     gl.uniform1i(loc.uScene, 0)
     gl.uniform2f(loc.uSrc, cols * sub, rows * sub)
     gl.uniform1f(loc.uSub, sub)
+    gl.uniform1f(loc.uMark, mark ? 1 : 0)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
-    this.pending = cols * 65536 + rows
+    gl.disable(gl.SCISSOR_TEST)
+  }
+
+  // Fuera de pantalla: lee el recuadro del render() anterior y lo copia en su lugar de out (la imagen
+  // entera, de abajo hacia arriba como la de WebGL). Devuelve el recuadro, o null si no había
+  readRect(cols: number, rows: number, out: Uint8Array) {
+    const r = this.rect
+    this.rect = null
+    if (!r || !this.outFb || cols !== this.ow || rows !== this.oh) return null
+    const gl = this.gl
+    const w = r.c1 - r.c0
+    const h = r.r1 - r.r0
+    if (this.tmp.length < w * h * 4) this.tmp = new Uint8Array(w * h * 4)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.outFb)
+    gl.readPixels(r.c0, rows - r.r1, w, h, gl.RGBA, gl.UNSIGNED_BYTE, this.tmp)
+    for (let j = 0; j < h; j++) out.set(this.tmp.subarray(j * w * 4, (j + 1) * w * 4), ((rows - r.r1 + j) * cols + r.c0) * 4)
+    return r
   }
 
   // Lee lo que dejó el render() del cuadro anterior. Leer de la GPU obliga a esperar a que termine
@@ -185,6 +262,15 @@ export const edgePass = (gl: GL) => {
   if (!p) {
     p = new EdgePass(gl)
     passes.set(gl, p)
+  }
+  return p
+}
+const finePasses = new WeakMap<GL, EdgePass>()
+export const finePass = (gl: GL) => {
+  let p = finePasses.get(gl)
+  if (!p) {
+    p = new EdgePass(gl, true)
+    finePasses.set(gl, p)
   }
   return p
 }

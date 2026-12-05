@@ -1,7 +1,6 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { NOW_PLAYING } from "../../MusicBar"
 import type { Scene } from "../types"
 import { cemetery } from "./cemetery"
 import { island } from "./island"
@@ -23,10 +22,10 @@ const byTime = (now: Date) => {
   return byId(slot?.scene) ?? island
 }
 
-// Orden: ?escena= en la URL (para previsualizar), el escenario del mix al aire, y si no, la hora
+// Orden: ?escena= en la URL (para previsualizar), y si no, la hora
 export const pickScene = (now = new Date()): Scene => {
   const forced = byId(new URLSearchParams(window.location.search).get("escena") ?? undefined)
-  return forced ?? byId(NOW_PLAYING.scene) ?? byTime(now)
+  return forced ?? byTime(now)
 }
 
 // Escena actual: la elige el sistema hasta que el visitante usa una salida

@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, type FormEvent } from "react"
-import { NOW_PLAYING, RADIO_NAME } from "./MusicBar"
+import { RADIO_NAME, useOnAir } from "./MusicBar"
 import { NICK_LEN, cleanNick } from "./ChatRoom"
 import OsIcon from "./OsIcon"
 import { setLang, useLang } from "./lang"
@@ -19,6 +19,7 @@ export default function RadioGate({ onConnect, onLogin }: { onConnect: (nick: st
   const [status, setStatus] = useState<keyof typeof ACCOUNT_STATUS | "named" | null>(null)
   const lang = useLang()
   const t = (es: string, en: string) => (lang === "en" ? en : es)
+  const air = useOnAir()
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -67,13 +68,13 @@ export default function RadioGate({ onConnect, onLogin }: { onConnect: (nick: st
         <div className="flex gap-3 px-2 pb-2 pt-3">
           <OsIcon name="radio" className="mt-0.5 h-8 w-8" />
           <div className="flex min-w-0 flex-1 flex-col gap-3">
-            <p className="ts-lcd px-2 py-1.5 leading-tight" title={`${NOW_PLAYING.title} · ${NOW_PLAYING.artist}`}>
+            <p className="ts-lcd px-2 py-1.5 leading-tight" title={[air?.title, air?.artist].filter(Boolean).join(" · ")}>
               <span className="flex items-center gap-2 text-white">
                 <span className="ts-onair h-2 w-2 bg-[#ff3b3b]" aria-hidden="true" />
                 {RADIO_NAME} · al aire
               </span>
-              <span className="mt-1 block truncate">{NOW_PLAYING.title}</span>
-              <span className="block truncate">{NOW_PLAYING.artist}</span>
+              <span className="mt-1 block truncate">{air ? air.title || " " : t("sintonizando…", "tuning in…")}</span>
+              <span className="block truncate">{air?.artist || " "}</span>
             </p>
 
             {login ? (

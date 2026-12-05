@@ -10,8 +10,10 @@ import { SHORE } from "./shore"
 import { CREST_SCENE } from "./crest"
 import { STUDIO } from "./studio"
 import { XMAS } from "./xmas"
+import { DESERT } from "./desert"
+import { VALLEY } from "./valley"
 
 export type { LightCtx, Scene3D } from "./types"
 
 // El orden importa: la primera es la de entrada si la dirección no pide otra
-export const SCENES_3D = [HALLWAY, STAIRS, ISLAND, CEMETERY, FOG, SHORE, CREST_SCENE, STUDIO, XMAS]
+export const SCENES_3D = [HALLWAY, STAIRS, ISLAND, CEMETERY, FOG, SHORE, CREST_SCENE, STUDIO, XMAS, DESERT, VALLEY]

@@ -19,6 +19,8 @@ uniform float uFogRef; // la niebla cuenta desde acá
 uniform float uFogW; // niebla extra del clima (0 nada)
 uniform int uLoops; // siempre 99: el tope de los bucles que consultan el mundo (ver GLSL_RAYMARCH)
 uniform float uCrease; // 1 busca esquinas (la calidad automática la apaga si no alcanza: AsciiFilm.adapt)
+uniform float uAvMark; // 1: los avatares llevan marca en el bit bajo de la profundidad (la capa fina, ascii.ts)
+uniform float uAvOnly; // 1: solo importan los avatares (la capa fina redibujada): el resto se corta temprano
 // La escena la declara más abajo; los módulos de antes (luces) ya la pueden usar
 vec2 map(vec3 p);
 `
@@ -89,6 +91,27 @@ void main() {
   float m = -1.0;
   // Si el corte de maqueta cae adentro de algo sólido, primero sale de ahí (lo mira el primer paso)
   bool outside = true;
+#ifdef AVATARS
+  // Los avatares van en una pasada aparte (engine/avatars.ts): metidos en map() el compilador los copiaba
+  // en cada consulta al mundo y el shader tardaba 10 veces más. Normalmente se buscan después del mundo y
+  // solo hasta donde chocó; con uAvOnly se buscan primero, en todo el rayo, y si no hay ninguno cerca el
+  // píxel se descarta con la marca 253 (no se calcula el mundo). El bucle de dos vueltas deja un solo
+  // lugar que llama a avatarsTrace: llamarlo en dos duplicaría su código y el shader tardaría en compilar
+  bool avFirst = uAvOnly > 0.5;
+  float am = -1.0;
+  vec3 an = vec3(0.0, 1.0, 0.0);
+  float tav = -1.0;
+  for (int j = 0; j < 2; j++) {
+    if (j >= uLoops) break;
+    if ((j == 0) == avFirst) {
+      tav = avatarsTrace(rd, !avFirst && m >= 0.0 ? t : uStart + MAXD, pxA, am, an);
+      if (avFirst && tav <= 0.0 && gAvRim < 0.0) {
+        gl_FragColor = vec4(0.0, 0.0, 0.0, 253.0 / 255.0);
+        return;
+      }
+    }
+    if (j > 0) continue;
+#endif
   for (int i = 0; i < 96; i++) {
     vec2 h = map(uRo + rd * t);
     if (i == 0) outside = h.x > 0.0;
@@ -102,11 +125,9 @@ void main() {
     if (t > uStart + MAXD) break;
   }
 #ifdef AVATARS
-  // Los avatares, en una pasada aparte y solo hasta donde chocó el mundo (engine/avatars.ts): metidos
-  // en map() el compilador los copiaba en cada consulta al mundo y el shader tardaba 10 veces más
-  float am;
-  vec3 an;
-  float tav = avatarsTrace(rd, m >= 0.0 ? t : uStart + MAXD, pxA, am, an);
+  }
+  // El mundo tapa al avatar que quedó detrás (con uAvOnly se buscó sin ese límite)
+  if (tav > 0.0 && m >= 0.0 && t < tav) tav = -1.0;
   if (tav > 0.0) {
     t = tav;
     m = am;
@@ -170,6 +191,8 @@ void main() {
     // La profundidad va en los bits altos (0..244, par) y la esquina en el bit más bajo.
     // 254 queda para el brillo y 255 para el cielo.
     depth = (floor(clamp(fd / MAXD, 0.0, 0.98) * 125.0) * 2.0 + crease) / 255.0;
+    // En un avatar nunca hay esquina: ese bit queda libre para marcarlo
+    if (av && uAvMark > 0.5) depth += 1.0 / 255.0;
   }
   // Los rayos de luz de los focos (solo en la compu)
   col += shafts(uRo, rd, m >= 0.0 ? t : 14.0, fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5));

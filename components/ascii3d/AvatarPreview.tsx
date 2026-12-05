@@ -37,6 +37,7 @@ const SHOT_FRAME = 20 // la foto se saca con la figura ya dibujada y un poco gir
 export default function AvatarPreview({ look, className = "", onShot }: { look: Look; className?: string; onShot?: (jpeg: string) => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const textRef = useRef<HTMLCanvasElement>(null)
+  const fineRef = useRef<HTMLCanvasElement>(null) // la capa fina del avatar (ascii.ts)
   const layerRef = useRef<HTMLDivElement>(null)
   const lookRef = useRef(look)
   const shotRef = useRef(onShot)
@@ -54,7 +55,8 @@ export default function AvatarPreview({ look, className = "", onShot }: { look: 
     fullscreenTriangle(gl)
     const phone = window.matchMedia("(pointer: coarse)").matches || /Android/i.test(navigator.userAgent)
     const shaders = createShaderCache<ShaderSource>(gl, (s) => (phone ? "" : "#define CREASES\n") + buildShader(withAvatars(s.glsl)))
-    const film = new AsciiFilm(canvas, text, null, phone)
+    const film = new AsciiFilm(canvas, text, null, phone, fineRef.current)
+    film.fineOn = true // la figura llena el cuadro y el cuadro es chico: alcanza también en el celular
     film.resize()
     const camera = new Camera()
     const rig = new LightRig()
@@ -118,7 +120,7 @@ export default function AvatarPreview({ look, className = "", onShot }: { look: 
       uploadAvatars(program, [avatar])
       // Entra de pies a aureola, también el espectro que flota y las alas abiertas
       camera.orbit([0, 1.12, 0], yaw, 0.1, 5.6, CAM_TAN)
-      camera.shoot(program, film, { exposure: 1.25, saturation: 0.8, grade: 0.12, detail: "fine" }, 0, tick)
+      camera.shoot(program, film, { exposure: 1.25, saturation: 0.8, grade: 0.12, detail: "fine" }, 0, tick, { c0: 0, r0: 0, c1: film.cols, r1: film.rows })
       // La foto se copia acá mismo: las letras las estampa la GPU y, pasado el cuadro, ese lienzo ya está en blanco
       if (shotRef.current && ++shown === SHOT_FRAME) {
         const out = document.createElement("canvas")
@@ -127,6 +129,7 @@ export default function AvatarPreview({ look, className = "", onShot }: { look: 
         const ctx = out.getContext("2d")!
         ctx.fillRect(0, 0, out.width, out.height)
         ctx.drawImage(text, 0, 0)
+        if (fineRef.current) ctx.drawImage(fineRef.current, 0, 0, out.width, out.height)
         shotRef.current(out.toDataURL("image/jpeg", 0.85))
       }
     }
@@ -153,6 +156,7 @@ export default function AvatarPreview({ look, className = "", onShot }: { look: 
     <div className={`relative overflow-hidden bg-black ${className}`}>
       <div aria-hidden="true" className="pointer-events-none absolute inset-0">
         <canvas ref={textRef} className="absolute inset-0 h-full w-full" />
+        <canvas ref={fineRef} className="absolute inset-0 h-full w-full" />
         <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
         <div className="ascii-scanlines absolute inset-0" />
       </div>

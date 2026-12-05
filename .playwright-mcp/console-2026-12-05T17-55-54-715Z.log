@@ -1,0 +1,865 @@
+[     293ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[     356ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[     417ms] [ERROR] A tree hydrated but some attributes of the server rendered HTML didn't match the client properties. This won't be patched up. This can happen if a SSR-ed Client Component used:
+
+- A server/client branch `if (typeof window !== 'undefined')`.
+- Variable input such as `Date.now()` or `Math.random()` which changes each time it's called.
+- Date formatting in a user's locale which doesn't match the server.
+- External changing data without sending a snapshot of it along with the HTML.
+- Invalid HTML tag nesting.
+
+It can also happen if the client has a browser extension installed which messes with the HTML before React loaded.
+
+%s%s https://react.dev/link/hydration-mismatch 
+
+  ...
+    <RedirectBoundary>
+      <RedirectErrorBoundary router={{...}}>
+        <InnerLayoutRouter url="/3d?escena..." tree={[...]} params={{}} renderTree={{...}} segmentPath={[...]} ...>
+          <SegmentViewNode type="page" pagePath="3d/page.tsx">
+            <SegmentTrieNode>
+            <Page>
+              <Suspense>
+                <TropicalSadnessLanding initialMode="3d">
+                  <main className="ts-cursor ...">
+                    <div className="ts-win fle...">
+                      <header className="ts-os shri...">
+                        <div>
+                        <div className="flex items...">
+                          <button>
+                          <AddressBar address="tropi://3d..." icon="door" onGo={function goTo} history={[...]} ...>
+                            <form onSubmit={function submit} onKeyDown={function onKeyDown} onBlur={function onBlur} ...>
+                              <span>
+                              <div>
+                              <button
+                                type="button"
+                                onClick={function onClick}
+                                aria-expanded={false}
++                               aria-label="Logros: 1 de 11 salas descubiertas"
+-                               aria-label="Logros: 1 de 9 salas descubiertas"
+                                title="Logros"
+                                className="ts-px-btn h-7 w-7"
+                              >
+                              ...
+                        ...
+                      ...
+                    ...
+          ...
+        ...
+ @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:1037
+[     519ms] [LOG] %c[Vercel Web Analytics]%c Debug mode is enabled by default in development. No requests will be sent to the server. color: rgb(120, 120, 120) color: inherit @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[     520ms] [LOG] %c[Vercel Web Analytics]%c Running queued event color: rgb(120, 120, 120) color: inherit pageview {route: /3d, path: /3d} @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[     521ms] [LOG] %c[Vercel Web Analytics]%c Running queued event color: rgb(120, 120, 120) color: inherit pageview {route: /3d, path: /3d} @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[     521ms] [LOG] %c[Vercel Web Analytics]%c [view] http://localhost:3000/3d?escena=desierto color: rgb(120, 120, 120) color: inherit {o: http://localhost:3000/3d?escena=desierto, sv: 0.1.3, sdkn: @vercel/analytics/next, sdkv: 1.6.1, dp: /3d} /_vercel/insights/view @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[     521ms] [LOG] %c[Vercel Web Analytics]%c [view] http://localhost:3000/3d?escena=desierto color: rgb(120, 120, 120) color: inherit {o: http://localhost:3000/3d?escena=desierto, sv: 0.1.3, sdkn: @vercel/analytics/next, sdkv: 1.6.1, dp: /3d} /_vercel/insights/view @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[   28600ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[   28635ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[   28693ms] [ERROR] A tree hydrated but some attributes of the server rendered HTML didn't match the client properties. This won't be patched up. This can happen if a SSR-ed Client Component used:
+
+- A server/client branch `if (typeof window !== 'undefined')`.
+- Variable input such as `Date.now()` or `Math.random()` which changes each time it's called.
+- Date formatting in a user's locale which doesn't match the server.
+- External changing data without sending a snapshot of it along with the HTML.
+- Invalid HTML tag nesting.
+
+It can also happen if the client has a browser extension installed which messes with the HTML before React loaded.
+
+%s%s https://react.dev/link/hydration-mismatch 
+
+  ...
+    <RedirectBoundary>
+      <RedirectErrorBoundary router={{...}}>
+        <InnerLayoutRouter url="/3d?escena..." tree={[...]} params={{}} renderTree={{...}} segmentPath={[...]} ...>
+          <SegmentViewNode type="page" pagePath="3d/page.tsx">
+            <SegmentTrieNode>
+            <Page>
+              <Suspense>
+                <TropicalSadnessLanding initialMode="3d">
+                  <main className="ts-cursor ...">
+                    <div className="ts-win fle...">
+                      <header className="ts-os shri...">
+                        <div>
+                        <div className="flex items...">
+                          <button>
+                          <AddressBar address="tropi://3d..." icon="door" onGo={function goTo} history={[...]} ...>
+                            <form onSubmit={function submit} onKeyDown={function onKeyDown} onBlur={function onBlur} ...>
+                              <span>
+                              <div>
+                              <button
+                                type="button"
+                                onClick={function onClick}
+                                aria-expanded={false}
++                               aria-label="Logros: 1 de 11 salas descubiertas"
+-                               aria-label="Logros: 1 de 9 salas descubiertas"
+                                title="Logros"
+                                className="ts-px-btn h-7 w-7"
+                              >
+                              ...
+                        ...
+                      ...
+                    ...
+          ...
+        ...
+ @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:1037
+[   28770ms] [LOG] %c[Vercel Web Analytics]%c Debug mode is enabled by default in development. No requests will be sent to the server. color: rgb(120, 120, 120) color: inherit @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[   28771ms] [LOG] %c[Vercel Web Analytics]%c Running queued event color: rgb(120, 120, 120) color: inherit pageview {route: /3d, path: /3d} @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[   28771ms] [LOG] %c[Vercel Web Analytics]%c Running queued event color: rgb(120, 120, 120) color: inherit pageview {route: /3d, path: /3d} @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[   28771ms] [LOG] %c[Vercel Web Analytics]%c [view] http://localhost:3000/3d?escena=desierto color: rgb(120, 120, 120) color: inherit {o: http://localhost:3000/3d?escena=desierto, sv: 0.1.3, sdkn: @vercel/analytics/next, sdkv: 1.6.1, dp: /3d} /_vercel/insights/view @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[   28771ms] [LOG] %c[Vercel Web Analytics]%c [view] http://localhost:3000/3d?escena=desierto color: rgb(120, 120, 120) color: inherit {o: http://localhost:3000/3d?escena=desierto, sv: 0.1.3, sdkn: @vercel/analytics/next, sdkv: 1.6.1, dp: /3d} /_vercel/insights/view @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[   68342ms] [LOG] [Fast Refresh] rebuilding @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[   68366ms] [LOG] [Fast Refresh] done in 58ms @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[   73294ms] [LOG] [Fast Refresh] done in 58ms @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[   73984ms] [LOG] [Fast Refresh] done in 58ms @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[   75795ms] [LOG] [Fast Refresh] done in 58ms @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[   75884ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[   75901ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[   75928ms] [LOG] %c[Vercel Web Analytics]%c Debug mode is enabled by default in development. No requests will be sent to the server. color: rgb(120, 120, 120) color: inherit @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[   75928ms] [LOG] %c[Vercel Web Analytics]%c Running queued event color: rgb(120, 120, 120) color: inherit pageview {route: /3d, path: /3d} @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[   75928ms] [LOG] %c[Vercel Web Analytics]%c Running queued event color: rgb(120, 120, 120) color: inherit pageview {route: /3d, path: /3d} @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[   75929ms] [LOG] %c[Vercel Web Analytics]%c [view] http://localhost:3000/3d?hora=12.5 color: rgb(120, 120, 120) color: inherit {o: http://localhost:3000/3d?hora=12.5, sv: 0.1.3, sdkn: @vercel/analytics/next, sdkv: 1.6.1, dp: /3d} /_vercel/insights/view @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[   75929ms] [LOG] %c[Vercel Web Analytics]%c [view] http://localhost:3000/3d?hora=12.5 color: rgb(120, 120, 120) color: inherit {o: http://localhost:3000/3d?hora=12.5, sv: 0.1.3, sdkn: @vercel/analytics/next, sdkv: 1.6.1, dp: /3d} /_vercel/insights/view @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[   76175ms] [ERROR] A tree hydrated but some attributes of the server rendered HTML didn't match the client properties. This won't be patched up. This can happen if a SSR-ed Client Component used:
+
+- A server/client branch `if (typeof window !== 'undefined')`.
+- Variable input such as `Date.now()` or `Math.random()` which changes each time it's called.
+- Date formatting in a user's locale which doesn't match the server.
+- External changing data without sending a snapshot of it along with the HTML.
+- Invalid HTML tag nesting.
+
+It can also happen if the client has a browser extension installed which messes with the HTML before React loaded.
+
+%s%s https://react.dev/link/hydration-mismatch 
+
+  ...
+    <RedirectBoundary>
+      <RedirectErrorBoundary router={{...}}>
+        <InnerLayoutRouter url="/3d?hora=12.5" tree={[...]} params={{}} renderTree={{...}} segmentPath={[...]} ...>
+          <SegmentViewNode type="page" pagePath="3d/page.tsx">
+            <SegmentTrieNode>
+            <Page>
+              <Suspense>
+                <TropicalSadnessLanding initialMode="3d">
+                  <main className="ts-cursor ...">
+                    <div className="ts-win fle...">
+                      <header className="ts-os shri...">
+                        <div>
+                        <div className="flex items...">
+                          <button>
+                          <AddressBar address="tropi://3d..." icon="door" onGo={function goTo} history={[...]} ...>
+                            <form onSubmit={function submit} onKeyDown={function onKeyDown} onBlur={function onBlur} ...>
+                              <span>
+                              <div>
+                              <button
+                                type="button"
+                                onClick={function onClick}
+                                aria-expanded={false}
++                               aria-label="Logros: 1 de 11 salas descubiertas"
+-                               aria-label="Logros: 1 de 9 salas descubiertas"
+                                title="Logros"
+                                className="ts-px-btn h-7 w-7"
+                              >
+                              ...
+                        ...
+                      ...
+                    ...
+          ...
+        ...
+ @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:1037
+[  101373ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  101406ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  101433ms] [LOG] %c[Vercel Web Analytics]%c Debug mode is enabled by default in development. No requests will be sent to the server. color: rgb(120, 120, 120) color: inherit @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  101433ms] [LOG] %c[Vercel Web Analytics]%c Running queued event color: rgb(120, 120, 120) color: inherit pageview {route: /3d, path: /3d} @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  101434ms] [LOG] %c[Vercel Web Analytics]%c Running queued event color: rgb(120, 120, 120) color: inherit pageview {route: /3d, path: /3d} @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  101434ms] [LOG] %c[Vercel Web Analytics]%c [view] http://localhost:3000/3d?hora=23 color: rgb(120, 120, 120) color: inherit {o: http://localhost:3000/3d?hora=23, sv: 0.1.3, sdkn: @vercel/analytics/next, sdkv: 1.6.1, dp: /3d} /_vercel/insights/view @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  101434ms] [LOG] %c[Vercel Web Analytics]%c [view] http://localhost:3000/3d?hora=23 color: rgb(120, 120, 120) color: inherit {o: http://localhost:3000/3d?hora=23, sv: 0.1.3, sdkn: @vercel/analytics/next, sdkv: 1.6.1, dp: /3d} /_vercel/insights/view @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  101652ms] [ERROR] A tree hydrated but some attributes of the server rendered HTML didn't match the client properties. This won't be patched up. This can happen if a SSR-ed Client Component used:
+
+- A server/client branch `if (typeof window !== 'undefined')`.
+- Variable input such as `Date.now()` or `Math.random()` which changes each time it's called.
+- Date formatting in a user's locale which doesn't match the server.
+- External changing data without sending a snapshot of it along with the HTML.
+- Invalid HTML tag nesting.
+
+It can also happen if the client has a browser extension installed which messes with the HTML before React loaded.
+
+%s%s https://react.dev/link/hydration-mismatch 
+
+  ...
+    <RedirectBoundary>
+      <RedirectErrorBoundary router={{...}}>
+        <InnerLayoutRouter url="/3d?hora=23" tree={[...]} params={{}} renderTree={{...}} segmentPath={[...]} ...>
+          <SegmentViewNode type="page" pagePath="3d/page.tsx">
+            <SegmentTrieNode>
+            <Page>
+              <Suspense>
+                <TropicalSadnessLanding initialMode="3d">
+                  <main className="ts-cursor ...">
+                    <div className="ts-win fle...">
+                      <header className="ts-os shri...">
+                        <div>
+                        <div className="flex items...">
+                          <button>
+                          <AddressBar address="tropi://3d..." icon="door" onGo={function goTo} history={[...]} ...>
+                            <form onSubmit={function submit} onKeyDown={function onKeyDown} onBlur={function onBlur} ...>
+                              <span>
+                              <div>
+                              <button
+                                type="button"
+                                onClick={function onClick}
+                                aria-expanded={false}
++                               aria-label="Logros: 1 de 11 salas descubiertas"
+-                               aria-label="Logros: 1 de 9 salas descubiertas"
+                                title="Logros"
+                                className="ts-px-btn h-7 w-7"
+                              >
+                              ...
+                        ...
+                      ...
+                    ...
+          ...
+        ...
+ @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:1037
+[  126975ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  126991ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  127047ms] [ERROR] A tree hydrated but some attributes of the server rendered HTML didn't match the client properties. This won't be patched up. This can happen if a SSR-ed Client Component used:
+
+- A server/client branch `if (typeof window !== 'undefined')`.
+- Variable input such as `Date.now()` or `Math.random()` which changes each time it's called.
+- Date formatting in a user's locale which doesn't match the server.
+- External changing data without sending a snapshot of it along with the HTML.
+- Invalid HTML tag nesting.
+
+It can also happen if the client has a browser extension installed which messes with the HTML before React loaded.
+
+%s%s https://react.dev/link/hydration-mismatch 
+
+  ...
+    <RedirectBoundary>
+      <RedirectErrorBoundary router={{...}}>
+        <InnerLayoutRouter url="/3d?hora=10" tree={[...]} params={{}} renderTree={{...}} segmentPath={[...]} ...>
+          <SegmentViewNode type="page" pagePath="3d/page.tsx">
+            <SegmentTrieNode>
+            <Page>
+              <Suspense>
+                <TropicalSadnessLanding initialMode="3d">
+                  <main className="ts-cursor ...">
+                    <div className="ts-win fle...">
+                      <header className="ts-os shri...">
+                        <div>
+                        <div className="flex items...">
+                          <button>
+                          <AddressBar address="tropi://3d..." icon="door" onGo={function goTo} history={[...]} ...>
+                            <form onSubmit={function submit} onKeyDown={function onKeyDown} onBlur={function onBlur} ...>
+                              <span>
+                              <div>
+                              <button
+                                type="button"
+                                onClick={function onClick}
+                                aria-expanded={false}
++                               aria-label="Logros: 1 de 11 salas descubiertas"
+-                               aria-label="Logros: 1 de 9 salas descubiertas"
+                                title="Logros"
+                                className="ts-px-btn h-7 w-7"
+                              >
+                              ...
+                        ...
+                      ...
+                    ...
+          ...
+        ...
+ @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:1037
+[  127132ms] [LOG] %c[Vercel Web Analytics]%c Debug mode is enabled by default in development. No requests will be sent to the server. color: rgb(120, 120, 120) color: inherit @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  127132ms] [LOG] %c[Vercel Web Analytics]%c Running queued event color: rgb(120, 120, 120) color: inherit pageview {route: /3d, path: /3d} @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  127133ms] [LOG] %c[Vercel Web Analytics]%c Running queued event color: rgb(120, 120, 120) color: inherit pageview {route: /3d, path: /3d} @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  127133ms] [LOG] %c[Vercel Web Analytics]%c [view] http://localhost:3000/3d?hora=10 color: rgb(120, 120, 120) color: inherit {o: http://localhost:3000/3d?hora=10, sv: 0.1.3, sdkn: @vercel/analytics/next, sdkv: 1.6.1, dp: /3d} /_vercel/insights/view @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  127133ms] [LOG] %c[Vercel Web Analytics]%c [view] http://localhost:3000/3d?hora=10 color: rgb(120, 120, 120) color: inherit {o: http://localhost:3000/3d?hora=10, sv: 0.1.3, sdkn: @vercel/analytics/next, sdkv: 1.6.1, dp: /3d} /_vercel/insights/view @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  164811ms] [LOG] [Fast Refresh] rebuilding @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  164847ms] [LOG] [Fast Refresh] done in 4ms @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  179537ms] [LOG] [Fast Refresh] rebuilding @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  179568ms] [LOG] [Fast Refresh] done in 3ms @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  184061ms] [LOG] [Fast Refresh] done in 3ms @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  191830ms] [LOG] [Fast Refresh] done in 3ms @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  191954ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  191971ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  192032ms] [ERROR] A tree hydrated but some attributes of the server rendered HTML didn't match the client properties. This won't be patched up. This can happen if a SSR-ed Client Component used:
+
+- A server/client branch `if (typeof window !== 'undefined')`.
+- Variable input such as `Date.now()` or `Math.random()` which changes each time it's called.
+- Date formatting in a user's locale which doesn't match the server.
+- External changing data without sending a snapshot of it along with the HTML.
+- Invalid HTML tag nesting.
+
+It can also happen if the client has a browser extension installed which messes with the HTML before React loaded.
+
+%s%s https://react.dev/link/hydration-mismatch 
+
+  ...
+    <RedirectBoundary>
+      <RedirectErrorBoundary router={{...}}>
+        <InnerLayoutRouter url="/3d?hora=10" tree={[...]} params={{}} renderTree={{...}} segmentPath={[...]} ...>
+          <SegmentViewNode type="page" pagePath="3d/page.tsx">
+            <SegmentTrieNode>
+            <Page>
+              <Suspense>
+                <TropicalSadnessLanding initialMode="3d">
+                  <main className="ts-cursor ...">
+                    <div className="ts-win fle...">
+                      <header className="ts-os shri...">
+                        <div>
+                        <div className="flex items...">
+                          <button>
+                          <AddressBar address="tropi://3d..." icon="door" onGo={function goTo} history={[...]} ...>
+                            <form onSubmit={function submit} onKeyDown={function onKeyDown} onBlur={function onBlur} ...>
+                              <span>
+                              <div>
+                              <button
+                                type="button"
+                                onClick={function onClick}
+                                aria-expanded={false}
++                               aria-label="Logros: 1 de 11 salas descubiertas"
+-                               aria-label="Logros: 1 de 9 salas descubiertas"
+                                title="Logros"
+                                className="ts-px-btn h-7 w-7"
+                              >
+                              ...
+                        ...
+                      ...
+                    ...
+          ...
+        ...
+ @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:1037
+[  192126ms] [LOG] %c[Vercel Web Analytics]%c Debug mode is enabled by default in development. No requests will be sent to the server. color: rgb(120, 120, 120) color: inherit @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  192126ms] [LOG] %c[Vercel Web Analytics]%c Running queued event color: rgb(120, 120, 120) color: inherit pageview {route: /3d, path: /3d} @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  192127ms] [LOG] %c[Vercel Web Analytics]%c Running queued event color: rgb(120, 120, 120) color: inherit pageview {route: /3d, path: /3d} @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  192127ms] [LOG] %c[Vercel Web Analytics]%c [view] http://localhost:3000/3d?hora=10 color: rgb(120, 120, 120) color: inherit {o: http://localhost:3000/3d?hora=10, sv: 0.1.3, sdkn: @vercel/analytics/next, sdkv: 1.6.1, dp: /3d} /_vercel/insights/view @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  192127ms] [LOG] %c[Vercel Web Analytics]%c [view] http://localhost:3000/3d?hora=10 color: rgb(120, 120, 120) color: inherit {o: http://localhost:3000/3d?hora=10, sv: 0.1.3, sdkn: @vercel/analytics/next, sdkv: 1.6.1, dp: /3d} /_vercel/insights/view @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  228202ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  228235ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  228262ms] [LOG] %c[Vercel Web Analytics]%c Debug mode is enabled by default in development. No requests will be sent to the server. color: rgb(120, 120, 120) color: inherit @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  228262ms] [LOG] %c[Vercel Web Analytics]%c Running queued event color: rgb(120, 120, 120) color: inherit pageview {route: /3d, path: /3d} @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  228262ms] [LOG] %c[Vercel Web Analytics]%c Running queued event color: rgb(120, 120, 120) color: inherit pageview {route: /3d, path: /3d} @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  228263ms] [LOG] %c[Vercel Web Analytics]%c [view] http://localhost:3000/3d?hora=22 color: rgb(120, 120, 120) color: inherit {o: http://localhost:3000/3d?hora=22, sv: 0.1.3, sdkn: @vercel/analytics/next, sdkv: 1.6.1, dp: /3d} /_vercel/insights/view @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  228263ms] [LOG] %c[Vercel Web Analytics]%c [view] http://localhost:3000/3d?hora=22 color: rgb(120, 120, 120) color: inherit {o: http://localhost:3000/3d?hora=22, sv: 0.1.3, sdkn: @vercel/analytics/next, sdkv: 1.6.1, dp: /3d} /_vercel/insights/view @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  228468ms] [ERROR] A tree hydrated but some attributes of the server rendered HTML didn't match the client properties. This won't be patched up. This can happen if a SSR-ed Client Component used:
+
+- A server/client branch `if (typeof window !== 'undefined')`.
+- Variable input such as `Date.now()` or `Math.random()` which changes each time it's called.
+- Date formatting in a user's locale which doesn't match the server.
+- External changing data without sending a snapshot of it along with the HTML.
+- Invalid HTML tag nesting.
+
+It can also happen if the client has a browser extension installed which messes with the HTML before React loaded.
+
+%s%s https://react.dev/link/hydration-mismatch 
+
+  ...
+    <RedirectBoundary>
+      <RedirectErrorBoundary router={{...}}>
+        <InnerLayoutRouter url="/3d?hora=22" tree={[...]} params={{}} renderTree={{...}} segmentPath={[...]} ...>
+          <SegmentViewNode type="page" pagePath="3d/page.tsx">
+            <SegmentTrieNode>
+            <Page>
+              <Suspense>
+                <TropicalSadnessLanding initialMode="3d">
+                  <main className="ts-cursor ...">
+                    <div className="ts-win fle...">
+                      <header className="ts-os shri...">
+                        <div>
+                        <div className="flex items...">
+                          <button>
+                          <AddressBar address="tropi://3d..." icon="door" onGo={function goTo} history={[...]} ...>
+                            <form onSubmit={function submit} onKeyDown={function onKeyDown} onBlur={function onBlur} ...>
+                              <span>
+                              <div>
+                              <button
+                                type="button"
+                                onClick={function onClick}
+                                aria-expanded={false}
++                               aria-label="Logros: 1 de 11 salas descubiertas"
+-                               aria-label="Logros: 1 de 9 salas descubiertas"
+                                title="Logros"
+                                className="ts-px-btn h-7 w-7"
+                              >
+                              ...
+                        ...
+                      ...
+                    ...
+          ...
+        ...
+ @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:1037
+[  279835ms] [LOG] [Fast Refresh] rebuilding @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  279855ms] [LOG] [Fast Refresh] done in 17ms @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  287292ms] [LOG] [Fast Refresh] done in 17ms @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  287399ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  287416ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  287474ms] [ERROR] A tree hydrated but some attributes of the server rendered HTML didn't match the client properties. This won't be patched up. This can happen if a SSR-ed Client Component used:
+
+- A server/client branch `if (typeof window !== 'undefined')`.
+- Variable input such as `Date.now()` or `Math.random()` which changes each time it's called.
+- Date formatting in a user's locale which doesn't match the server.
+- External changing data without sending a snapshot of it along with the HTML.
+- Invalid HTML tag nesting.
+
+It can also happen if the client has a browser extension installed which messes with the HTML before React loaded.
+
+%s%s https://react.dev/link/hydration-mismatch 
+
+  ...
+    <RedirectBoundary>
+      <RedirectErrorBoundary router={{...}}>
+        <InnerLayoutRouter url="/3d?hora=10" tree={[...]} params={{}} renderTree={{...}} segmentPath={[...]} ...>
+          <SegmentViewNode type="page" pagePath="3d/page.tsx">
+            <SegmentTrieNode>
+            <Page>
+              <Suspense>
+                <TropicalSadnessLanding initialMode="3d">
+                  <main className="ts-cursor ...">
+                    <div className="ts-win fle...">
+                      <header className="ts-os shri...">
+                        <div>
+                        <div className="flex items...">
+                          <button>
+                          <AddressBar address="tropi://3d..." icon="door" onGo={function goTo} history={[...]} ...>
+                            <form onSubmit={function submit} onKeyDown={function onKeyDown} onBlur={function onBlur} ...>
+                              <span>
+                              <div>
+                              <button
+                                type="button"
+                                onClick={function onClick}
+                                aria-expanded={false}
++                               aria-label="Logros: 1 de 11 salas descubiertas"
+-                               aria-label="Logros: 1 de 9 salas descubiertas"
+                                title="Logros"
+                                className="ts-px-btn h-7 w-7"
+                              >
+                              ...
+                        ...
+                      ...
+                    ...
+          ...
+        ...
+ @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:1037
+[  287559ms] [LOG] %c[Vercel Web Analytics]%c Debug mode is enabled by default in development. No requests will be sent to the server. color: rgb(120, 120, 120) color: inherit @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  287559ms] [LOG] %c[Vercel Web Analytics]%c Running queued event color: rgb(120, 120, 120) color: inherit pageview {route: /3d, path: /3d} @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  287559ms] [LOG] %c[Vercel Web Analytics]%c Running queued event color: rgb(120, 120, 120) color: inherit pageview {route: /3d, path: /3d} @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  287560ms] [LOG] %c[Vercel Web Analytics]%c [view] http://localhost:3000/3d?hora=10 color: rgb(120, 120, 120) color: inherit {o: http://localhost:3000/3d?hora=10, sv: 0.1.3, sdkn: @vercel/analytics/next, sdkv: 1.6.1, dp: /3d} /_vercel/insights/view @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  287560ms] [LOG] %c[Vercel Web Analytics]%c [view] http://localhost:3000/3d?hora=10 color: rgb(120, 120, 120) color: inherit {o: http://localhost:3000/3d?hora=10, sv: 0.1.3, sdkn: @vercel/analytics/next, sdkv: 1.6.1, dp: /3d} /_vercel/insights/view @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  336681ms] [LOG] [Fast Refresh] rebuilding @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  336711ms] [LOG] [Fast Refresh] done in 63ms @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  343171ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  343188ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  343257ms] [ERROR] A tree hydrated but some attributes of the server rendered HTML didn't match the client properties. This won't be patched up. This can happen if a SSR-ed Client Component used:
+
+- A server/client branch `if (typeof window !== 'undefined')`.
+- Variable input such as `Date.now()` or `Math.random()` which changes each time it's called.
+- Date formatting in a user's locale which doesn't match the server.
+- External changing data without sending a snapshot of it along with the HTML.
+- Invalid HTML tag nesting.
+
+It can also happen if the client has a browser extension installed which messes with the HTML before React loaded.
+
+%s%s https://react.dev/link/hydration-mismatch 
+
+  ...
+    <RedirectBoundary>
+      <RedirectErrorBoundary router={{...}}>
+        <InnerLayoutRouter url="/3d?hora=10" tree={[...]} params={{}} renderTree={{...}} segmentPath={[...]} ...>
+          <SegmentViewNode type="page" pagePath="3d/page.tsx">
+            <SegmentTrieNode>
+            <Page>
+              <Suspense>
+                <TropicalSadnessLanding initialMode="3d">
+                  <main className="ts-cursor ...">
+                    <div className="ts-win fle...">
+                      <header className="ts-os shri...">
+                        <div>
+                        <div className="flex items...">
+                          <button>
+                          <AddressBar address="tropi://3d..." icon="door" onGo={function goTo} history={[...]} ...>
+                            <form onSubmit={function submit} onKeyDown={function onKeyDown} onBlur={function onBlur} ...>
+                              <span>
+                              <div>
+                              <button
+                                type="button"
+                                onClick={function onClick}
+                                aria-expanded={false}
++                               aria-label="Logros: 1 de 11 salas descubiertas"
+-                               aria-label="Logros: 1 de 9 salas descubiertas"
+                                title="Logros"
+                                className="ts-px-btn h-7 w-7"
+                              >
+                              ...
+                        ...
+                      ...
+                    ...
+          ...
+        ...
+ @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:1037
+[  343347ms] [LOG] %c[Vercel Web Analytics]%c Debug mode is enabled by default in development. No requests will be sent to the server. color: rgb(120, 120, 120) color: inherit @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  343348ms] [LOG] %c[Vercel Web Analytics]%c Running queued event color: rgb(120, 120, 120) color: inherit pageview {route: /3d, path: /3d} @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  343348ms] [LOG] %c[Vercel Web Analytics]%c Running queued event color: rgb(120, 120, 120) color: inherit pageview {route: /3d, path: /3d} @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  343348ms] [LOG] %c[Vercel Web Analytics]%c [view] http://localhost:3000/3d?hora=10 color: rgb(120, 120, 120) color: inherit {o: http://localhost:3000/3d?hora=10, sv: 0.1.3, sdkn: @vercel/analytics/next, sdkv: 1.6.1, dp: /3d} /_vercel/insights/view @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  343348ms] [LOG] %c[Vercel Web Analytics]%c [view] http://localhost:3000/3d?hora=10 color: rgb(120, 120, 120) color: inherit {o: http://localhost:3000/3d?hora=10, sv: 0.1.3, sdkn: @vercel/analytics/next, sdkv: 1.6.1, dp: /3d} /_vercel/insights/view @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  478627ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  478662ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  478699ms] [ERROR] A tree hydrated but some attributes of the server rendered HTML didn't match the client properties. This won't be patched up. This can happen if a SSR-ed Client Component used:
+
+- A server/client branch `if (typeof window !== 'undefined')`.
+- Variable input such as `Date.now()` or `Math.random()` which changes each time it's called.
+- Date formatting in a user's locale which doesn't match the server.
+- External changing data without sending a snapshot of it along with the HTML.
+- Invalid HTML tag nesting.
+
+It can also happen if the client has a browser extension installed which messes with the HTML before React loaded.
+
+%s%s https://react.dev/link/hydration-mismatch 
+
+  ...
+    <RedirectBoundary>
+      <RedirectErrorBoundary router={{...}}>
+        <InnerLayoutRouter url="/3d?hora=10" tree={[...]} params={{}} renderTree={{...}} segmentPath={[...]} ...>
+          <SegmentViewNode type="page" pagePath="3d/page.tsx">
+            <SegmentTrieNode>
+            <Page>
+              <Suspense>
+                <TropicalSadnessLanding initialMode="3d">
+                  <main className="ts-cursor ...">
+                    <div className="ts-win fle...">
+                      <header className="ts-os shri...">
+                        <div>
+                        <div className="flex items...">
+                          <button>
+                          <AddressBar address="tropi://3d..." icon="door" onGo={function goTo} history={[...]} ...>
+                            <form onSubmit={function submit} onKeyDown={function onKeyDown} onBlur={function onBlur} ...>
+                              <span>
+                              <div>
+                              <button
+                                type="button"
+                                onClick={function onClick}
+                                aria-expanded={false}
++                               aria-label="Logros: 1 de 11 salas descubiertas"
+-                               aria-label="Logros: 1 de 9 salas descubiertas"
+                                title="Logros"
+                                className="ts-px-btn h-7 w-7"
+                              >
+                              ...
+                        ...
+                      ...
+                    ...
+          ...
+        ...
+ @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:1037
+[  478999ms] [LOG] %c[Vercel Web Analytics]%c Debug mode is enabled by default in development. No requests will be sent to the server. color: rgb(120, 120, 120) color: inherit @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  478999ms] [LOG] %c[Vercel Web Analytics]%c Running queued event color: rgb(120, 120, 120) color: inherit pageview {route: /3d, path: /3d} @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  478999ms] [LOG] %c[Vercel Web Analytics]%c Running queued event color: rgb(120, 120, 120) color: inherit pageview {route: /3d, path: /3d} @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  478999ms] [LOG] %c[Vercel Web Analytics]%c [view] http://localhost:3000/3d?hora=10 color: rgb(120, 120, 120) color: inherit {o: http://localhost:3000/3d?hora=10, sv: 0.1.3, sdkn: @vercel/analytics/next, sdkv: 1.6.1, dp: /3d} /_vercel/insights/view @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  478999ms] [LOG] %c[Vercel Web Analytics]%c [view] http://localhost:3000/3d?hora=10 color: rgb(120, 120, 120) color: inherit {o: http://localhost:3000/3d?hora=10, sv: 0.1.3, sdkn: @vercel/analytics/next, sdkv: 1.6.1, dp: /3d} /_vercel/insights/view @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  622358ms] [ERROR] ./components/ascii3d/scenes/valley.ts:73:1
+Error: Unterminated string constant
+  71 | }
+  72 | ${PEAKS.map(([x, z, h, k], i) => `const vec4 PK${i} = vec4(${g(x)}, ${g(z)}, ${g(h)}, ${g(...
+> 73 | ")}
+     | ^^^
+  74 | // Un pico: un cono con estribaciones que bajan en abanico (ruido según el ángulo alrededo...
+  75 | // que crece hacia la base). El ruido solo si el cono puede ganarle a lo que ya hay
+  76 | float peak(vec2 q, vec4 k, float best) {
+
+Parsing ecmascript source code failed
+
+Import traces:
+  Client Component Browser:
+    ./components/ascii3d/scenes/valley.ts [Client Component Browser]
+    ./components/ascii3d/scenes/index.ts [Client Component Browser]
+    ./components/TropicalSadnessLanding.tsx [Client Component Browser]
+    ./components/TropicalSadnessLanding.tsx [Server Component]
+    ./app/page.tsx [Server Component]
+
+  Client Component SSR:
+    ./components/ascii3d/scenes/valley.ts [Client Component SSR]
+    ./components/ascii3d/scenes/index.ts [Client Component SSR]
+    ./components/TropicalSadnessLanding.tsx [Client Component SSR]
+    ./components/TropicalSadnessLanding.tsx [Server Component]
+    ./app/page.tsx [Server Component] @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:1037
+[  622387ms] [LOG] [Fast Refresh] rebuilding @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  623206ms] [ERROR] ./components/ascii3d/scenes/valley.ts:73:1
+Error: Unterminated string constant
+  71 | }
+  72 | ${PEAKS.map(([x, z, h, k], i) => `const vec4 PK${i} = vec4(${g(x)}, ${g(z)}, ${g(h)}, ${g(...
+> 73 | ")}
+     | ^^^
+  74 | // Un pico: un cono con estribaciones que bajan en abanico (ruido según el ángulo alrededo...
+  75 | // que crece hacia la base). El ruido solo si el cono puede ganarle a lo que ya hay
+  76 | float peak(vec2 q, vec4 k, float best) {
+
+Parsing ecmascript source code failed
+
+Import traces:
+  Client Component Browser:
+    ./components/ascii3d/scenes/valley.ts [Client Component Browser]
+    ./components/ascii3d/scenes/index.ts [Client Component Browser]
+    ./components/TropicalSadnessLanding.tsx [Client Component Browser]
+    ./components/TropicalSadnessLanding.tsx [Server Component]
+    ./app/page.tsx [Server Component]
+
+  Client Component SSR:
+    ./components/ascii3d/scenes/valley.ts [Client Component SSR]
+    ./components/ascii3d/scenes/index.ts [Client Component SSR]
+    ./components/TropicalSadnessLanding.tsx [Client Component SSR]
+    ./components/TropicalSadnessLanding.tsx [Server Component]
+    ./app/page.tsx [Server Component] @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:1037
+[  626152ms] [ERROR] ./components/ascii3d/scenes/valley.ts:73:1
+Error: Unterminated string constant
+  71 | }
+  72 | ${PEAKS.map(([x, z, h, k], i) => `const vec4 PK${i} = vec4(${g(x)}, ${g(z)}, ${g(h)}, ${g(...
+> 73 | ")}
+     | ^^^
+  74 | // Un pico: un cono con estribaciones que bajan en abanico (ruido según el ángulo alrededo...
+  75 | // que crece hacia la base). El ruido solo si el cono puede ganarle a lo que ya hay
+  76 | float peak(vec2 q, vec4 k, float best) {
+
+Parsing ecmascript source code failed
+
+Import traces:
+  Client Component Browser:
+    ./components/ascii3d/scenes/valley.ts [Client Component Browser]
+    ./components/ascii3d/scenes/index.ts [Client Component Browser]
+    ./components/TropicalSadnessLanding.tsx [Client Component Browser]
+    ./components/TropicalSadnessLanding.tsx [Server Component]
+    ./app/page.tsx [Server Component]
+
+  Client Component SSR:
+    ./components/ascii3d/scenes/valley.ts [Client Component SSR]
+    ./components/ascii3d/scenes/index.ts [Client Component SSR]
+    ./components/TropicalSadnessLanding.tsx [Client Component SSR]
+    ./components/TropicalSadnessLanding.tsx [Server Component]
+    ./app/page.tsx [Server Component] @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:1037
+[  641133ms] [ERROR] ./components/ascii3d/scenes/valley.ts:73:1
+Error: Unterminated string constant
+  71 | }
+  72 | ${PEAKS.map(([x, z, h, k], i) => `const vec4 PK${i} = vec4(${g(x)}, ${g(z)}, ${g(h)}, ${g(...
+> 73 | ")}
+     | ^^^
+  74 | // Un pico: un cono con estribaciones que bajan en abanico (ruido según el ángulo alrededo...
+  75 | // que crece hacia la base). El ruido solo si el cono puede ganarle a lo que ya hay
+  76 | float peak(vec2 q, vec4 k, float best) {
+
+Parsing ecmascript source code failed
+
+Import traces:
+  Client Component Browser:
+    ./components/ascii3d/scenes/valley.ts [Client Component Browser]
+    ./components/ascii3d/scenes/index.ts [Client Component Browser]
+    ./components/TropicalSadnessLanding.tsx [Client Component Browser]
+    ./components/TropicalSadnessLanding.tsx [Server Component]
+    ./app/page.tsx [Server Component]
+
+  Client Component SSR:
+    ./components/ascii3d/scenes/valley.ts [Client Component SSR]
+    ./components/ascii3d/scenes/index.ts [Client Component SSR]
+    ./components/TropicalSadnessLanding.tsx [Client Component SSR]
+    ./components/TropicalSadnessLanding.tsx [Server Component]
+    ./app/page.tsx [Server Component] @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:1037
+[  641198ms] [LOG] [Fast Refresh] rebuilding @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  644816ms] [ERROR] ./components/ascii3d/scenes/valley.ts:73:1
+Error: Unterminated string constant
+  71 | }
+  72 | ${PEAKS.map(([x, z, h, k], i) => `const vec4 PK${i} = vec4(${g(x)}, ${g(z)}, ${g(h)}, ${g(...
+> 73 | ")}
+     | ^^^
+  74 | // Un pico: un cono con estribaciones que bajan en abanico (ruido según el ángulo alrededo...
+  75 | // que crece hacia la base). El ruido solo si el cono puede ganarle a lo que ya hay
+  76 | float peak(vec2 q, vec4 k, float best) {
+
+Parsing ecmascript source code failed
+
+Import traces:
+  Client Component Browser:
+    ./components/ascii3d/scenes/valley.ts [Client Component Browser]
+    ./components/ascii3d/scenes/index.ts [Client Component Browser]
+    ./components/TropicalSadnessLanding.tsx [Client Component Browser]
+    ./components/TropicalSadnessLanding.tsx [Server Component]
+    ./app/page.tsx [Server Component]
+
+  Client Component SSR:
+    ./components/ascii3d/scenes/valley.ts [Client Component SSR]
+    ./components/ascii3d/scenes/index.ts [Client Component SSR]
+    ./components/TropicalSadnessLanding.tsx [Client Component SSR]
+    ./components/TropicalSadnessLanding.tsx [Server Component]
+    ./app/page.tsx [Server Component] @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:1037
+[  650387ms] [ERROR] ./components/ascii3d/scenes/valley.ts:73:1
+Error: Unterminated string constant
+  71 | }
+  72 | ${PEAKS.map(([x, z, h, k], i) => `const vec4 PK${i} = vec4(${g(x)}, ${g(z)}, ${g(h)}, ${g(...
+> 73 | ")}
+     | ^^^
+  74 | // Un pico: un cono con estribaciones que bajan en abanico (ruido según el ángulo alrededo...
+  75 | // que crece hacia la base). El ruido solo si el cono puede ganarle a lo que ya hay
+  76 | float peak(vec2 q, vec4 k, float best) {
+
+Parsing ecmascript source code failed
+
+Import traces:
+  Client Component Browser:
+    ./components/ascii3d/scenes/valley.ts [Client Component Browser]
+    ./components/ascii3d/scenes/index.ts [Client Component Browser]
+    ./components/TropicalSadnessLanding.tsx [Client Component Browser]
+    ./components/TropicalSadnessLanding.tsx [Server Component]
+    ./app/page.tsx [Server Component]
+
+  Client Component SSR:
+    ./components/ascii3d/scenes/valley.ts [Client Component SSR]
+    ./components/ascii3d/scenes/index.ts [Client Component SSR]
+    ./components/TropicalSadnessLanding.tsx [Client Component SSR]
+    ./components/TropicalSadnessLanding.tsx [Server Component]
+    ./app/page.tsx [Server Component] @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:1037
+[  650588ms] [LOG] [Fast Refresh] rebuilding @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  650917ms] [ERROR] ./components/ascii3d/scenes/valley.ts:73:1
+Error: Unterminated string constant
+  71 | }
+  72 | ${PEAKS.map(([x, z, h, k], i) => `const vec4 PK${i} = vec4(${g(x)}, ${g(z)}, ${g(h)}, ${g(...
+> 73 | ")}
+     | ^^^
+  74 | // Un pico: un cono con estribaciones que bajan en abanico (ruido según el ángulo alrededo...
+  75 | // que crece hacia la base). El ruido solo si el cono puede ganarle a lo que ya hay
+  76 | float peak(vec2 q, vec4 k, float best) {
+
+Parsing ecmascript source code failed
+
+Import traces:
+  Client Component Browser:
+    ./components/ascii3d/scenes/valley.ts [Client Component Browser]
+    ./components/ascii3d/scenes/index.ts [Client Component Browser]
+    ./components/TropicalSadnessLanding.tsx [Client Component Browser]
+    ./components/TropicalSadnessLanding.tsx [Server Component]
+    ./app/page.tsx [Server Component]
+
+  Client Component SSR:
+    ./components/ascii3d/scenes/valley.ts [Client Component SSR]
+    ./components/ascii3d/scenes/index.ts [Client Component SSR]
+    ./components/TropicalSadnessLanding.tsx [Client Component SSR]
+    ./components/TropicalSadnessLanding.tsx [Server Component]
+    ./app/page.tsx [Server Component] @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:1037
+[  650974ms] [ERROR] ./components/ascii3d/scenes/valley.ts:73:1
+Error: Unterminated string constant
+  71 | }
+  72 | ${PEAKS.map(([x, z, h, k], i) => `const vec4 PK${i} = vec4(${g(x)}, ${g(z)}, ${g(h)}, ${g(...
+> 73 | ")}
+     | ^^^
+  74 | // Un pico: un cono con estribaciones que bajan en abanico (ruido según el ángulo alrededo...
+  75 | // que crece hacia la base). El ruido solo si el cono puede ganarle a lo que ya hay
+  76 | float peak(vec2 q, vec4 k, float best) {
+
+Parsing ecmascript source code failed
+
+Import traces:
+  Client Component Browser:
+    ./components/ascii3d/scenes/valley.ts [Client Component Browser]
+    ./components/ascii3d/scenes/index.ts [Client Component Browser]
+    ./components/TropicalSadnessLanding.tsx [Client Component Browser]
+    ./components/TropicalSadnessLanding.tsx [Server Component]
+    ./app/page.tsx [Server Component]
+
+  Client Component SSR:
+    ./components/ascii3d/scenes/valley.ts [Client Component SSR]
+    ./components/ascii3d/scenes/index.ts [Client Component SSR]
+    ./components/TropicalSadnessLanding.tsx [Client Component SSR]
+    ./components/TropicalSadnessLanding.tsx [Server Component]
+    ./app/page.tsx [Server Component] @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:1037
+[  651177ms] [LOG] [Fast Refresh] rebuilding @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  651291ms] [ERROR] ./components/ascii3d/scenes/valley.ts:73:1
+Error: Unterminated string constant
+  71 | }
+  72 | ${PEAKS.map(([x, z, h, k], i) => `const vec4 PK${i} = vec4(${g(x)}, ${g(z)}, ${g(h)}, ${g(...
+> 73 | ")}
+     | ^^^
+  74 | // Un pico: un cono con estribaciones que bajan en abanico (ruido según el ángulo alrededo...
+  75 | // que crece hacia la base). El ruido solo si el cono puede ganarle a lo que ya hay
+  76 | float peak(vec2 q, vec4 k, float best) {
+
+Parsing ecmascript source code failed
+
+Import traces:
+  Client Component Browser:
+    ./components/ascii3d/scenes/valley.ts [Client Component Browser]
+    ./components/ascii3d/scenes/index.ts [Client Component Browser]
+    ./components/TropicalSadnessLanding.tsx [Client Component Browser]
+    ./components/TropicalSadnessLanding.tsx [Server Component]
+    ./app/page.tsx [Server Component]
+
+  Client Component SSR:
+    ./components/ascii3d/scenes/valley.ts [Client Component SSR]
+    ./components/ascii3d/scenes/index.ts [Client Component SSR]
+    ./components/TropicalSadnessLanding.tsx [Client Component SSR]
+    ./components/TropicalSadnessLanding.tsx [Server Component]
+    ./app/page.tsx [Server Component] @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:1037
+[  651468ms] [ERROR] Failed to load resource: the server responded with a status of 500 (Internal Server Error) @ http://localhost:3000/api/radio:1
+[  651989ms] [ERROR] ./components/ascii3d/scenes/valley.ts:73:1
+Error: Unterminated string constant
+  71 | }
+  72 | ${PEAKS.map(([x, z, h, k], i) => `const vec4 PK${i} = vec4(${g(x)}, ${g(z)}, ${g(h)}, ${g(...
+> 73 | ")}
+     | ^^^
+  74 | // Un pico: un cono con estribaciones que bajan en abanico (ruido según el ángulo alrededo...
+  75 | // que crece hacia la base). El ruido solo si el cono puede ganarle a lo que ya hay
+  76 | float peak(vec2 q, vec4 k, float best) {
+
+Parsing ecmascript source code failed
+
+Import traces:
+  Client Component Browser:
+    ./components/ascii3d/scenes/valley.ts [Client Component Browser]
+    ./components/ascii3d/scenes/index.ts [Client Component Browser]
+    ./components/TropicalSadnessLanding.tsx [Client Component Browser]
+    ./components/TropicalSadnessLanding.tsx [Server Component]
+    ./app/page.tsx [Server Component]
+
+  Client Component SSR:
+    ./components/ascii3d/scenes/valley.ts [Client Component SSR]
+    ./components/ascii3d/scenes/index.ts [Client Component SSR]
+    ./components/TropicalSadnessLanding.tsx [Client Component SSR]
+    ./components/TropicalSadnessLanding.tsx [Server Component]
+    ./app/page.tsx [Server Component] @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:1037
+[  659317ms] [LOG] [Fast Refresh] rebuilding @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  659397ms] [LOG] [Fast Refresh] done in 175ms @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  659488ms] [LOG] [Fast Refresh] done in 175ms @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  663474ms] [LOG] [Fast Refresh] done in 175ms @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  664982ms] [LOG] [Fast Refresh] done in 175ms @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  666513ms] [LOG] [Fast Refresh] done in 175ms @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  666979ms] [LOG] [Fast Refresh] done in 175ms @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  667981ms] [LOG] [Fast Refresh] done in 175ms @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  669452ms] [LOG] [Fast Refresh] done in 175ms @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  669564ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  669580ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  669610ms] [LOG] %c[Vercel Web Analytics]%c Debug mode is enabled by default in development. No requests will be sent to the server. color: rgb(120, 120, 120) color: inherit @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  669610ms] [LOG] %c[Vercel Web Analytics]%c Running queued event color: rgb(120, 120, 120) color: inherit pageview {route: /3d, path: /3d} @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  669611ms] [LOG] %c[Vercel Web Analytics]%c Running queued event color: rgb(120, 120, 120) color: inherit pageview {route: /3d, path: /3d} @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  669611ms] [LOG] %c[Vercel Web Analytics]%c [view] http://localhost:3000/3d?hora=10 color: rgb(120, 120, 120) color: inherit {o: http://localhost:3000/3d?hora=10, sv: 0.1.3, sdkn: @vercel/analytics/next, sdkv: 1.6.1, dp: /3d} /_vercel/insights/view @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  669611ms] [LOG] %c[Vercel Web Analytics]%c [view] http://localhost:3000/3d?hora=10 color: rgb(120, 120, 120) color: inherit {o: http://localhost:3000/3d?hora=10, sv: 0.1.3, sdkn: @vercel/analytics/next, sdkv: 1.6.1, dp: /3d} /_vercel/insights/view @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  723293ms] [LOG] [Fast Refresh] rebuilding @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  723319ms] [LOG] [Fast Refresh] done in 6ms @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  724029ms] [LOG] [Fast Refresh] done in 6ms @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  727025ms] [LOG] [Fast Refresh] done in 6ms @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  727496ms] [LOG] [Fast Refresh] done in 6ms @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  732173ms] [LOG] [Fast Refresh] done in 6ms @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  732279ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  732293ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  732412ms] [LOG] %c[Vercel Web Analytics]%c Debug mode is enabled by default in development. No requests will be sent to the server. color: rgb(120, 120, 120) color: inherit @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  732412ms] [LOG] %c[Vercel Web Analytics]%c Running queued event color: rgb(120, 120, 120) color: inherit pageview {route: /3d, path: /3d} @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  732412ms] [LOG] %c[Vercel Web Analytics]%c Running queued event color: rgb(120, 120, 120) color: inherit pageview {route: /3d, path: /3d} @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  732412ms] [LOG] %c[Vercel Web Analytics]%c [view] http://localhost:3000/3d?hora=10 color: rgb(120, 120, 120) color: inherit {o: http://localhost:3000/3d?hora=10, sv: 0.1.3, sdkn: @vercel/analytics/next, sdkv: 1.6.1, dp: /3d} /_vercel/insights/view @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  732413ms] [LOG] %c[Vercel Web Analytics]%c [view] http://localhost:3000/3d?hora=10 color: rgb(120, 120, 120) color: inherit {o: http://localhost:3000/3d?hora=10, sv: 0.1.3, sdkn: @vercel/analytics/next, sdkv: 1.6.1, dp: /3d} /_vercel/insights/view @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  764315ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  764352ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  764466ms] [LOG] %c[Vercel Web Analytics]%c Debug mode is enabled by default in development. No requests will be sent to the server. color: rgb(120, 120, 120) color: inherit @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  764466ms] [LOG] %c[Vercel Web Analytics]%c Running queued event color: rgb(120, 120, 120) color: inherit pageview {route: /3d, path: /3d} @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  764467ms] [LOG] %c[Vercel Web Analytics]%c Running queued event color: rgb(120, 120, 120) color: inherit pageview {route: /3d, path: /3d} @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  764467ms] [LOG] %c[Vercel Web Analytics]%c [view] http://localhost:3000/3d?hora=22 color: rgb(120, 120, 120) color: inherit {o: http://localhost:3000/3d?hora=22, sv: 0.1.3, sdkn: @vercel/analytics/next, sdkv: 1.6.1, dp: /3d} /_vercel/insights/view @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  764467ms] [LOG] %c[Vercel Web Analytics]%c [view] http://localhost:3000/3d?hora=22 color: rgb(120, 120, 120) color: inherit {o: http://localhost:3000/3d?hora=22, sv: 0.1.3, sdkn: @vercel/analytics/next, sdkv: 1.6.1, dp: /3d} /_vercel/insights/view @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  765539ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_CLOSED @ https://s3console.tropicalsad.net/tropicasad-songs/songs192kbps/TSB%20Ft.%20Eccograms%20%26%20Meruva%20-%20NSMA%20%28nisiquierameavisaste%29.mp3?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Content-Sha256=UNSIGNED-PAYLOAD&X-Amz-Credential=OEe7F03Pq9KVo41DnLLr%2F20261205%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20261205T180840Z&X-Amz-Expires=21600&X-Amz-Signature=0dcdc1b7a222d56a466eb52338b840a69b4fd9c5d7e6cc420c809df935984ed7&X-Amz-SignedHeaders=host&x-amz-checksum-mode=ENABLED&x-id=GetObject:1
+[  797994ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  798011ms] [LOG] [HMR] connected @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  798042ms] [LOG] %c[Vercel Web Analytics]%c Debug mode is enabled by default in development. No requests will be sent to the server. color: rgb(120, 120, 120) color: inherit @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  798042ms] [LOG] %c[Vercel Web Analytics]%c Running queued event color: rgb(120, 120, 120) color: inherit pageview {route: /3d, path: /3d} @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  798043ms] [LOG] %c[Vercel Web Analytics]%c Running queued event color: rgb(120, 120, 120) color: inherit pageview {route: /3d, path: /3d} @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  798043ms] [LOG] %c[Vercel Web Analytics]%c [view] http://localhost:3000/3d?hora=15 color: rgb(120, 120, 120) color: inherit {o: http://localhost:3000/3d?hora=15, sv: 0.1.3, sdkn: @vercel/analytics/next, sdkv: 1.6.1, dp: /3d} /_vercel/insights/view @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761
+[  798043ms] [LOG] %c[Vercel Web Analytics]%c [view] http://localhost:3000/3d?hora=15 color: rgb(120, 120, 120) color: inherit {o: http://localhost:3000/3d?hora=15, sv: 0.1.3, sdkn: @vercel/analytics/next, sdkv: 1.6.1, dp: /3d} /_vercel/insights/view @ http://localhost:3000/_next/static/chunks/node_modules_next_dist_05y3oi5z9mc_3._.js:761

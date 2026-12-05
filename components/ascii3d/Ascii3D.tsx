@@ -17,6 +17,7 @@ import PixelIcon, { type PixelIconName } from "../PixelIcon"
 import { createLiveSky } from "./live"
 import { AsciiFilm } from "./engine/ascii"
 import { Camera, dolly, sub, type V3 } from "./engine/camera"
+import type { CellRect } from "./engine/edges"
 import { LightRig } from "./engine/lighting"
 import { lookOf, poseDrop, MAX_AVATARS, STRIDE, uploadAvatars, withAvatars, type Avatar, type Look } from "./engine/avatars"
 import { createBots, stepBots } from "./bots"
@@ -141,6 +142,7 @@ export default function Ascii3D({
   useImperativeHandle(ref, () => ({ open: () => void (openReq.current = true) }))
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const textRef = useRef<HTMLCanvasElement>(null) // donde la GPU estampa las letras
+  const fineRef = useRef<HTMLCanvasElement>(null) // la capa fina de los avatares, encima
   const glowRef = useRef<HTMLCanvasElement>(null)
   const layerRef = useRef<HTMLDivElement>(null)
   const wantRef = useRef(scene) // la escena pedida; el motor la muestra cuando termina la transición
@@ -472,10 +474,45 @@ export default function Ascii3D({
     const phoneBoost = phone ? 1.3 : 1
     rig.shadows = !phone // las sombras suaves cuestan: en el celular no
     // La película de la cámara: donde la foto se revela en ASCII
-    const film = new AsciiFilm(canvas, textRef.current!, glowCanvas, phone)
+    const film = new AsciiFilm(canvas, textRef.current!, glowCanvas, phone, fineRef.current)
     const start = performance.now()
 
     const resize = () => film.resize()
+
+    // El recuadro de celdas que ocupan los avatares en pantalla (para la capa fina de ascii.ts): una caja
+    // que los envuelve con alas, aureola y lo que tengan en la mano. null si no hay ninguno a la vista,
+    // o si tapan casi toda la pantalla (alguien pegado a la cámara)
+    const avatarCells = (list: readonly Avatar[]): CellRect | null => {
+      if (!film.fineActive || !list.length) return null
+      let c0 = Infinity
+      let r0 = Infinity
+      let c1 = -Infinity
+      let r1 = -Infinity
+      for (const a of list) {
+        // De frente a la cámara: la línea de los pies a la cabeza, con el ancho de las alas a cada lado
+        const [x, y, z] = a.pos
+        const [rx, , rz] = camera.rt
+        const ends = [y - 0.05, y + 2.25].map((h) => [camera.project([x, h, z]), camera.project([x + rx * 0.75, h, z + rz * 0.75])])
+        // Detrás de la cámara (o atravesándola) va en la capa de siempre
+        if (ends.some(([q, e]) => !q || !e)) continue
+        for (const [q, e] of ends) {
+          const sp = film.toScreen(q!)
+          const w = Math.abs(film.toScreen(e!).x - sp.x)
+          c0 = Math.min(c0, (sp.x - w) / film.cw)
+          c1 = Math.max(c1, (sp.x + w) / film.cw)
+          r0 = Math.min(r0, sp.y / film.lh)
+          r1 = Math.max(r1, sp.y / film.lh)
+        }
+      }
+      const rect = {
+        c0: clamp(Math.floor(c0) - 1, 0, film.cols),
+        r0: clamp(Math.floor(r0) - 1, 0, film.rows),
+        c1: clamp(Math.ceil(c1) + 1, 0, film.cols),
+        r1: clamp(Math.ceil(r1) + 1, 0, film.rows),
+      }
+      const area = (rect.c1 - rect.c0) * (rect.r1 - rect.r0)
+      return area > 0 && area < film.cols * film.rows * 0.85 ? rect : null
+    }
 
     const draw = (now: number) => {
       const t = (now - start) / 1000
@@ -998,7 +1035,7 @@ export default function Ascii3D({
       uploadAvatars(program, crowd)
       // La foto, revelada en ASCII
       const tick = Math.floor(now / 50)
-      camera.shoot(program, film, { exposure, saturation: sc.saturation, grade: sc.grade, detail: sc.detail }, staticAmt, tick)
+      camera.shoot(program, film, { exposure, saturation: sc.saturation, grade: sc.grade, detail: sc.detail }, staticAmt, tick, sc.avatars && phase.kind !== "out" ? avatarCells(crowd) : null)
       // Lluvia por delante, solo en los espacios abiertos
       if (sc.outdoor && wea.rain > 0.02 && staticAmt < 0.5) {
         const { ctx, W, H, lh } = film
@@ -1250,6 +1287,7 @@ export default function Ascii3D({
     <>
       <div aria-hidden="true" className="pointer-events-none absolute inset-0">
         <canvas ref={textRef} className="absolute inset-0 h-full w-full" />
+        <canvas ref={fineRef} className="absolute inset-0 h-full w-full" />
         {/* El de encima (lluvia, nicks y burbujas del chat) pasa sobre el logo de la página (z-10) y
             queda debajo del vidrio CRT (z-15) y de los controles */}
         <canvas ref={canvasRef} className="absolute inset-0 z-[12] h-full w-full" />
