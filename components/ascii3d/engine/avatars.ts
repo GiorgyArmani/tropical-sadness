@@ -307,6 +307,52 @@ float avLift(vec4 a, vec4 b) {
   return b.w * (avIs(b.z, 4.0) * 0.05 * abs(sin(avBeat(a.w))) + avIs(b.z, 5.0) * 0.12 * max(sin(uTime * 5.0 + a.w), 0.0));
 }
 
+// La pose: de un punto alrededor del avatar (pies en el origen, el frente hacia -z) al mismo punto en la
+// figura quieta. Flotar, el salto del paso, agacharse o sentarse, inclinarse, mecerse, el torso que gira,
+// respirar y la cabeza que mira. La usan la figura y la cara pintada (avatarShade); los ojos, avUnpose:
+// con una sola cuenta la cara no se despega de la cabeza al caminar o bailar
+vec3 avPose(vec3 q, vec4 a, vec4 b) {
+  float dress = avDigit(a.z, 8.0, 8.0);
+  float ghost = avIs(dress, 2.0); // el espectro no camina: flota
+  float w = (1.0 - ghost) * min(a.y, 1.0);
+  float run = (1.0 - ghost) * clamp(a.y - 1.0, 0.0, 1.0);
+  // Agachado o sentado, todo lo de la cadera para arriba baja (el espectro se posa en su bruma)
+  float drop = (1.0 - ghost) * (0.3 * b.x + 0.72 * b.y) + ghost * (0.2 * b.x + 0.42 * b.y);
+  float dance = b.w * avIs(b.z, 4.0);
+  float beat = avBeat(a.w);
+  q.y -= avHover(dress, a.w) + abs(sin(a.x)) * (0.025 + 0.03 * run) * w - drop + avLift(a, b);
+  q.x += dance * 0.03 * sin(beat);
+  // Caminando: el cuerpo se inclina, la cadera se mece hacia la pierna que pisa y el torso gira al revés
+  q.z += max(q.y - 0.8, 0.0) * (0.07 * w + 0.12 * run + 0.25 * b.x);
+  q.x += sin(a.x) * 0.012 * w;
+  float twist = (sin(a.x) * 0.12 * w + sin(beat) * 0.25 * dance) * smoothstep(0.85, 1.3, q.y);
+  q.xz = vec2(q.x + q.z * twist, q.z - q.x * twist);
+  q.y -= avIdle(a, b) * 0.008 * sin(uTime * 1.8 + a.w) * smoothstep(0.95, 1.35, q.y); // respira
+  float glance = avGlance(a, b) * smoothstep(1.34, 1.42, q.y); // del cuello para arriba
+  q.xz = mat2(cos(glance), -sin(glance), sin(glance), cos(glance)) * q.xz;
+  return q;
+}
+// Al revés, para un punto de la cabeza (ahí lo que depende de la altura ya pesa entero)
+vec3 avUnpose(vec3 e, vec4 a, vec4 b) {
+  float dress = avDigit(a.z, 8.0, 8.0);
+  float ghost = avIs(dress, 2.0);
+  float w = (1.0 - ghost) * min(a.y, 1.0);
+  float run = (1.0 - ghost) * clamp(a.y - 1.0, 0.0, 1.0);
+  float drop = (1.0 - ghost) * (0.3 * b.x + 0.72 * b.y) + ghost * (0.2 * b.x + 0.42 * b.y);
+  float dance = b.w * avIs(b.z, 4.0);
+  float beat = avBeat(a.w);
+  float g = avGlance(a, b);
+  e.xz = mat2(cos(g), sin(g), -sin(g), cos(g)) * e.xz;
+  e.y += avIdle(a, b) * 0.008 * sin(uTime * 1.8 + a.w);
+  float tw = sin(a.x) * 0.12 * w + sin(beat) * 0.25 * dance;
+  e.xz = vec2(e.x - e.z * tw, e.z + e.x * tw) / (1.0 + tw * tw);
+  e.x -= sin(a.x) * 0.012 * w;
+  e.z -= max(e.y - 0.8, 0.0) * (0.07 * w + 0.12 * run + 0.25 * b.x);
+  e.x -= dance * 0.03 * sin(beat);
+  e.y += avHover(dress, a.w) + abs(sin(a.x)) * (0.025 + 0.03 * run) * w - drop + avLift(a, b);
+  return e;
+}
+
 // La figura en su lugar: pies en el origen, el frente hacia -z. Devuelve distancia y parte.
 // Mezcla los modelos (public/models: cara anime, cintura fina, piernas largas, pelo en dos tonos, ropa
 // de calle o vestido) con lo épico de MU: alas grandes en dos capas con el borde encendido, hombreras
@@ -341,16 +387,7 @@ vec2 avatarSdf(vec3 q, vec4 a, vec4 b) {
   float dance = b.w * avIs(b.z, 4.0);
   float cheer = b.w * avIs(b.z, 5.0);
   float beat = avBeat(a.w);
-  q.y -= avHover(dress, a.w) + abs(sin(a.x)) * (0.025 + 0.03 * run) * w - drop + avLift(a, b);
-  q.x += dance * 0.03 * sin(beat);
-  // Caminando: el cuerpo se inclina, la cadera se mece hacia la pierna que pisa y el torso gira al revés
-  q.z += max(q.y - 0.8, 0.0) * (0.07 * w + 0.12 * run + 0.25 * crouch);
-  q.x += sin(a.x) * 0.012 * w;
-  float twist = (sin(a.x) * 0.12 * w + sin(beat) * 0.25 * dance) * smoothstep(0.85, 1.3, q.y);
-  q.xz = vec2(q.x + q.z * twist, q.z - q.x * twist);
-  q.y -= avIdle(a, b) * 0.008 * sin(uTime * 1.8 + a.w) * smoothstep(0.95, 1.35, q.y); // respira
-  float glance = avGlance(a, b) * smoothstep(1.34, 1.42, q.y); // del cuello para arriba
-  q.xz = mat2(cos(glance), -sin(glance), sin(glance), cos(glance)) * q.xz;
+  q = avPose(q, a, b);
   // Espejo: brazos, piernas, alas y cuernos se calculan de un solo lado (x > 0). Del lado izquierdo
   // el paso va al revés: la pierna que avanza de un lado es la que vuelve del otro
   float side = q.x < 0.0 ? 1.0 : -1.0;
@@ -762,21 +799,14 @@ vec3 avatarShade(vec3 p, vec3 n, vec3 rd, float m) {
   if (part > 7.5) base = vec3(0.45, 0.29, 0.16); // astas
   if (part > 8.5) base = vec3(0.12, 0.42, 0.15); // la hoja de la hallaca
 
-  // El punto en el cuerpo (pies en el origen, el frente hacia -z), con lo que más lo mueve en
-  // avatarSdf: el salto del paso, agacharse o sentarse, inclinarse al andar y la cabeza que mira
+  // El punto en el cuerpo (pies en el origen, el frente hacia -z), en la misma pose que la figura (avPose)
   vec3 d = p - P.xyz;
   float yc = cos(P.w);
   float ys = sin(P.w);
   vec3 lq = vec3(d.x * yc - d.z * ys, d.y, d.x * ys + d.z * yc);
   float dress = avDigit(code, 8.0, 8.0);
   float ghost = avIs(dress, 2.0);
-  float w = (1.0 - ghost) * min(A.y, 1.0);
-  float run = (1.0 - ghost) * clamp(A.y - 1.0, 0.0, 1.0);
-  float drop = (1.0 - ghost) * (0.3 * B.x + 0.72 * B.y) + ghost * (0.2 * B.x + 0.42 * B.y);
-  lq.y -= avHover(dress, A.w) + abs(sin(A.x)) * (0.025 + 0.03 * run) * w - drop + avLift(A, B);
-  lq.z += max(lq.y - 0.8, 0.0) * (0.07 * w + 0.12 * run + 0.25 * B.x);
-  float turn = avGlance(A, B) * smoothstep(1.34, 1.42, lq.y);
-  lq.xz = mat2(cos(turn), -sin(turn), sin(turn), cos(turn)) * lq.xz;
+  lq = avPose(lq, A, B);
   vec2 f = vec2(abs(lq.x), lq.y);
   // La cara, solo de frente: cejas, pestañas y boca del color del pelo, bien oscuro, y algo de rubor
   if (part < 0.5 && lq.y > 1.44) {
@@ -830,27 +860,21 @@ vec3 avatarAura(vec3 rd, float tHit, float pxA) {
     if (i >= uAvN) break;
     vec4 P = uAvP[i];
     vec4 A = uAvA[i];
-    float dress = avDigit(A.z, 8.0, 8.0);
+    vec4 B = uAvB[i];
+    if (fract(uTime * 0.23 + A.w * 0.37) < 0.03) continue; // parpadea cada tanto
     float c = cos(P.w);
     float s = sin(P.w);
     vec3 fw = vec3(-s, 0.0, -c);
     vec3 rt = vec3(c, 0.0, -s);
-    bool still = dress > 1.5 && dress < 2.5; // el espectro no camina: flota
-    float w = still ? 0.0 : min(A.y, 1.0);
-    float run = still ? 0.0 : clamp(A.y - 1.0, 0.0, 1.0);
-    vec4 B = uAvB[i];
-    float drop = still ? 0.2 * B.x + 0.42 * B.y : 0.3 * B.x + 0.72 * B.y; // como en avatarSdf
-    vec3 head = P.xyz + vec3(0.0, 1.555 + avHover(dress, A.w) + abs(sin(A.x)) * 0.03 * w - drop + avLift(A, B), 0.0);
-    head += fw * (0.098 + 0.755 * (0.07 * w + 0.12 * run + 0.25 * B.x));
-    // La cabeza mira a su alrededor (avGlance) y parpadea cada tanto
-    float g = avGlance(A, B);
-    vec3 hf = fw * cos(g) + rt * sin(g);
-    rt = rt * cos(g) - fw * sin(g);
-    if (fract(uTime * 0.23 + A.w * 0.37) < 0.03) continue;
-    if (dot(hf, uRo - head) <= 0.0) continue; // de espaldas no se ven
+    // Los ojos en la cabeza de la figura quieta, llevados a la pose de ahora (avUnpose) y de ahí al mundo
+    vec3 hc = avUnpose(vec3(0.0, 1.555, 0.0), A, B);
+    hc = P.xyz + rt * hc.x + vec3(0.0, hc.y, 0.0) - fw * hc.z;
     for (int e = 0; e < 2; e++) {
       if (e >= uLoops) break;
-      vec3 oe = head + rt * (e == 0 ? -0.038 : 0.038) - uRo;
+      vec3 l = avUnpose(vec3(e == 0 ? -0.038 : 0.038, 1.555, -0.098), A, B);
+      vec3 eye = P.xyz + rt * l.x + vec3(0.0, l.y, 0.0) - fw * l.z;
+      if (dot(eye - hc, uRo - eye) <= 0.0) continue; // de espaldas no se ven
+      vec3 oe = eye - uRo;
       float tp = dot(oe, rd);
       if (tp < 0.0 || tp > tHit + 0.06) continue;
       float d2 = dot(oe, oe) - tp * tp;
