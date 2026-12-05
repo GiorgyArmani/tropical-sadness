@@ -6,9 +6,10 @@ import { useLang } from "./lang"
 import { HALLACA_EVENT, HALLACA_MAKE_EVENT, unlockFeat } from "./useVisited"
 
 // Hacer una hallaca en la mesa de la navidad, paso a paso, como el diálogo de un RPG (el mismo estilo
-// que el tutorial). En los adornos se eligen los que se quieran; al amarrarla queda en la mesa de la
-// sala, donde la ven todos (Ascii3D la manda al servidor), la primera da un logro y te llevas una:
-// se equipa en la mano del avatar (onEquip, o después en el creador, "en la mano")
+// que el tutorial). El guiso se elige cocido o crudo, y en los adornos los que se quieran. Al amarrarla
+// se cuenta en la mesa de la sala, donde la ven todos (Ascii3D la manda al servidor), y te la llevas en la
+// mano a la olla de la fogata para echarla a hervir (Ascii3D avisa con un sonido cuando está lista, y ahí te la comes).
+// La primera da un logro y la puedes llevar en la mano del avatar (onEquip, o en el creador, "en la mano")
 const ADORNOS: { es: string; en: string }[] = [
   { es: "aceitunas", en: "olives" },
   { es: "pasas", en: "raisins" },
@@ -18,10 +19,10 @@ const ADORNOS: { es: string; en: string }[] = [
   { es: "huevo", en: "egg" },
 ]
 
-const STEPS: { es: string; en: string; pick?: boolean }[] = [
+const STEPS: { es: string; en: string; pick?: boolean; stew?: boolean }[] = [
   { es: "limpia una hoja de plátano con un paño húmedo, que quede brillante.", en: "wipe a plantain leaf with a damp cloth until it shines." },
   { es: "úntale la masa con onoto en el centro, bien finita y pareja.", en: "spread the annatto dough in the middle, thin and even." },
-  { es: "ponle una cucharada de guiso encima de la masa.", en: "add a spoonful of stew on top of the dough." },
+  { es: "ponle una cucharada de guiso encima de la masa. ¿cocido o crudo?", en: "add a spoonful of stew on top of the dough. cooked or raw?", stew: true },
   { es: "ahora los adornos: elige los que quieras.", en: "now the toppings: pick the ones you like.", pick: true },
   { es: "dobla la hoja sobre sí misma y envuélvela con otra hoja.", en: "fold the leaf over itself and wrap it in another leaf." },
   { es: "amárrala con pabilo, en cruz, bien apretada.", en: "tie it with string, crosswise, nice and tight." },
@@ -32,13 +33,14 @@ export default function HallacaGame({ nick, holding, onEquip, onClose }: { nick:
   const t = (es: string, eng: string) => (en ? eng : es)
   const [step, setStep] = useState(0)
   const [picked, setPicked] = useState<number[]>([])
+  const [raw, setRaw] = useState<boolean | null>(null) // el guiso: cocido o crudo (crudo hierve más tiempo)
   const done = step === STEPS.length
   const cur = STEPS[step]
   const next = () => {
     if (done) return onClose()
-    if (cur.pick && !picked.length) return
+    if ((cur.pick && !picked.length) || (cur.stew && raw === null)) return
     if (step === STEPS.length - 1) {
-      window.dispatchEvent(new Event(HALLACA_EVENT))
+      window.dispatchEvent(new CustomEvent(HALLACA_EVENT, { detail: { raw: !!raw } }))
       unlockFeat("hallaca")
     }
     setStep(step + 1)
@@ -46,7 +48,7 @@ export default function HallacaGame({ nick, holding, onEquip, onClose }: { nick:
   const toggle = (i: number) => setPicked((p) => (p.includes(i) ? p.filter((x) => x !== i) : [...p, i]))
   const list = picked.map((i) => (en ? ADORNOS[i].en : ADORNOS[i].es)).join(", ")
   // La escena 3D muestra el proceso en la mesa, en primera persona, mientras el diálogo esté abierto
-  const mask = picked.reduce((m, i) => m | (1 << i), 0)
+  const mask = picked.reduce((m, i) => m | (1 << i), 0) | (raw ? 64 : 0) // el bit 64: guiso crudo
   useEffect(() => void window.dispatchEvent(new CustomEvent(HALLACA_MAKE_EVENT, { detail: { step, mask } })), [step, mask])
   useEffect(() => () => void window.dispatchEvent(new CustomEvent(HALLACA_MAKE_EVENT, { detail: null })), [])
 
@@ -62,13 +64,22 @@ export default function HallacaGame({ nick, holding, onEquip, onClose }: { nick:
         <p aria-live="polite" className="min-h-[3.9em] leading-snug">
           {done
             ? t(
-                `¡lista, ${nick}! tu hallaca${list ? ` con ${list}` : ""} queda en la mesa para todos, y te llevas una. ${holding ? "ya la tienes en la mano." : "¿la llevas en la mano?"}`,
-                `done, ${nick}! your hallaca${list ? ` with ${list}` : ""} stays on the table for everyone, and you keep one. ${holding ? "it's in your hand now." : "carry it in your hand?"}`,
+                `¡amarrada, ${nick}! tu hallaca${list ? ` con ${list}` : ""} ya la tienes en la mano: llévala a la olla de la fogata y échala a hervir. cuando suene, está lista para comer${raw ? " (con guiso crudo tarda un poco más)" : ""}. ${holding ? "" : "¿quieres llevar una siempre en la mano del avatar?"}`,
+                `tied, ${nick}! your hallaca${list ? ` with ${list}` : ""} is in your hand: take it to the pot over the fire and drop it in. when you hear it, it's ready to eat${raw ? " (raw stew takes a bit longer)" : ""}. ${holding ? "" : "want your avatar to always carry one?"}`,
               )
             : en
               ? cur.en
               : cur.es}
         </p>
+        {cur?.stew && (
+          <div className="mt-1 flex flex-wrap gap-1.5">
+            {[false, true].map((r) => (
+              <button key={String(r)} type="button" aria-pressed={raw === r} onClick={() => setRaw(r)} className={`ts-px-btn h-7 px-2 ${raw === r ? "ts-px-btn--on" : ""}`}>
+                {r ? t("guiso crudo", "raw stew") : t("guiso cocido", "cooked stew")}
+              </button>
+            ))}
+          </div>
+        )}
         {cur?.pick && (
           <div className="mt-1 flex flex-wrap gap-1.5">
             {ADORNOS.map((a, i) => (
@@ -103,7 +114,7 @@ export default function HallacaGame({ nick, holding, onEquip, onClose }: { nick:
               type="button"
               autoFocus
               onClick={next}
-              disabled={cur?.pick && !picked.length}
+              disabled={(cur?.pick && !picked.length) || (cur?.stew && raw === null)}
               className="ts-px-btn ts-px-btn--primary h-7 gap-1.5 px-3 text-black disabled:opacity-50"
             >
               {done ? t("■ cerrar", "■ close") : step === STEPS.length - 1 ? t("amarrar", "tie it") : t("seguir", "next")}

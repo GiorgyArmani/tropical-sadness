@@ -211,6 +211,13 @@ float avDigit(float code, float base, float n) {
   return x - n * floor((x + 0.5) / n);
 }
 float avHover(float dress, float seed) { return dress > 1.5 && dress < 2.5 ? 0.3 + 0.05 * sin(uTime * 1.7 + seed) : 0.0; }
+// La esfera que envuelve a cada avatar: x la altura del centro sobre los pies, y el radio. Con alas llega más lejos
+// (medido: 1.05 m a cada lado, 0.68 m atrás y 1.98 m de alto); si flota, sube con él
+vec2 avBound(vec4 a) {
+  float w = avDigit(a.z, 64.0, 8.0);
+  float big = step(0.5, w) * step(w, 6.5); // la 7 (bufanda) no es un ala
+  return vec2(mix(1.05, 1.2, big) + avHover(avDigit(a.z, 8.0, 8.0), a.w), mix(1.3, 1.45, big));
+}
 
 // Dónde entra y sale el rayo de las esferas que envuelven a los avatares (t0, t1; t1 < t0 si no toca
 // ninguna). El pase de los avatares guarda la distancia del choque dentro de ese tramo, y la escena
@@ -220,9 +227,10 @@ vec2 avRange(vec3 rd) {
   float t1 = -1.0;
   for (int i = 0; i < MAX_AV; i++) {
     if (i >= uAvN) break;
-    vec3 oc = uRo - (uAvP[i].xyz + vec3(0.0, 1.05, 0.0));
+    vec2 bd = avBound(uAvA[i]);
+    vec3 oc = uRo - (uAvP[i].xyz + vec3(0.0, bd.x, 0.0));
     float b = dot(oc, rd);
-    float h = b * b - dot(oc, oc) + 1.69; // radio 1.3
+    float h = b * b - dot(oc, oc) + bd.y * bd.y;
     if (h < 0.0) continue;
     h = sqrt(h);
     t0 = min(t0, max(-b - h, 0.0));
@@ -677,7 +685,8 @@ vec2 avatarsMap(vec2 r, vec3 p) {
     vec4 P = uAvP[i];
     vec3 d = p - P.xyz;
     // Lejos (o detrás de algo más cerca): alcanza con la esfera que lo envuelve (alas y vuelo incluidos)
-    float bound = length(d - vec3(0.0, 1.05, 0.0)) - 1.3;
+    vec2 bd = avBound(uAvA[i]);
+    float bound = length(d - vec3(0.0, bd.x, 0.0)) - bd.y;
     if (bound > r.x) continue;
     if (bound > 0.3) { r = vec2(bound, AV_MAT + float(i)); continue; }
     float c = cos(P.w);

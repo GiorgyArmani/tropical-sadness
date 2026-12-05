@@ -231,7 +231,88 @@ export const createSfx = () => {
     } catch {}
   }
 
+  // La hallaca está lista: unas burbujas que suben y dos notas limpias de campanita (pico ~0.5; baja la radio)
+  const ready = () => {
+    const s = begin(0.75)
+    if (!s) return
+    duck(2200, 0.4)
+    try {
+      const { ctx, out, t0 } = s
+      for (let i = 0; i < 6; i++) {
+        const b = ctx.createOscillator()
+        const at = t0 + i * 0.09 + Math.random() * 0.03
+        b.frequency.setValueAtTime(300 + Math.random() * 200, at)
+        b.frequency.exponentialRampToValueAtTime(900 + Math.random() * 300, at + 0.06)
+        const g = ctx.createGain()
+        env(g, at, 0.25, 0.005, 0, 0.06)
+        b.connect(g).connect(out)
+        b.start(at)
+        b.stop(at + 0.08)
+      }
+      ;[880, 1320].forEach((f, i) => {
+        const at = t0 + 0.6 + i * 0.22
+        const o = ctx.createOscillator()
+        o.type = "sine"
+        o.frequency.value = f
+        const g = ctx.createGain()
+        const end = env(g, at, 0.6, 0.005, 0.05, 0.9)
+        o.connect(g).connect(out)
+        o.start(at)
+        o.stop(end)
+      })
+    } catch {}
+  }
+
+  // Echar la hallaca a la olla: un "plop" grave y un chapoteo corto
+  const plop = () => {
+    const s = begin(0.6)
+    if (!s) return
+    try {
+      const { ctx, buf, out, t0 } = s
+      const o = ctx.createOscillator()
+      o.frequency.setValueAtTime(420, t0)
+      o.frequency.exponentialRampToValueAtTime(110, t0 + 0.12)
+      const g = ctx.createGain()
+      env(g, t0, 0.8, 0.004, 0.02, 0.12)
+      o.connect(g).connect(out)
+      o.start(t0)
+      o.stop(t0 + 0.2)
+      const sp = hiss(ctx, buf, "highpass", 1800, 0.7)
+      env(sp.g, t0 + 0.03, 0.35, 0.01, 0.05, 0.25)
+      sp.g.connect(out)
+      sp.src.start(t0 + 0.03)
+      sp.src.stop(t0 + 0.4)
+    } catch {}
+  }
+
+  // Comer: dos mordiscos (ruido corto y grave) y un "mmm" bajito
+  const eat = () => {
+    const s = begin(0.6)
+    if (!s) return
+    duck(1200, 0.6)
+    try {
+      const { ctx, buf, out, t0 } = s
+      for (let i = 0; i < 2; i++) {
+        const bite = hiss(ctx, buf, "bandpass", 700, 1.2)
+        const at = t0 + i * 0.25
+        env(bite.g, at, 0.8, 0.004, 0.03, 0.08)
+        bite.g.connect(out)
+        bite.src.start(at)
+        bite.src.stop(at + 0.15)
+      }
+      const m = ctx.createOscillator()
+      m.type = "triangle"
+      m.frequency.setValueAtTime(180, t0 + 0.6)
+      m.frequency.linearRampToValueAtTime(150, t0 + 1.1)
+      const g = ctx.createGain()
+      const end = env(g, t0 + 0.6, 0.35, 0.06, 0.25, 0.2)
+      m.connect(g).connect(out)
+      m.start(t0 + 0.6)
+      m.stop(end)
+    } catch {}
+  }
+
   const close = () => void ac?.close()
 
-  return { unlock, scream, presence, door, close }
+  return { unlock, scream, presence, door, ready, plop, eat, close }
 }

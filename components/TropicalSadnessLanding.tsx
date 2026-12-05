@@ -279,19 +279,19 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
     return off
   }, [saved])
 
-  // Al apagar el sistema la radio se corta; al volver a encenderlo, la de quien ya tiene nombre se
-  // conecta sola (el aviso llega dentro del mismo gesto, así el navegador la deja sonar)
+  // Al apagar el sistema la radio se corta; al encenderlo se conecta sola, también para quien llega por primera vez:
+  // la ventana de entrada aparece con la radio ya sonando (el aviso llega dentro del mismo gesto, así el navegador la deja sonar)
   useEffect(() => {
     const onPower = (e: Event) => {
       if ((e as CustomEvent).detail !== true) radioRef.current?.disconnect()
-      else if (saved) {
+      else {
         tuned.current = true
         radioRef.current?.connect()
       }
     }
     window.addEventListener(POWER_EVENT, onPower)
     return () => window.removeEventListener(POWER_EVENT, onPower)
-  }, [saved])
+  }, [])
 
   // Ya se sabe si hay nombre y el aviso de encendido tiene quién lo escuche: se puede encender
   useEffect(() => {

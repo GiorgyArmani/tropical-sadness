@@ -154,6 +154,8 @@ export default function Ascii3D({
   const doorBtnRef = useRef<HTMLButtonElement>(null) // "abrir puerta", que el motor pone encima de la puerta
   const exitBtnRef = useRef<HTMLButtonElement>(null) // "volver al pasillo", sobre la puerta de cada escena
   const actionBtnRef = useRef<HTMLButtonElement>(null) // "tocar el sampler", sobre lo que se usa (camera.action)
+  const eatBtnRef = useRef<HTMLButtonElement>(null) // "echar a la olla" o "comer hallaca", sobre la olla de la navidad (camera.cook)
+  const eatRef = useRef<() => void>(() => {})
 
   useEffect(() => {
     wantRef.current = scene
@@ -192,6 +194,7 @@ export default function Ascii3D({
   // Quiénes están en tu sala, y el aviso de quién entró o salió
   const [roster, setRoster] = useState<string[]>([])
   const [rosterNote, setRosterNote] = useState("")
+  const [potReady, setPotReady] = useState(false) // el botón de la olla: echar la hallaca que se lleva, o comérsela
   // Reacciones: salen como burbuja sobre la cabeza y van a la sala, sin quedar en el chat
   const react = (text: string) => window.dispatchEvent(new CustomEvent(SAY_EVENT, { detail: text }))
   // Saludar dura un momento; bailar y celebrar siguen hasta que uno se mueve o los vuelve a tocar
@@ -390,9 +393,33 @@ export default function Ascii3D({
     }
     const onShareLoop = (e: Event) => link?.shareLoop((e as CustomEvent<Loop>).detail)
     const onPlayLoop = (e: Event) => link?.play((e as CustomEvent<string | null>).detail)
-    // Una hallaca terminada: va a la mesa de la sala; sin sala, se cuenta solo acá
+    // Una hallaca terminada: se cuenta en la mesa de la sala (sin sala, solo acá) y te la llevas en la mano
+    // hasta la olla de la fogata. Ahí la echas a hervir (con guiso crudo tarda el doble); cuando está lista
+    // suena y se come de cerca
     let myHallacas = 0
-    const onHallaca = () => void (link?.hallaca() || myHallacas++)
+    let pot: { stage: "carry" | "boil" | "ready"; raw: boolean; readyAt: number } | null = null
+    const onHallaca = (e: Event) => {
+      if (!link?.hallaca()) myHallacas++
+      pot = { stage: "carry", raw: !!(e as CustomEvent<{ raw?: boolean } | null>).detail?.raw, readyAt: 0 }
+      setPotReady(false)
+    }
+    const potNote = (text: string) => {
+      setRosterNote(text)
+      clearTimeout(noteTimer)
+      noteTimer = window.setTimeout(() => setRosterNote(""), 6000)
+    }
+    let eatShown = false
+    eatRef.current = () => {
+      if (pot?.stage === "carry") {
+        pot = { ...pot, stage: "boil", readyAt: performance.now() + (pot.raw ? 60000 : 30000) }
+        sfx.plop()
+        potNote(tr("¡al agua! espera a que suene", "in it goes! wait for the sound"))
+      } else if (pot?.stage === "ready") {
+        pot = null
+        sfx.eat()
+        potNote(tr("¡qué rica! te comiste tu hallaca", "yum! you ate your hallaca"))
+      }
+    }
     // Haciendo una hallaca (HallacaGame): el paso y los adornos. Mientras dure se mira la mesa en primera persona
     let craft: { step: number; mask: number } | null = null
     const onMake = (e: Event) => void (craft = (e as CustomEvent<{ step: number; mask: number } | null>).detail)
@@ -487,10 +514,12 @@ export default function Ascii3D({
       let c1 = -Infinity
       let r1 = -Infinity
       for (const a of list) {
-        // De frente a la cámara: la línea de los pies a la cabeza, con el ancho de las alas a cada lado
+        // De frente a la cámara: la línea de los pies a la cabeza (2.5 m: flotando, las alas llegan a ~2.45), con el
+        // ancho a cada lado. Las alas abren 1.05 m y van 0.68 m atrás: vistas de costado ocupan hasta 1.25 m
         const [x, y, z] = a.pos
         const [rx, , rz] = camera.rt
-        const ends = [y - 0.05, y + 2.25].map((h) => [camera.project([x, h, z]), camera.project([x + rx * 0.75, h, z + rz * 0.75])])
+        const half = a.look.wings > 0 && a.look.wings < 7 ? 1.3 : 0.75
+        const ends = [y - 0.05, y + 2.5].map((h) => [camera.project([x, h, z]), camera.project([x + rx * half, h, z + rz * half])])
         // Detrás de la cámara (o atravesándola) va en la capa de siempre
         if (ends.some(([q, e]) => !q || !e)) continue
         for (const [q, e] of ends) {
@@ -943,6 +972,19 @@ export default function Ascii3D({
         if (Math.hypot(d[0], d[1], d[2]) <= act.near) actAt = act.at
       }
       actionShown = pin(actionBtnRef.current, actAt, actionShown)
+      // La hallaca en la olla: avisa una vez cuando está lista; de cerca de la olla, el botón para comerla
+      if (pot?.stage === "boil" && performance.now() >= pot.readyAt) {
+        pot.stage = "ready"
+        setPotReady(true)
+        sfx.ready()
+        potNote(tr("¡tu hallaca está lista! acércate a la olla y cómetela", "your hallaca is ready! go to the pot and eat it"))
+      }
+      let eatAt: V3 | null = null
+      if (cam.cook && pot && pot.stage !== "boil" && !craft && phase.kind === "none" && !exited) {
+        const d = sub(cam.cook.at, here)
+        if (Math.hypot(d[0], d[1], d[2]) <= cam.cook.near) eatAt = cam.cook.at
+      }
+      eatShown = pin(eatBtnRef.current, eatAt, eatShown)
 
       // Los avatares del cuadro: las personas de la sala y, para probar, los bots
       const dt = fs / FPS
@@ -990,12 +1032,17 @@ export default function Ascii3D({
         dancedWith = true
         unlockFeat("bailar")
       }
-      // En tercera persona, uno mismo también (ya lejos de la cámara, para no verse desde adentro)
+      // En tercera persona, uno mismo también (ya lejos de la cámara, para no verse desde adentro). Llevando
+      // la hallaca a la olla, se ve en la mano
+      const carried = (l: Look): Look => (pot?.stage === "carry" ? { ...l, hand: 1 } : l)
       const me: Avatar[] =
         sc.avatars && cam.walk?.roam && phase.kind !== "out" && thirdK > 0.35 && thirdBack > 0.9
-          ? [{ pos: [roamPos.x, roamY, roamPos.z], yaw: charYaw, look: avatarLookRef.current ?? lookOf(nickRef.current || "anon"), walk: myWalk, phase: myPhase, seed: 0.5, crouch: crouchK, sit: sitK, emote: myEmote, emoteK }]
+          ? [{ pos: [roamPos.x, roamY, roamPos.z], yaw: charYaw, look: carried(avatarLookRef.current ?? lookOf(nickRef.current || "anon")), walk: myWalk, phase: myPhase, seed: 0.5, crouch: crouchK, sit: sitK, emote: myEmote, emoteK }]
           : []
-      const crowd: Avatar[] = me.length || people.length ? [...me, ...people, ...bots].slice(0, MAX_AVATARS) : bots
+      // Quien está parado encima de la cámara (en la mesa de las hallacas todos miran desde el mismo puesto)
+      // no se dibuja: desde adentro de su cuerpo y sus alas no se ve nada
+      const others = people.filter((o) => Math.hypot(o.pos[0] - ro[0], o.pos[2] - ro[2]) > (craft ? 1.6 : 0.7))
+      const crowd: Avatar[] = me.length || others.length ? [...me, ...others, ...bots].slice(0, MAX_AVATARS) : bots
       // Con compilación en paralelo se pregunta sin esperar; sin ella se espera una vez (la primera vez
       // que aparece alguien)
       const avp = sc.avatars && crowd.length && phase.kind !== "out" && avShaders.ready(AVATAR_PASS, !parallel) ? avShaders.get(AVATAR_PASS.id) : null
@@ -1041,6 +1088,7 @@ export default function Ascii3D({
         p.f1("uLevel", level)
         p.f1("uCount", Math.max(link?.hallacas() ?? 0, myHallacas))
         p.f1("uMake", craft ? Math.min(craft.step + 1, 6) : 0)
+        p.f1("uPot", pot?.stage === "boil" ? 1 : pot?.stage === "ready" ? 2 : 0)
         p.f1("uMakeMix", craft?.mask ?? 0)
         p.f1("uDoor", door ? door.n : -1)
         p.f1("uOpen", open)
@@ -1250,6 +1298,7 @@ export default function Ascii3D({
         // En el pasillo abre la puerta de al lado; en las demás escenas sale por su puerta
         const cam = sceneRef.current.camera
         if (cam.doors) openReq.current = true
+        else if (cam.cook && k === "e" && eatShown) eatRef.current() // de cerca de la olla: se echa la hallaca que se lleva, o se come la que está lista
         else if (cam.action && k === "e" && actionShown) calls.current.onAction?.() // de cerca, se usa
         else if (cam.exitDoor && k === "e" && exitShown) calls.current.onLeave?.() // solo frente a la puerta
       }
@@ -1366,6 +1415,15 @@ export default function Ascii3D({
         className="ts-px-btn ts-px-btn--primary ts-os pointer-events-auto z-20 h-7 gap-1.5 px-2.5 lowercase will-change-transform"
       >
         {(en ? scene.en.action : scene.camera.action?.label) ?? t("usar", "use")}
+      </button>
+      <button
+        ref={eatBtnRef}
+        type="button"
+        onClick={() => eatRef.current()}
+        style={{ position: "absolute", left: 0, top: 0, visibility: "hidden" }}
+        className="ts-px-btn ts-px-btn--primary ts-os pointer-events-auto z-20 h-7 gap-1.5 px-2.5 lowercase will-change-transform"
+      >
+        {potReady ? t("comer hallaca", "eat the hallaca") : t("echar a la olla", "put it in the pot")}
       </button>
 
       <div className={`pointer-events-none absolute z-20 flex flex-col gap-2 ${controlsClassName}`}>

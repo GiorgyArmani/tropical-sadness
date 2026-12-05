@@ -13,7 +13,9 @@ const TREE_R = 3.3 // no se pasa más cerca que esto del tronco (las ramas de ab
 const STAR_Y = 7.75
 // La mesa de las hallacas, a un costado del árbol (donde la nieve ya es lisa)
 const TABLE: [number, number, number] = [TREE[0] + 3, 0, TREE[2] + 3]
-const WORK: [number, number, number] = [-0.3, 0.797, 0.29] // el puesto para hacer una hallaca, relativo a la mesa
+const WORK: [number, number, number] = [-0.55, 0.797, 0.45] // el puesto para hacer una hallaca, relativo a la mesa
+// La fogata con la olla donde hierven las hallacas, al lado de la mesa
+const FIRE: [number, number, number] = [TABLE[0] + 2.7, 0, TABLE[2] + 0.3]
 
 const xmas = /* glsl */ `
 #define FOG 0.022
@@ -26,6 +28,7 @@ const vec3 DOOR = vec3(0.0, 0.0, -4.5);
 const vec3 TABLE = vec3(${g(TABLE[0])}, ${g(TABLE[1])}, ${g(TABLE[2])});
 // Donde se arma la hallaca que uno está haciendo (uMake), relativo a la mesa: al frente, a la izquierda
 const vec3 WORK = vec3(${g(WORK[0])}, ${g(WORK[1])}, ${g(WORK[2])});
+const vec3 FIRE = vec3(${g(FIRE[0])}, ${g(FIRE[1])}, ${g(FIRE[2])});
 
 // Colores del arcoíris para las olas de luz del árbol
 vec3 pal3(float h) { return 1.4 * (0.5 + 0.5 * cos(6.2832 * (h + vec3(0.0, 0.33, 0.67)))); }
@@ -151,22 +154,22 @@ vec2 map(vec3 p) {
     r = opU(r, vec2(max(st, abs(sx.y) - 0.06) - 0.03, 7.0));
   }
   if (rho > 14.0) r = forest(p, r);
-  // La mesa de las hallacas: hojas de plátano, la masa, la olla del guiso, el pabilo y, al frente, las
-  // que ya se hicieron en la sala (uCount, hasta 12)
+  // La mesa de las hallacas, larga, para varios: hojas de plátano, la masa, la olla del guiso, el pabilo y,
+  // al frente, las que ya se hicieron en la sala (uCount, hasta 18)
   vec3 tq = p - TABLE;
-  if (sdBox(tq - vec3(0.0, 0.5, 0.0), vec3(0.85, 0.6, 0.55)) < r.x) {
-    vec3 lg = vec3(abs(tq.x) - 0.62, tq.y - 0.38, abs(tq.z) - 0.33);
-    r = opU(r, vec2(min(sdBox(tq - vec3(0.0, 0.76, 0.0), vec3(0.7, 0.03, 0.4)), sdBox(lg, vec3(0.03, 0.38, 0.03))), 9.0));
-    r = opU(r, vec2(sdBox(tq - vec3(-0.42, 0.81, 0.05), vec3(0.2, 0.018, 0.15)) - 0.004, 10.0));
-    r = opU(r, vec2(sdEllipsoid(tq - vec3(-0.05, 0.83, -0.18), vec3(0.13, 0.06, 0.13)), 11.0));
-    vec3 oq = tq - vec3(0.38, 0.9, -0.12);
-    r = opU(r, vec2(max(length(oq.xz) - 0.14, abs(oq.y) - 0.11), 12.0));
-    vec3 pq = tq - vec3(-0.05, 0.82, 0.22);
+  if (sdBox(tq - vec3(0.0, 0.5, 0.0), vec3(1.35, 0.6, 0.8)) < r.x) {
+    vec3 lg = vec3(abs(tq.x) - 1.15, tq.y - 0.38, abs(tq.z) - 0.6);
+    r = opU(r, vec2(min(sdBox(tq - vec3(0.0, 0.76, 0.0), vec3(1.25, 0.03, 0.7)), sdBox(lg, vec3(0.035, 0.38, 0.035))), 9.0));
+    r = opU(r, vec2(sdBox(tq - vec3(-0.9, 0.81, -0.2), vec3(0.26, 0.018, 0.18)) - 0.004, 10.0));
+    r = opU(r, vec2(sdEllipsoid(tq - vec3(-0.25, 0.83, -0.38), vec3(0.17, 0.065, 0.17)), 11.0));
+    vec3 oq = tq - vec3(0.55, 0.9, -0.38);
+    r = opU(r, vec2(max(length(oq.xz) - 0.17, abs(oq.y) - 0.11), 12.0));
+    vec3 pq = tq - vec3(0.1, 0.82, -0.45);
     r = opU(r, vec2(max(length(pq.xz) - 0.045, abs(pq.y) - 0.035), 13.0));
-    vec3 hq = tq - vec3(0.17, 0.82, 0.1);
-    float hc = clamp(floor(hq.x / 0.14 + 0.5), 0.0, 3.0);
+    vec3 hq = tq - vec3(0.25, 0.82, 0.05);
+    float hc = clamp(floor(hq.x / 0.14 + 0.5), 0.0, 5.0);
     float hr = clamp(floor(hq.z / 0.12 + 0.5), 0.0, 2.0);
-    if (hr * 4.0 + hc < min(uCount, 12.0)) r = opU(r, vec2(sdBox(hq - vec3(hc * 0.14, 0.0, hr * 0.12), vec3(0.055, 0.024, 0.042)) - 0.008, 14.0));
+    if (hr * 6.0 + hc < min(uCount, 18.0)) r = opU(r, vec2(sdBox(hq - vec3(hc * 0.14, 0.0, hr * 0.12), vec3(0.055, 0.024, 0.042)) - 0.008, 14.0));
     // La que uno está haciendo, paso a paso: la hoja, la masa, el guiso (con los adornos), doblada y amarrada
     if (uMake > 0.5) {
       vec3 wq = tq - WORK;
@@ -176,6 +179,23 @@ vec2 map(vec3 p) {
         if (uMake > 2.5) r = opU(r, vec2(sdEllipsoid(wq - vec3(0.0, 0.02, 0.0), vec3(0.055, 0.022, 0.04)), 15.0));
       } else r = opU(r, vec2(sdBox(wq - vec3(0.0, 0.028, 0.0), vec3(0.085, 0.022, 0.06)) - 0.01, 16.0));
     }
+  }
+  // La fogata: un anillo de piedras, leña cruzada y la llama; encima, en un trípode, la olla donde hierven
+  // las hallacas (uPot: 1 la tuya está hirviendo, 2 ya está lista). Pocas piezas y sin
+  // ruido ni bucles: todo lo del map() se repite al compilar y esto alargaba la entrada a la sala
+  vec3 fq = p - FIRE;
+  if (length(fq - vec3(0.0, 0.9, 0.0)) < 1.6) {
+    r = opU(r, vec2(length(vec2(length(fq.xz) - 0.5, fq.y - 0.03)) - 0.09, 17.0));
+    r = opU(r, vec2(min(sdCapsule(fq, vec3(-0.35, 0.06, -0.2), vec3(0.35, 0.14, 0.2), 0.055), sdCapsule(fq, vec3(-0.3, 0.06, 0.25), vec3(0.3, 0.14, -0.25), 0.055)), 4.0));
+    r = opU(r, vec2(sdEllipsoid(fq - vec3(0.0, 0.3, 0.0), vec3(0.17, 0.26 + 0.05 * sin(uTime * 9.0), 0.17)), 18.0));
+    vec3 apex = vec3(0.0, 1.7, 0.0);
+    r = opU(r, vec2(min(sdCapsule(fq, vec3(0.72, 0.0, 0.0), apex, 0.03), min(sdCapsule(fq, vec3(-0.36, 0.0, 0.62), apex, 0.03), sdCapsule(fq, vec3(-0.36, 0.0, -0.62), apex, 0.03))), 4.0));
+    // La olla: un cilindro hueco, con el agua que hierve un poco más abajo del borde
+    vec3 pq2 = fq - vec3(0.0, 0.8, 0.0);
+    float rr = length(pq2.xz);
+    r = opU(r, vec2(max(max(rr - 0.3, abs(pq2.y) - 0.2), -max(rr - 0.27, -pq2.y - 0.15)), 19.0));
+    r = opU(r, vec2(max(rr - 0.275, pq2.y - 0.12), 20.0));
+    if (uPot > 0.5) r = opU(r, vec2(sdBox(pq2 - vec3(0.02, 0.13 + 0.012 * sin(uTime * 6.0), 0.0), vec3(0.09, 0.025, 0.065)) - 0.01, 21.0));
   }
   return r;
 }
@@ -194,6 +214,17 @@ vec3 topping(float k) {
 vec3 hallacaShade(vec3 p, vec3 n, float m, vec3 light) {
   vec3 tq = p - TABLE;
   vec3 wq = tq - WORK;
+  // La fogata y la olla
+  if (m > 20.5) {
+    // La hallaca en la olla, con su pabilo; lista, más oscura (cocida)
+    vec3 hq = p - FIRE - vec3(0.02, 0.93, 0.0);
+    float tie = step(min(abs(hq.x), abs(hq.z)), 0.008);
+    return mix(mix(vec3(0.12, 0.42, 0.14), vec3(0.08, 0.26, 0.08), step(1.5, uPot)), vec3(0.92, 0.9, 0.82), tie) * (light + 0.25);
+  }
+  if (m > 19.5) return vec3(0.55, 0.42, 0.25) * (light + 0.2) + vec3(0.9) * step(0.82, noise2(p.xz * 30.0 + uTime * 3.0)) * 0.4; // el agua que burbujea
+  if (m > 18.5) return vec3(0.16, 0.16, 0.18) * light + vec3(1.0, 0.5, 0.2) * smoothstep(0.85, 0.6, p.y - FIRE.y) * 0.25; // la olla, tiznada abajo
+  if (m > 17.5) return mix(vec3(1.6, 0.55, 0.12), vec3(1.7, 1.45, 0.9), smoothstep(0.45, 0.15, p.y - FIRE.y)); // las llamas
+  if (m > 16.5) return vec3(0.4, 0.4, 0.42) * light + vec3(0.9, 0.45, 0.15) * 0.15; // piedras
   if (m > 15.5) {
     // Doblada: la hoja con sus vetas; amarrada (uMake 6), con el pabilo en cruz
     float tie = step(5.5, uMake) * step(min(abs(wq.x), abs(wq.z)), 0.007);
@@ -201,7 +232,8 @@ vec3 hallacaShade(vec3 p, vec3 n, float m, vec3 light) {
   }
   if (m > 14.5) {
     // El guiso; desde el paso de los adornos, pepitas de los elegidos regadas encima (cada una, uno al azar)
-    vec3 c = vec3(0.6, 0.17, 0.06);
+    // Cocido, oscuro; crudo (el bit 64 de uMakeMix), la carne rosada
+    vec3 c = mod(floor(uMakeMix / 64.0), 2.0) > 0.5 ? vec3(0.78, 0.32, 0.3) : vec3(0.6, 0.17, 0.06);
     vec2 cell = floor(wq.xz / 0.014);
     if (uMake > 3.5 && uMakeMix > 0.5 && hash2(cell + 7.0) < 0.5 && length(fract(wq.xz / 0.014) - 0.5) < 0.4) {
       float k = floor(hash2(cell) * 6.0);
@@ -219,7 +251,7 @@ vec3 hallacaShade(vec3 p, vec3 n, float m, vec3 light) {
   if (m < 12.5) return n.y > 0.7 ? vec3(0.6, 0.17, 0.06) * light : vec3(0.32, 0.32, 0.35) * light; // el guiso en su olla
   if (m < 13.5) return vec3(0.92, 0.9, 0.82) * light; // pabilo
   // Hallaca amarrada: la hoja y el pabilo en cruz
-  vec2 c = fract((tq.xz - vec2(0.17, 0.1)) / vec2(0.14, 0.12) + 0.5) - 0.5;
+  vec2 c = fract((tq.xz - vec2(0.25, 0.05)) / vec2(0.14, 0.12) + 0.5) - 0.5;
   float tie = step(min(abs(c.x), abs(c.y)), 0.035);
   return mix(vec3(0.08, 0.32, 0.1), vec3(0.92, 0.9, 0.82), tie) * light;
 }
@@ -410,14 +442,20 @@ const xmasLights = ({ t }: LightCtx): LightSet => {
       orbit(2),
       { type: "directional", dir: [0.2, -1, 0.4], color: [0.35, 0.9, 0.6], intensity: 0.12, wrap: 0.5 }, // la aurora
       // Un foco sobre la mesa de las hallacas, casi blanco
-      { type: "spot", pos: [TABLE[0], 2.6, TABLE[2]], dir: [0, -1, 0], angle: 0.55, softness: 0.6, color: [0.97, 0.95, 0.9], intensity: 2.4, range: 4.5, falloff: 0.3 },
+      { type: "spot", pos: [TABLE[0], 2.6, TABLE[2]], dir: [0, -1, 0], angle: 0.75, softness: 0.6, color: [0.97, 0.95, 0.9], intensity: 2.4, range: 5, falloff: 0.3 },
+      // La fogata: una luz cálida baja que tiembla
+      { type: "point", pos: [FIRE[0], 0.45, FIRE[2]], color: [1, 0.8, 0.6], intensity: 1.5 * (0.85 + 0.15 * Math.sin(t * 9) * Math.sin(t * 5.3)), range: 5, falloff: 0.4, wrap: 0.3 },
     ],
   }
 }
 
-// La altura del piso: plano (la nieve sube y baja poco) menos alrededor del árbol, que no se atraviesa
+// La altura del piso: plano (la nieve sube y baja poco) menos alrededor del árbol, la mesa y la fogata, que no se atraviesan
 const xmasFloor = (px: number, pz: number) =>
-  Math.hypot(px - TREE[0], pz - TREE[2]) < TREE_R || (Math.abs(px - TABLE[0]) < 0.85 && Math.abs(pz - TABLE[2]) < 0.55) ? null : 0
+  Math.hypot(px - TREE[0], pz - TREE[2]) < TREE_R ||
+  (Math.abs(px - TABLE[0]) < 1.45 && Math.abs(pz - TABLE[2]) < 0.9) ||
+  Math.hypot(px - FIRE[0], pz - FIRE[2]) < 0.9
+    ? null
+    : 0
 
 export const XMAS: Scene3D = {
   id: "navidad",
@@ -451,12 +489,14 @@ export const XMAS: Scene3D = {
       roam: { center: [TREE[0], TREE[2]], radius: 12, floor: xmasFloor },
     },
     exitDoor: { at: [0, 1.0, -4.5], facing: [0, 0, -1] },
-    // Haciéndola, de pie frente al puesto mirando las manos (el borde de la mesa no deja pasar de z -12.45)
+    // Haciéndola, de pie frente al puesto mirando las manos (el borde de la mesa no deja pasar de z -12.1)
     action: {
       at: [TABLE[0], 1.15, TABLE[2]],
       near: 2.2,
       label: "hacer una hallaca",
-      view: { at: [TABLE[0] + WORK[0], TABLE[2] + 0.9], look: [TABLE[0] + WORK[0], WORK[1] + 0.02, TABLE[2] + WORK[2]], fov: 50 },
+      view: { at: [TABLE[0] + WORK[0], TABLE[2] + 1.15], look: [TABLE[0] + WORK[0], WORK[1] + 0.02, TABLE[2] + WORK[2]], fov: 50 },
     },
+    // La olla de la fogata: la hallaca que hierve ahí se come de cerca cuando está lista
+    cook: { at: [FIRE[0], 1.35, FIRE[2]], near: 2.2 },
   },
 }
