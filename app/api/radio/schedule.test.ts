@@ -2,7 +2,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 // @ts-ignore: node --experimental-strip-types necesita la extensión .ts
-import { buildDay, onAir, DAY, type Track, type Kind } from "./schedule.ts"
+import { buildDay, onAir, ANCHOR, DAY, GAP, type Track, type Kind } from "./schedule.ts"
 
 const mk = (kind: Kind, n: number, dur: number): Track[] =>
   Array.from({ length: n }, (_, i) => ({ key: `${kind}/${i}.mp3`, kind, dur, title: `${kind} ${i}`, artist: "" }))
@@ -25,6 +25,30 @@ test("el mismo día da la misma lista y cubre las 24 horas sin huecos", () => {
   // Nunca dos temas iguales seguidos dentro de un mazo
   const songs = a.filter((s) => s.track.kind === "song").map((s) => s.track.key)
   assert.equal(new Set(songs.slice(0, 40)).size, 40)
+})
+
+test("nada se repite antes de su separación, tampoco al pasar la medianoche", () => {
+  // Tamaño del catálogo real a diciembre de 2026
+  const real = [...mk("song", 241, 218), ...mk("cortina", 3, 14), ...mk("publicidad", 1, 8), ...mk("skit", 8, 143), ...mk("entrevista", 1, 304)]
+  const d = ANCHOR + 5
+  const slots = [d, d + 1].flatMap((day) => buildDay(real, day).map((s) => ({ ...s, at: day * DAY + s.start })))
+  const last = new Map<string, number>()
+  for (const s of slots) {
+    const prev = last.get(s.track.key)
+    // Las piezas de una tanda se eligen al empezarla: pueden arrancar unos minutos después
+    if (prev !== undefined && s.track.kind !== "cortina") assert.ok(s.at - prev >= GAP[s.track.kind] - 600, `${s.track.key} a ${s.at - prev} s`)
+    last.set(s.track.key, s.at)
+  }
+  // En cualquier visita de una hora suenan publicidad y programas (skit o entrevista)
+  const maxGap = (kinds: Kind[]) => {
+    const at = slots.filter((s) => kinds.includes(s.track.kind)).map((s) => s.at)
+    return Math.max(...at.slice(1).map((x, i) => x - at[i]))
+  }
+  assert.ok(maxGap(["publicidad"]) < 3600, `publicidad cada ${maxGap(["publicidad"])} s`)
+  assert.ok(maxGap(["skit", "entrevista"]) < 3600, `programas cada ${maxGap(["skit", "entrevista"])} s`)
+  // Es determinista sin importar desde dónde se pida: armar el día d+1 desde cero da lo mismo
+  const before = slots.filter((s) => s.at >= (d + 1) * DAY).map((s) => s.track.key)
+  assert.deepEqual(buildDay([...real], d + 1).map((s) => s.track.key), before)
 })
 
 test("onAir ubica el instante dentro del tema y corta a la medianoche", () => {

@@ -26,56 +26,100 @@ const rand = (seed: number) => () => {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296
 }
 
-export function buildDay(tracks: Track[], day: number): Slot[] {
-  const rng = rand(day)
+// Separación mínima, en segundos, entre dos pasadas de la misma pieza. Una publicidad, un skit o una entrevista que
+// sonó hace poco se salta; si no queda nada para la tanda, no hay tanda. Así, con pocas piezas hay menos tandas en vez
+// de la misma cuña a cada rato. Temas y cortinas nunca se saltan: si nada cumple la separación, suena el siguiente del mazo
+// La gente entra un rato: importa que en una visita suene de todo, no cuántas veces al día
+export const GAP: Record<Kind, number> = { song: 4 * 3600, cortina: 60, publicidad: 1800, skit: 3600, entrevista: 3600 }
+const ALWAYS: Kind[] = ["song", "cortina"]
+
+// Desde este día la programación es continua: los mazos y lo que sonó pasan de un día al siguiente, así lo que cerró
+// anoche no abre hoy. Los días anteriores (solo en pruebas) se arman sueltos
+export const ANCHOR = Date.UTC(2026, 11, 1) / 1000 / DAY
+
+type State = { rng: () => number; decks: Map<Kind, Track[]>; last: Map<string, number>; sinceBreak: number; sinceTalk: number }
+const fresh = (seed: number): State => ({ rng: rand(seed), decks: new Map(), last: new Map(), sinceBreak: 0, sinceTalk: 0 })
+
+function playDay(tracks: Track[], day: number, st: State): Slot[] {
+  const { rng } = st
   // Un mazo barajado por tipo: no se repite nada hasta agotar el mazo
-  const decks = new Map<Kind, Track[]>()
-  const draw = (kind: Kind) => {
-    let deck = decks.get(kind)
+  const draw = (kind: Kind, at: number) => {
+    let deck = st.decks.get(kind)
     if (!deck?.length) {
       deck = tracks.filter((t) => t.kind === kind)
       for (let i = deck.length - 1; i > 0; i--) {
         const j = Math.floor(rng() * (i + 1))
         ;[deck[i], deck[j]] = [deck[j], deck[i]]
       }
-      decks.set(kind, deck)
+      st.decks.set(kind, deck)
     }
-    return deck.pop()
+    // El siguiente del mazo que no sonó hace poco (también cubre el rebarajado: lo último del mazo viejo queda fuera)
+    let i = deck.findLastIndex((x) => at - (st.last.get(x.key) ?? -Infinity) >= GAP[kind])
+    if (i < 0 && ALWAYS.includes(kind)) i = deck.length - 1
+    if (i < 0) return undefined
+    const track = deck.splice(i, 1)[0]
+    st.last.set(track.key, at)
+    return track
   }
 
   const out: Slot[] = []
+  const base = day * DAY
   let t = 0
-  const add = (kind: Kind) => {
-    const track = draw(kind)
-    if (!track) return false
+  const play = (track: Track | undefined) => {
+    if (!track || t >= DAY) return // pasada la medianoche ya toca la lista del día siguiente
     out.push({ track, start: t })
     t += track.dur
-    return true
   }
 
-  let sinceBreak = 0
-  let sinceTalk = 0
   while (t < DAY) {
     const t0 = t
-    add("song")
-    sinceBreak++
-    sinceTalk++
-    if (sinceBreak >= 3 && rng() < 0.6) {
-      // Pausa cada 3 o 4 temas: publicidades y un skit o una entrevista, cada pieza entre cortinas
-      // (cortina, publicidad, cortina, skit, cortina) para que la cortina sirva de transición
-      sinceBreak = 0
-      const pause: Kind[] = ["publicidad"]
-      if (rng() < 0.5) pause.push("publicidad")
-      if (sinceTalk >= 8) {
-        pause.push("entrevista")
-        sinceTalk = 0
-      } else if (rng() < 0.5) pause.push("skit")
-      add("cortina")
-      for (const k of pause) if (add(k)) add("cortina")
-    } else if (rng() < 0.4) add("cortina") // en los tramos de solo música, a veces una cortina entre temas
+    play(draw("song", base + t))
+    st.sinceBreak++
+    st.sinceTalk++
+    if (t >= DAY) break
+    // Pausa cada 3 o 4 temas: publicidades y un skit o una entrevista, lo que esté disponible
+    const pause: Track[] = []
+    if (st.sinceBreak >= 3 && rng() < 0.8) {
+      const take = (k: Kind) => {
+        const x = draw(k, base + t)
+        if (x) pause.push(x)
+        return !!x
+      }
+      take("publicidad")
+      if (rng() < 0.5) take("publicidad")
+      if (st.sinceTalk >= 8 && take("entrevista")) st.sinceTalk = 0
+      else if (!pause.length || rng() < 0.5) take("skit") // sin publicidad disponible, la tanda la llena un skit
+    }
+    if (pause.length) {
+      // Cada pieza entre cortinas (cortina, publicidad, cortina, skit, cortina) para que la cortina sirva de transición
+      st.sinceBreak = 0
+      play(draw("cortina", base + t))
+      for (const x of pause) {
+        play(x)
+        play(draw("cortina", base + t))
+      }
+    } else if (rng() < 0.4) play(draw("cortina", base + t)) // en los tramos de solo música, a veces una cortina entre temas
     if (t === t0) break // catálogo vacío
   }
   return out
+}
+
+// El día se arma siguiendo la cadena desde ANCHOR; se recuerda dónde quedó para no rehacerla en cada pedido.
+// shortcut: el primer pedido tras arrancar o cambiar el catálogo recorre todos los días desde ANCHOR (~1 ms por día);
+// si un día pesa, mover ANCHOR más adelante
+let memo: { tracks: Track[]; from: number; next: number; st: State; days: Map<number, Slot[]> } | null = null
+
+export function buildDay(tracks: Track[], day: number): Slot[] {
+  const from = Math.min(day, ANCHOR)
+  if (!memo || memo.tracks !== tracks || memo.from !== from || (day < memo.next && !memo.days.has(day))) {
+    memo = { tracks, from, next: from, st: fresh(from), days: new Map() }
+  }
+  while (memo.next <= day) {
+    memo.days.set(memo.next, playDay(tracks, memo.next, memo.st))
+    memo.days.delete(memo.next - 3)
+    memo.next++
+  }
+  return memo.days.get(day)!
 }
 
 // Lo que suena en este instante. El último del día se corta a la medianoche, cuando arranca la lista siguiente
