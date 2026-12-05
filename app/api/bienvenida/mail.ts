@@ -39,7 +39,7 @@ export const welcomeMail = (nick: string, site: string) => ({
 <tr><td bgcolor="#8a2bb0" style="background:#8a2bb0;background-image:linear-gradient(90deg,#2a1670,#8a2bb0 55%,#e8479f)">
 <table ${TABLE} width="100%"><tr>
 <td width="24" style="padding:4px 0 4px 6px"><img src="cid:${CID.icon}" width="16" height="16" alt="" style="display:block;border:0"></td>
-<td style="padding:3px 6px;${FONT};color:#ffffff;font-weight:bold">bienvenida</td>
+<td style="padding:3px 6px;${FONT};color:#ffffff;font-weight:bold">Tropicks FM</td>
 <td width="24" align="right" style="padding:4px 5px 4px 0">
 <table ${TABLE} bgcolor="#c9c5d6" style="background:#c9c5d6;border:1px solid;border-color:#ffffff #17122b #17122b #ffffff"><tr>
 <td width="14" height="12" align="center" style="font-family:'Courier New',monospace;font-size:11px;line-height:12px;font-weight:bold;color:#14101f">x</td>

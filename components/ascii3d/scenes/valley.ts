@@ -28,10 +28,10 @@ const floorH = (x: number, z: number) => {
   const r = x - rX(z)
   return vY(z) + 0.004 * dx * dx - 0.6 * Math.max(0, 1 - (r * r) / (RIVER_W * RIVER_W))
 }
-// El piso, o null donde no se pasa: el río, las colinas y la puerta
+// El piso, o null donde no se pasa: las colinas y la puerta. El río se cruza por el cauce, con el agua a las rodillas
 const valleyFloor = (x: number, z: number): number | null => {
   if (z > Z_BOTTOM || z < Z_TOP) return null
-  if (Math.abs(x - vX(z)) > WALK_W || Math.abs(x - rX(z)) < RIVER_W) return null
+  if (Math.abs(x - vX(z)) > WALK_W) return null
   if (Math.abs(x - vX(DOOR_Z)) < 0.75 && Math.abs(z - DOOR_Z) < 0.3) return null
   return floorH(x, z)
 }

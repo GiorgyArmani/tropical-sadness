@@ -10,7 +10,7 @@ import { KIND_BY_FOLDER, onAir, type Track } from "./schedule"
 
 const s3 = radioClient()
 
-type Entry = { key: string; dur: number; title?: string; artist?: string }
+type Entry = { key: string; dur: number; title?: string; artist?: string; added?: number; removed?: number }
 
 let cache: { at: number; tracks: Track[] } | null = null
 const loadTracks = async (client: S3Client) => {
@@ -19,7 +19,7 @@ const loadTracks = async (client: S3Client) => {
   const list: Entry[] = JSON.parse((await res.Body?.transformToString()) ?? "[]")
   const tracks = list.flatMap((e): Track[] => {
     const kind = KIND_BY_FOLDER[e.key.split("/")[0]]
-    return kind && e.dur > 0 ? [{ key: e.key, kind, dur: e.dur, title: e.title ?? "", artist: e.artist ?? "" }] : []
+    return kind && e.dur > 0 ? [{ key: e.key, kind, dur: e.dur, title: e.title ?? "", artist: e.artist ?? "", added: e.added, removed: e.removed }] : []
   })
   cache = { at: Date.now(), tracks }
   return tracks

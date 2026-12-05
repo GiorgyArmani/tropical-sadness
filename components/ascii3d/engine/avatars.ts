@@ -37,7 +37,8 @@ export type Look = {
   cloth: number
   hairColor: number
   glow: number
-  hand?: number // lo que lleva en la mano (0 nada, 1 hallaca, 2 vela, 3 coco, 4 farol): la hallaca se hace en la navidad, lo demás se encuentra en su sala
+  hand?: number // lo que lleva en la mano (0 nada, 1 hallaca, 2 vela, 3 coco, 4 farol, 5 porro): la hallaca se hace en la navidad, lo demás se encuentra en su sala
+  face?: number // en la cara (0 nada, 1 máscara de hockey con hojas pintadas, 2 la máscara y matas de hojas en los hombros)
 }
 
 export const LOOK_PARTS = {
@@ -47,7 +48,8 @@ export const LOOK_PARTS = {
   wings: ["sin alas", "plumas", "dragón", "de luz", "hada", "espinas", "capa", "bufanda"],
   crown: ["nada", "aureola", "cuernos", "caído", "cuernos finos", "orejas de elfo", "gorro navideño", "astas de reno"],
   tail: ["sin cola", "cola"],
-  hand: ["nada", "hallaca", "vela", "coco", "farol"],
+  hand: ["nada", "hallaca", "vela", "coco", "farol", "porro"],
+  face: ["nada", "máscara", "máscara y hojas"],
 } as const
 
 type Swatch = { name: string; rgb: V3 }
@@ -95,6 +97,7 @@ export const LOOK_LIMITS: Record<keyof Look, number> = {
   crown: LOOK_PARTS.crown.length,
   tail: LOOK_PARTS.tail.length,
   hand: LOOK_PARTS.hand.length,
+  face: LOOK_PARTS.face.length,
   skin: LOOK_COLORS.skin.length,
   cloth: LOOK_COLORS.cloth.length,
   hairColor: LOOK_COLORS.hairColor.length,
@@ -147,7 +150,7 @@ export const cleanLook = (v: unknown): Look | null => {
   if (!v || typeof v !== "object") return null
   const out = {} as Look
   for (const k of KEYS) {
-    const x = (v as Record<string, unknown>)[k] ?? (k === "hand" ? 0 : undefined) // los avatares de antes no traen la mano
+    const x = (v as Record<string, unknown>)[k] ?? (k === "hand" || k === "face" ? 0 : undefined) // los avatares de antes no traen la mano ni la cara
     if (!Number.isInteger(x) || (x as number) < 0 || (x as number) >= LOOK_LIMITS[k]) return null
     out[k] = x as number
   }
@@ -171,7 +174,7 @@ export const lookOf = (nick: string) => {
 }
 
 // Las partes en un solo número para el shader (avDigit lo desarma)
-const lookCode = (l: Look) => l.hair + 8 * l.dress + 64 * l.wings + 512 * l.crown + 4096 * l.tail + 8192 * l.body + 65536 * (l.hand ?? 0)
+const lookCode = (l: Look) => l.hair + 8 * l.dress + 64 * l.wings + 512 * l.crown + 4096 * l.tail + 8192 * l.body + 65536 * (l.hand ?? 0) + 524288 * (l.face ?? 0)
 
 export type Avatar = {
   pos: V3 // los pies (en el piso, aunque flote)
@@ -366,6 +369,7 @@ vec2 avatarSdf(vec3 q, vec4 a, vec4 b) {
   float tail = avDigit(code, 4096.0, 2.0);
   float body = avDigit(code, 8192.0, 8.0) / 4.0; // la complexión, de fina (0) a ancha (1): las medidas se mezclan con ella
   float item = avDigit(code, 65536.0, 8.0); // lo que lleva en la mano derecha (ver LOOK_PARTS.hand)
+  float face = avDigit(code, 524288.0, 4.0); // la máscara (y las hojas en los hombros)
   float ghost = avIs(dress, 2.0); // el espectro no camina: flota y se deshace en bruma
   float pants = avIs(dress, 3.0);
   float skirt = avIs(dress, 4.0);
@@ -402,6 +406,7 @@ vec2 avatarSdf(vec3 q, vec4 a, vec4 b) {
   float hull = sdCapsule(q, vec3(0.0, 0.25, -0.05), vec3(0.0, 1.62, 0.0), 0.36);
   hull = min(hull, sdCapsule(q, vec3(0.0, 0.14, -0.62), vec3(0.0, 0.14, 0.45), 0.25)); // los pies: corriendo van lejos, sentado van adelante
   hull = min(hull, length(q - vec3(0.06, 0.6, 0.36)) - 0.24 + (1.0 - tail) * 10.0);
+  hull = min(hull, sdCapsule(q, vec3(0.0, 0.5, 0.0), vec3(0.0, 2.3, 0.0), 0.5) + (1.0 - avIs(item, 5.0)) * 10.0); // el humo del porro sube alto
   if (hull > 0.1) r = vec2(hull, 0.0);
   else {
     // Cabeza grande con la barbilla en punta, y cuello fino
@@ -432,6 +437,10 @@ vec2 avatarSdf(vec3 q, vec4 a, vec4 b) {
     wr = mix(wr, vec3(0.2, 1.4 + 0.18 * pump, -0.12), dance);
     elb = mix(elb, vec3(0.25, 1.5, 0.0), cheer);
     wr = mix(wr, vec3(0.32, 1.8, -0.02), cheer);
+    // Con el porro, el brazo derecho lo levanta adelante como una antorcha (salvo en un gesto)
+    float torch = avIs(item, 5.0) * step(side, 0.0) * (1.0 - clamp(wave + dance + cheer, 0.0, 1.0));
+    elb = mix(elb, vec3(0.21, 1.07, -0.06), torch);
+    wr = mix(wr, vec3(0.2, 1.2, -0.2), torch);
     float arms = min(avTaper(m, sh, elb, mix(0.034, 0.04, body), mix(0.026, 0.031, body)), avTaper(m, elb, wr, mix(0.025, 0.03, body), mix(0.018, 0.022, body)));
     skin = min(skin, sdEllipsoid(m - wr - vec3(0.004, -0.045, 0.0), vec3(0.018, 0.045, 0.03)));
     // Lo que lleva en la mano derecha (x > 0). La hallaca: hoja verde amarrada en cruz con pabilo
@@ -454,6 +463,15 @@ vec2 avatarSdf(vec3 q, vec4 a, vec4 b) {
     frame = min(frame, sdCapsule(m, wr, wr + vec3(0.0, -0.1, -0.02), 0.006));
     avU(r, frame + fOff, 5.0);
     avU(r, length(fc) - 0.032 + fOff, 4.0);
+    // El porro gigante, como una antorcha: cono de papel con la punta abajo, la brasa arriba y el humo
+    // que sube ondulando
+    float pOff = (1.0 - avIs(item, 5.0) * rh) * 10.0;
+    vec3 ptop = wr + vec3(0.0, 0.24, -0.03);
+    avU(r, avTaper(m, wr + vec3(0.0, -0.26, -0.02), ptop, 0.012, 0.06) + pOff, 6.0);
+    avU(r, avTaper(m, wr + vec3(0.0, -0.26, -0.02), wr + vec3(0.0, -0.17, -0.02), 0.013, 0.024) + pOff, 8.0); // el filtro
+    avU(r, sdEllipsoid(m - ptop - vec3(0.0, 0.012, 0.0), vec3(0.058, 0.026, 0.058)) + pOff, 4.0);
+    vec3 sm = m - vec3(sin(m.y * 14.0 - uTime * 3.0 + a.w) * 0.05 * clamp((m.y - ptop.y) * 3.0, 0.0, 1.0), 0.0, 0.0);
+    avU(r, avTaper(sm, ptop + vec3(0.0, 0.03, 0.0), ptop + vec3(0.0, 0.55, 0.04), 0.022, 0.006) * 0.6 + pOff, 6.0); // gris en avatarShade
 
     // Piernas largas: muslo, rodilla, pantorrilla y tobillo (el espectro no tiene)
     vec3 knee = vec3(mix(0.07, 0.08, body), 0.48 + 0.05 * lift, -0.11 * ms - 0.06 * lift);
@@ -537,6 +555,14 @@ vec2 avatarSdf(vec3 q, vec4 a, vec4 b) {
     avU(r, pauld, 5.0);
     avU(r, shoe, 6.0 * pants + 5.0 * skirt);
     avU(r, glow, 4.0);
+    // La máscara de hockey: una cáscara delante de la cara (las hojas, los ojos y los agujeros se pintan en
+    // avatarShade). Con la 2, matas de hojas en los hombros
+    float mask = max(abs(sdEllipsoid(q - vec3(0.0, 1.56, 0.0), vec3(0.11, 0.142, 0.126))) - 0.006, q.z + 0.02);
+    avU(r, mask + (1.0 - step(0.5, face)) * 10.0, 6.0);
+    vec3 lc = m - sh - vec3(0.025, 0.035, 0.0);
+    float la = atan(lc.z, lc.x) * 6.0;
+    float lb = atan(lc.y, length(lc.xz)) * 5.0;
+    avU(r, (length(lc) - 0.06 - 0.035 * pow(abs(sin(la) * sin(lb)), 2.0)) * 0.6 + (1.0 - avIs(face, 2.0)) * 10.0, 9.0);
 
     // Cabeza: cuernos (demonio, caído), cuernos finos en media luna (como Kardashian 666), orejas de
     // elfo (como Softwave) y aureola (ángel; rota si es caído)
@@ -819,6 +845,25 @@ vec3 avatarShade(vec3 p, vec3 n, vec3 rd, float m) {
     base = mix(base, vec3(0.95, 0.5, 0.55), blush * 0.3);
     base = mix(base, H.rgb * 0.2, ink * 0.85);
   }
+  // La máscara: hojas de marihuana en la frente y los cachetes, los ojos rasgados y seis agujeros
+  if (part > 5.5 && part < 6.5 && avDigit(code, 524288.0, 4.0) > 0.5 && lq.y > 1.42 && lq.z < -0.04) {
+    float ink = 0.0;
+    for (int k = 0; k < 3; k++) {
+      if (k >= uLoops) break;
+      vec2 c = k == 0 ? vec2(0.0, 1.63) : vec2(0.056, 1.515);
+      vec2 v = (vec2(k == 0 ? lq.x : f.x, lq.y) - c) / (k == 0 ? 0.045 : 0.034);
+      float ang = atan(v.x, v.y);
+      float leaf = step(length(v), pow(abs(cos(ang * 3.5)), 3.0) * (1.0 - 0.35 * abs(ang))) * step(abs(ang), 2.1);
+      leaf = max(leaf, step(abs(v.x), 0.07) * step(v.y, 0.0) * step(-0.45, v.y)); // el tallito
+      ink = max(ink, leaf);
+    }
+    ink = max(ink, step(length((f - vec2(0.042, 1.568)) / vec2(0.022, 0.009)), 1.0)); // los ojos
+    vec2 hole = vec2(f.x - 0.009, mod(lq.y - 1.462, 0.014) - 0.007);
+    ink = max(ink, step(length(hole), 0.0042) * step(lq.y, 1.504) * step(1.46, lq.y));
+    base = mix(vec3(0.92, 0.9, 0.84), vec3(0.06, 0.06, 0.05), ink);
+  }
+  // El humo del porro (blanco como el papel en avatarSdf): gris, arriba de la brasa y al costado de la cabeza
+  if (part > 5.5 && part < 6.5 && avIs(avDigit(code, 65536.0, 8.0), 5.0) > 0.5 && lq.y > 1.47 && f.x > 0.13) base = vec3(0.5, 0.5, 0.52);
   // El pelo: mechones a lo largo y el aro de brillo del anime en la coronilla
   if (part > 1.5 && part < 2.5) {
     float strand = 0.5 + 0.5 * sin(atan(lq.x, lq.z) * 26.0 + sin(lq.y * 9.0) * 1.5);

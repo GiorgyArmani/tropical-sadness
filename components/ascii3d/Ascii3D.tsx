@@ -24,7 +24,7 @@ import { createBots, stepBots } from "./bots"
 import { SAY_EVENT, SAY_MAX, drawBubble, sayAlpha, sayLife, type Said } from "./bubbles"
 import { createRoomLink } from "./net"
 import { PLAY_LOOP_EVENT, SHARE_LOOP_EVENT, type Loop } from "../sampler/shared"
-import { HALLACA_EVENT, unlockFeat } from "../useVisited"
+import { HALLACA_EVENT, HALLACA_MAKE_EVENT, unlockFeat } from "../useVisited"
 import { useLang } from "../lang"
 import { createShaderCache, fullscreenTriangle } from "./engine/shader"
 import { AVATAR_PASS, buildAvatarShader, buildShader } from "./world"
@@ -393,6 +393,9 @@ export default function Ascii3D({
     // Una hallaca terminada: va a la mesa de la sala; sin sala, se cuenta solo acá
     let myHallacas = 0
     const onHallaca = () => void (link?.hallaca() || myHallacas++)
+    // Haciendo una hallaca (HallacaGame): el paso y los adornos. Mientras dure se mira la mesa en primera persona
+    let craft: { step: number; mask: number } | null = null
+    const onMake = (e: Event) => void (craft = (e as CustomEvent<{ step: number; mask: number } | null>).detail)
     let rosterRoom = "" // la sala de la lista (al cambiar, los que ya estaban no se anuncian)
     let rosterKey = ""
     let rosterPrev: string[] = []
@@ -403,6 +406,7 @@ export default function Ascii3D({
     let myStep = 0
     let myWalk = 0
     let thirdK = 0 // 0 primera persona, 1 tercera (suavizado)
+    let craftK = 0 // cuánto se mira lo que se está haciendo (camera.action.view), suavizado
     let thirdBack = THIRD_BACK // a cuántos metros está la cámara en tercera (se acerca de golpe, se aleja despacio)
     let charYaw = 0 // hacia dónde mira el avatar propio (en tercera persona la cámara orbita sin girarlo)
     let myPhase = 0 // el paso del avatar propio (radianes)
@@ -691,6 +695,19 @@ export default function Ascii3D({
             }
             roamY += ((floor(nx, nz) ?? here) - roamY) * ease(0.3)
           }
+          // Usando algo con vista propia (la hallaca): se para frente a eso, sin caminar, y mira lo que hace
+          const view = craft ? cam.action?.view : undefined
+          if (view) {
+            roamRef.current = 0
+            nx = roamPos.x + (view.at[0] - roamPos.x) * ease(0.1)
+            nz = roamPos.z + (view.at[1] - roamPos.z) * ease(0.1)
+            const dx = view.look[0] - view.at[0]
+            const dz = view.look[2] - view.at[1]
+            const w = camera.want
+            w.yaw += ((((Math.atan2(-dx, -dz) - w.yaw + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI
+            w.pitch = Math.atan2(roamY + cam.target[1] - view.look[1], Math.hypot(dx, dz))
+          }
+          craftK += ((view ? 1 : 0) - craftK) * ease(0.08)
           walk += Math.hypot(nx - roamPos.x, nz - roamPos.z) // para el balanceo del paso
           // Corriendo, cada zancada cubre más: el paso no se acelera tanto como la velocidad
           myPhase += (Math.hypot(nx - roamPos.x, nz - roamPos.z) * STRIDE) / (1 + 0.5 * Math.max(myWalk - 1, 0))
@@ -703,7 +720,7 @@ export default function Ascii3D({
           // Tercera persona, como en un MMORPG: la cámara orbita alrededor del avatar (arrastrando se lo
           // ve de costado o de frente) y el avatar gira hacia donde apunta la cámara solo al caminar. Si
           // atrás no hay dónde pararse (una pared, un escalón alto) la cámara se acerca
-          thirdK += ((thirdRef.current ? 1 : 0) - thirdK) * ease(0.08)
+          thirdK += ((thirdRef.current && !view ? 1 : 0) - thirdK) * ease(0.08)
           if (thirdK < 0.01 || Math.abs(stepM) > 0.002) {
             const turn = ((((face - charYaw + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI
             charYaw += thirdK < 0.01 ? turn : turn * ease(0.15)
@@ -741,7 +758,8 @@ export default function Ascii3D({
             ]
             for (let k = 0; k < 3; k++) eye[k] += (orbit[k] - eye[k]) * thirdK
           }
-          camera.firstPerson(eye, face, tilt, cam.walk.fov * (1 + (Math.min(viewRef.current, 1.25) - 1) * steady))
+          const fov = cam.walk.fov * (1 + (Math.min(viewRef.current, 1.25) - 1) * steady)
+          camera.firstPerson(eye, face, tilt, fov + ((cam.action?.view?.fov ?? fov) - fov) * craftK)
           if (roam.exitAt) {
             const left = Math.hypot(roamPos.x - roam.exitAt[0], roamPos.z - roam.exitAt[1]) - (roam.exitR ?? 2)
             if (cam.walk.flash) staticAmt = Math.max(staticAmt, clamp(1 - left / cam.walk.flash, 0, 1))
@@ -1022,6 +1040,8 @@ export default function Ascii3D({
         p.f1("uFlash", sky.flash)
         p.f1("uLevel", level)
         p.f1("uCount", Math.max(link?.hallacas() ?? 0, myHallacas))
+        p.f1("uMake", craft ? Math.min(craft.step + 1, 6) : 0)
+        p.f1("uMakeMix", craft?.mask ?? 0)
         p.f1("uDoor", door ? door.n : -1)
         p.f1("uOpen", open)
         p.f4("uScare", sp[0], sp[1], sp[2], scareW)
@@ -1253,6 +1273,7 @@ export default function Ascii3D({
     window.addEventListener(SHARE_LOOP_EVENT, onShareLoop)
     window.addEventListener(PLAY_LOOP_EVENT, onPlayLoop)
     window.addEventListener(HALLACA_EVENT, onHallaca)
+    window.addEventListener(HALLACA_MAKE_EVENT, onMake)
 
     resize()
     window.addEventListener("resize", resize)
@@ -1270,6 +1291,7 @@ export default function Ascii3D({
       window.removeEventListener(SHARE_LOOP_EVENT, onShareLoop)
       window.removeEventListener(PLAY_LOOP_EVENT, onPlayLoop)
       window.removeEventListener(HALLACA_EVENT, onHallaca)
+      window.removeEventListener(HALLACA_MAKE_EVENT, onMake)
       window.removeEventListener("touchend", sfx.unlock, { capture: true })
       document.removeEventListener("gesturestart", noGesture)
       layer.removeEventListener("pointerdown", onDown)

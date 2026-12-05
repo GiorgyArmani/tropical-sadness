@@ -26,15 +26,23 @@ const fromName = (key) => {
 }
 
 // Lista el bucket, mide solo lo nuevo o cambiado (compara el ETag con el radio.json anterior) y guarda radio.json.
-// Lo borrado del bucket sale de la lista
+// Cada audio lleva cuándo entró (added) y lo borrado queda marcado con cuándo salió (removed), sin sacarlo de la lista:
+// así la programación ya armada (schedule.ts) no cambia hacia atrás y la radio no salta al subir o borrar algo
 export async function syncManifest(client, log = console.log) {
   const old = new Map()
+  const byKey = new Map()
+  let hadList = false
   try {
     const res = await client.send(new GetObjectCommand({ Bucket, Key: "radio.json" }))
-    for (const e of JSON.parse(await res.Body.transformToString())) old.set(e.key + e.etag, e)
+    for (const e of JSON.parse(await res.Body.transformToString())) {
+      old.set(e.key + e.etag, e)
+      byKey.set(e.key, e)
+    }
+    hadList = true
   } catch {
     log("sin radio.json previo: se mide todo")
   }
+  const now = Date.now()
 
   const objects = []
   for await (const page of paginateListObjectsV2({ client }, { Bucket })) {
@@ -45,7 +53,10 @@ export async function syncManifest(client, log = console.log) {
   let fresh = 0
   const measure = async (o) => {
     const prev = old.get(o.Key + o.ETag)
-    if (prev) return out.push(prev)
+    if (prev && !prev.removed) return out.push(prev)
+    // Reemplazado (mismo nombre) conserva su lugar; lo nuevo entra ahora. En la primera lista todo está desde siempre
+    const was = byKey.get(o.Key)
+    const added = was && !was.removed ? was.added : hadList ? now : undefined
     try {
       const { Body } = await client.send(new GetObjectCommand({ Bucket, Key: o.Key }))
       const meta = await parseStream(Body, { path: o.Key, size: o.Size }, { duration: true })
@@ -59,6 +70,7 @@ export async function syncManifest(client, log = console.log) {
         dur: Math.round(dur * 1000) / 1000,
         title: meta.common.title || guess.title,
         artist: meta.common.artist || guess.artist,
+        ...(added === undefined ? {} : { added }),
       })
     } catch (e) {
       log(`  ✗ ${o.Key}: ${e.message}`)
@@ -74,10 +86,14 @@ export async function syncManifest(client, log = console.log) {
     }),
   )
 
+  // Lo que ya no está en el bucket queda, marcado con cuándo salió
+  const present = new Set(objects.map((o) => o.Key))
+  for (const e of byKey.values()) if (!present.has(e.key)) out.push(e.removed ? e : { ...e, removed: now })
+
   out.sort((a, b) => a.key.localeCompare(b.key))
   await client.send(new PutObjectCommand({ Bucket, Key: "radio.json", Body: JSON.stringify(out), ContentType: "application/json" }))
 
   const byFolder = {}
-  for (const e of out) byFolder[e.key.split("/")[0]] = (byFolder[e.key.split("/")[0]] ?? 0) + 1
+  for (const e of out) if (!e.removed) byFolder[e.key.split("/")[0]] = (byFolder[e.key.split("/")[0]] ?? 0) + 1
   return { total: out.length, audios: objects.length, fresh, byFolder }
 }

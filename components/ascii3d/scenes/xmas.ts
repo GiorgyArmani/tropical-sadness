@@ -13,6 +13,7 @@ const TREE_R = 3.3 // no se pasa más cerca que esto del tronco (las ramas de ab
 const STAR_Y = 7.75
 // La mesa de las hallacas, a un costado del árbol (donde la nieve ya es lisa)
 const TABLE: [number, number, number] = [TREE[0] + 3, 0, TREE[2] + 3]
+const WORK: [number, number, number] = [-0.3, 0.797, 0.29] // el puesto para hacer una hallaca, relativo a la mesa
 
 const xmas = /* glsl */ `
 #define FOG 0.022
@@ -23,6 +24,8 @@ const vec3 TREE = vec3(${g(TREE[0])}, ${g(TREE[1])}, ${g(TREE[2])});
 const vec3 STAR = vec3(${g(TREE[0])}, ${g(STAR_Y)}, ${g(TREE[2])});
 const vec3 DOOR = vec3(0.0, 0.0, -4.5);
 const vec3 TABLE = vec3(${g(TABLE[0])}, ${g(TABLE[1])}, ${g(TABLE[2])});
+// Donde se arma la hallaca que uno está haciendo (uMake), relativo a la mesa: al frente, a la izquierda
+const vec3 WORK = vec3(${g(WORK[0])}, ${g(WORK[1])}, ${g(WORK[2])});
 
 // Colores del arcoíris para las olas de luz del árbol
 vec3 pal3(float h) { return 1.4 * (0.5 + 0.5 * cos(6.2832 * (h + vec3(0.0, 0.33, 0.67)))); }
@@ -164,13 +167,52 @@ vec2 map(vec3 p) {
     float hc = clamp(floor(hq.x / 0.14 + 0.5), 0.0, 3.0);
     float hr = clamp(floor(hq.z / 0.12 + 0.5), 0.0, 2.0);
     if (hr * 4.0 + hc < min(uCount, 12.0)) r = opU(r, vec2(sdBox(hq - vec3(hc * 0.14, 0.0, hr * 0.12), vec3(0.055, 0.024, 0.042)) - 0.008, 14.0));
+    // La que uno está haciendo, paso a paso: la hoja, la masa, el guiso (con los adornos), doblada y amarrada
+    if (uMake > 0.5) {
+      vec3 wq = tq - WORK;
+      if (uMake < 4.5) {
+        r = opU(r, vec2(sdBox(wq, vec3(0.15, 0.004, 0.1)) - 0.002, 10.0));
+        if (uMake > 1.5) r = opU(r, vec2(sdEllipsoid(wq - vec3(0.0, 0.008, 0.0), vec3(0.1, 0.01, 0.065)), 11.0));
+        if (uMake > 2.5) r = opU(r, vec2(sdEllipsoid(wq - vec3(0.0, 0.02, 0.0), vec3(0.055, 0.022, 0.04)), 15.0));
+      } else r = opU(r, vec2(sdBox(wq - vec3(0.0, 0.028, 0.0), vec3(0.085, 0.022, 0.06)) - 0.01, 16.0));
+    }
   }
   return r;
+}
+
+// Los adornos, en el orden de HallacaGame: aceitunas, pasas, alcaparras, pimentón, cebolla, huevo
+vec3 topping(float k) {
+  if (k < 0.5) return vec3(0.3, 0.42, 0.08);
+  if (k < 1.5) return vec3(0.22, 0.08, 0.14);
+  if (k < 2.5) return vec3(0.45, 0.55, 0.25);
+  if (k < 3.5) return vec3(0.9, 0.12, 0.08);
+  if (k < 4.5) return vec3(0.92, 0.88, 0.78);
+  return vec3(1.0, 0.85, 0.3);
 }
 
 // Los colores de la mesa de las hallacas
 vec3 hallacaShade(vec3 p, vec3 n, float m, vec3 light) {
   vec3 tq = p - TABLE;
+  vec3 wq = tq - WORK;
+  if (m > 15.5) {
+    // Doblada: la hoja con sus vetas; amarrada (uMake 6), con el pabilo en cruz
+    float tie = step(5.5, uMake) * step(min(abs(wq.x), abs(wq.z)), 0.007);
+    return mix(vec3(0.1, 0.4, 0.13) * (0.85 + 0.15 * sin(wq.x * 120.0)), vec3(0.92, 0.9, 0.82), tie) * light;
+  }
+  if (m > 14.5) {
+    // El guiso; desde el paso de los adornos, pepitas de los elegidos regadas encima (cada una, uno al azar)
+    vec3 c = vec3(0.6, 0.17, 0.06);
+    vec2 cell = floor(wq.xz / 0.014);
+    if (uMake > 3.5 && uMakeMix > 0.5 && hash2(cell + 7.0) < 0.5 && length(fract(wq.xz / 0.014) - 0.5) < 0.4) {
+      float k = floor(hash2(cell) * 6.0);
+      for (int i = 0; i < 6; i++) {
+        if (mod(floor(uMakeMix / exp2(k)), 2.0) > 0.5) break;
+        k = mod(k + 1.0, 6.0);
+      }
+      c = topping(k);
+    }
+    return c * light;
+  }
   if (m < 9.5) return vec3(0.42, 0.27, 0.15) * light; // madera
   if (m < 10.5) return vec3(0.1, 0.42, 0.14) * (0.8 + 0.2 * sin(tq.x * 90.0)) * light; // hojas, con sus vetas
   if (m < 11.5) return vec3(1.0, 0.72, 0.28) * light; // masa con onoto
@@ -409,6 +451,12 @@ export const XMAS: Scene3D = {
       roam: { center: [TREE[0], TREE[2]], radius: 12, floor: xmasFloor },
     },
     exitDoor: { at: [0, 1.0, -4.5], facing: [0, 0, -1] },
-    action: { at: [TABLE[0], 1.15, TABLE[2]], near: 2.2, label: "hacer una hallaca" },
+    // Haciéndola, de pie frente al puesto mirando las manos (el borde de la mesa no deja pasar de z -12.45)
+    action: {
+      at: [TABLE[0], 1.15, TABLE[2]],
+      near: 2.2,
+      label: "hacer una hallaca",
+      view: { at: [TABLE[0] + WORK[0], TABLE[2] + 0.9], look: [TABLE[0] + WORK[0], WORK[1] + 0.02, TABLE[2] + WORK[2]], fov: 50 },
+    },
   },
 }

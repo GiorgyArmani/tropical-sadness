@@ -403,7 +403,7 @@ export const FOG: Scene3D = {
     clip: 1e4,
     pitchRange: [-1.2, 1.2],
     walk: {
-      drift: 0.35,
+      drift: 0,
       loop: 75,
       fov: 72,
       flash: 4,

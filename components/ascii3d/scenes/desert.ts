@@ -27,8 +27,17 @@ const BLOCKS: [number, number, number, number][] = [
   [-3, -23, 0.9, 2.2],
 ]
 
-// La altura del piso en (x, z), o null donde no se pasa: el obelisco, los bloques y la puerta
+// Las tres pirámides: x, y, z de la base (hundida en la arena), medio lado y alto. La grande tiene la punta dorada
+const PYRAMIDS: [number, number, number, number, number][] = [
+  [8, -1.5, -62, 24, 30],
+  [-32, -1.5, -50, 15, 19],
+  [-52, -1.5, -28, 8, 10],
+]
+
+// La altura del piso en (x, z), o null donde no se pasa: las pirámides (se llega hasta la base), el obelisco,
+// los bloques y la puerta
 const desertFloor = (x: number, z: number): number | null => {
+  if (PYRAMIDS.some(([px, , pz, b]) => Math.max(Math.abs(x - px), Math.abs(z - pz)) < b + 0.4)) return null
   if (Math.hypot(x - OBELISK[0], z - OBELISK[1]) < 0.9) return null
   if (BLOCKS.some(([bx, bz, s]) => Math.hypot(x - bx, z - bz) < s * 1.3)) return null
   if (Math.abs(x - DOOR[0]) < 0.75 && Math.abs(z - DOOR[1]) < 0.3) return null
@@ -53,12 +62,7 @@ float pyramid(vec3 p, vec3 c, float b, float h) {
   return max((m * h + q.y * b - h * b) / sqrt(h * h + b * b), -q.y);
 }
 // Las tres pirámides: xyz la base (hundida en la arena), w medio lado; alto aparte
-const vec4 PY0 = vec4(8.0, -1.5, -62.0, 24.0);
-const vec4 PY1 = vec4(-32.0, -1.5, -50.0, 15.0);
-const vec4 PY2 = vec4(-52.0, -1.5, -28.0, 8.0);
-const float PH0 = 30.0;
-const float PH1 = 19.0;
-const float PH2 = 10.0;
+${PYRAMIDS.map(([x, y, z, b, h], i) => `const vec4 PY${i} = vec4(${g(x)}, ${g(y)}, ${g(z)}, ${g(b)});\nconst float PH${i} = ${g(h)};`).join("\n")}
 const vec3 OBE = vec3(${g(OBELISK[0])}, ${g(duneH(OBELISK[0], OBELISK[1]) - 0.4)}, ${g(OBELISK[1])});
 const vec3 DOOR = vec3(${g(DOOR[0])}, ${g(duneH(DOOR[0], DOOR[1]))}, ${g(DOOR[1])});
 
@@ -186,7 +190,7 @@ export const DESERT: Scene3D = {
     frame: 1.4,
     clip: 1e4,
     pitchRange: [-1.2, 1.2],
-    walk: { drift: 0, loop: 30, fov: 72, flash: 2, start: 6, roam: { center: [0, -8], radius: 24, floor: desertFloor } },
+    walk: { drift: 0, loop: 30, fov: 72, flash: 2, start: 6, roam: { center: [-12, -32], radius: 50, floor: desertFloor } },
     exitDoor: { at: [DOOR[0], duneH(DOOR[0], DOOR[1]) + 0.8, DOOR[1]], facing: [0, 0, -1] },
   },
 }

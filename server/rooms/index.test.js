@@ -52,7 +52,7 @@ test("salas", async (t) => {
     a.send({ t: "p", x: 1, y: 0, z: -5, yaw: 0.5, walk: 2, pose: 1 }) // corriendo y agachado
     const j = await b.next((m) => m.t === "join" && m.id === wa.id)
     assert.equal(j.nick, "ana")
-    assert.deepEqual(j.look, { ...look, hand: 0 }) // un avatar de antes (sin mano) llega con la mano vacía
+    assert.deepEqual(j.look, { ...look, hand: 0, face: 0 }) // un avatar de antes (sin mano ni cara) llega con las dos vacías
     const s = await b.next((m) => m.t === "s" && m.p.some((r) => r[0] === wa.id))
     assert.deepEqual(s.p.find((r) => r[0] === wa.id), [wa.id, 1, 0, -5, 0.5, 2, 1])
     a.ws.close()
@@ -153,10 +153,12 @@ test("limpieza de datos", () => {
   assert.equal(cleanPos({ x: 0, y: 0, z: 0, yaw: 0, walk: 0, pose: 4 }).pose, 4) // baila
   assert.equal(cleanPos({ x: 0, y: 0, z: 0, yaw: 0, walk: 0, pose: 2.5 }).pose, 0)
   const ok = { body: 1, hair: 3, dress: 3, wings: 3, crown: 3, tail: 1, skin: 4, cloth: 5, hairColor: 5, glow: 5 }
-  assert.deepEqual(cleanLook({ ...ok, extra: "x" }), { ...ok, hand: 0 })
+  assert.deepEqual(cleanLook({ ...ok, extra: "x" }), { ...ok, hand: 0, face: 0 })
   assert.equal(cleanLook({ ...ok, hand: 1 })?.hand, 1) // con la hallaca en la mano
   assert.equal(cleanLook({ ...ok, hand: 4 })?.hand, 4) // el farol de la orilla
-  assert.equal(cleanLook({ ...ok, hand: 5 }), null)
+  assert.equal(cleanLook({ ...ok, hand: 5, face: 2 })?.face, 2) // el porro y la máscara con hojas
+  assert.equal(cleanLook({ ...ok, hand: 6 }), null)
+  assert.equal(cleanLook({ ...ok, face: 3 }), null)
   assert.equal(cleanLook({ ...ok, wings: 8 }), null)
   assert.equal(cleanLook({ ...ok, body: 4 })?.body, 4) // complexión ancha
   assert.equal(cleanLook({ ...ok, body: 5 }), null)

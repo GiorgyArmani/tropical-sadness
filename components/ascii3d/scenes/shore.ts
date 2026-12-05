@@ -251,7 +251,7 @@ export const SHORE: Scene3D = {
     clip: 1e4,
     pitchRange: [-1.2, 1.2],
     // Plano redondo por la orilla; al meterse al agua negra del final, la estática te devuelve al pasillo
-    walk: { drift: 0.3, loop: 22, fov: 72, flash: 3, start: 3, roam: { center: [0, -3], radius: 13, floor: shoreFloor, exitAt: [0, -15], exitR: 2.5 } },
+    walk: { drift: 0, loop: 22, fov: 72, flash: 3, start: 3, roam: { center: [0, -3], radius: 13, floor: shoreFloor, exitAt: [0, -15], exitR: 2.5 } },
     exitDoor: { at: [0, 1.0, 6.5], facing: [0, 0, -1] },
   },
 }

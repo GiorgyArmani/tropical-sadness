@@ -59,6 +59,9 @@ export const FEATS = [
   { id: "hallaca", es: "hiciste tu primera hallaca", en: "you made your first hallaca" },
 ]
 export const HALLACA_EVENT = "ts-hallaca" // se terminó una hallaca en la mesa de la navidad (Ascii3D la manda a la sala)
+// Se está haciendo una hallaca: detail { step, mask } (el paso del diálogo y los adornos elegidos, un bit cada uno), null al cerrar.
+// Ascii3D la muestra en la mesa en primera persona
+export const HALLACA_MAKE_EVENT = "ts-hallaca-hace"
 export const FEAT_EVENT = "ts-logro"
 export const unlockFeat = (id: string) => {
   if (unlockRoom(id)) window.dispatchEvent(new CustomEvent(FEAT_EVENT, { detail: id }))

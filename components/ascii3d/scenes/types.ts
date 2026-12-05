@@ -31,7 +31,7 @@ export type Scene3D = {
   exposure?: number // cuánta luz recibe el ASCII (1 por defecto)
   outdoor?: boolean // al aire libre: le llueve encima (si tiene clima)
   particles?: "snow" | "fireflies" | "ash" // partículas ASCII por delante, como la lluvia (nieve, luciérnagas, ceniza)
-  weather?: boolean // el clima real de la ubicación (nubes, lluvia, niebla, tormenta): solo la isla y el cementerio
+  weather?: boolean // el clima real de la ubicación (nubes, lluvia, niebla, tormenta): la isla, el cementerio y rancho grande
   saturation?: number // cuánto color pasa al ASCII (0 gris, 1 todo; 0.5 por defecto)
   grade?: number // cuánto se tiñe con la paleta de la isla (0.45 por defecto)
   detail?: AsciiDetail // "fine" (por defecto): más escalones de luz y trazos donde la luz cambia; "classic": como antes
@@ -80,7 +80,8 @@ export type Scene3D = {
     exitDoor?: { at: [number, number, number]; facing?: [number, number, number] }
     // Algo que se usa en la escena (el sampler del estudio): al acercarse a menos de near metros
     // aparece un botón con label encima de at; tocarlo (o la E) llama a onAction
-    action?: { at: [number, number, number]; near: number; label: string }
+    // view: mientras se usa (la hallaca), se para en at (x, z) mirando look en primera persona, con fov si se da
+    action?: { at: [number, number, number]; near: number; label: string; view?: { at: [number, number]; look: [number, number, number]; fov?: number } }
     yawRange?: [number, number]
     pitchRange: [number, number]
   }

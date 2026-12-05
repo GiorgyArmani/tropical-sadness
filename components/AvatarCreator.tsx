@@ -28,6 +28,7 @@ const PART_LABELS: Record<keyof typeof LOOK_PARTS, string> = {
   crown: "cabeza",
   tail: "cola",
   hand: "en la mano",
+  face: "cara",
 }
 const COLOR_LABELS: Record<keyof typeof LOOK_COLORS, string> = {
   skin: "piel",
@@ -46,11 +47,11 @@ const PRESET_ICONS: Record<string, OsIconName> = {
 type Part = keyof typeof LOOK_PARTS
 // Las casillas de equipo a los lados de la figura, como en el inventario de un RPG
 const SLOTS_LEFT: Part[] = ["crown", "hair", "dress", "body"]
-const SLOTS_RIGHT: Part[] = ["wings", "hand", "tail"]
+const SLOTS_RIGHT: Part[] = ["wings", "hand", "face", "tail"]
 // El color que se elige junto con cada parte (la paleta va arriba de sus casillas)
 const PART_COLOR: Partial<Record<Part, keyof typeof LOOK_COLORS>> = { body: "skin", hair: "hairColor", dress: "cloth", wings: "glow" }
 // En estas la primera opción es "nada": su casilla se ve vacía
-const EMPTY_FIRST: Part[] = ["wings", "crown", "tail", "hand"]
+const EMPTY_FIRST: Part[] = ["wings", "crown", "tail", "hand", "face"]
 // La rejilla siempre trae casillas de sobra, como una mochila; en el celular, solo dos filas
 const GRID = 18
 const GRID_PHONE = 12
@@ -60,6 +61,7 @@ const HAND_FROM: Record<number, { id: string; hint: string }> = {
   2: { id: "cementerio", hint: "hay una vela esperándote en el cementerio. encuéntralo." },
   3: { id: "isla", hint: "en la isla caen cocos. encuéntrala." },
   4: { id: "orilla", hint: "un farol alumbra la orilla. encuéntrala." },
+  5: { id: "rancho", hint: "algo humea en la neblina de rancho grande. encuéntralo." },
 }
 const css = (c: readonly number[]) => `rgb(${c.map((v) => Math.round(v * 255)).join(",")})`
 

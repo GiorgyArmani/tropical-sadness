@@ -1,9 +1,9 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import PixelIcon from "./PixelIcon"
 import { useLang } from "./lang"
-import { HALLACA_EVENT, unlockFeat } from "./useVisited"
+import { HALLACA_EVENT, HALLACA_MAKE_EVENT, unlockFeat } from "./useVisited"
 
 // Hacer una hallaca en la mesa de la navidad, paso a paso, como el diálogo de un RPG (el mismo estilo
 // que el tutorial). En los adornos se eligen los que se quieran; al amarrarla queda en la mesa de la
@@ -45,6 +45,10 @@ export default function HallacaGame({ nick, holding, onEquip, onClose }: { nick:
   }
   const toggle = (i: number) => setPicked((p) => (p.includes(i) ? p.filter((x) => x !== i) : [...p, i]))
   const list = picked.map((i) => (en ? ADORNOS[i].en : ADORNOS[i].es)).join(", ")
+  // La escena 3D muestra el proceso en la mesa, en primera persona, mientras el diálogo esté abierto
+  const mask = picked.reduce((m, i) => m | (1 << i), 0)
+  useEffect(() => void window.dispatchEvent(new CustomEvent(HALLACA_MAKE_EVENT, { detail: { step, mask } })), [step, mask])
+  useEffect(() => () => void window.dispatchEvent(new CustomEvent(HALLACA_MAKE_EVENT, { detail: null })), [])
 
   return (
     <div

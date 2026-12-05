@@ -53,6 +53,28 @@ test("nada se repite antes de su separación, tampoco al pasar la medianoche", (
   assert.deepEqual(buildDay([...real], d + 1).map((s) => s.track.key), before)
 })
 
+test("subir o borrar algo no cambia lo que ya sonó ni lo que suena", () => {
+  const base = [...mk("song", 241, 218), ...mk("cortina", 3, 14), ...mk("publicidad", 1, 8), ...mk("skit", 8, 143), ...mk("entrevista", 1, 304)]
+  const now = Date.UTC(2026, 11, 9, 20, 0, 0) // 4 p. m. en Venezuela
+  const day = Math.floor((now / 1000 - 4 * 3600) / DAY)
+  const sec = now / 1000 - 4 * 3600 - day * DAY
+  const before = buildDay(base, day).map((s) => [s.track.key, s.start])
+  // Llegan skits y un tema nuevos, y se borra un skit, todo en este momento
+  const upd = [
+    ...base.map((x) => (x.key === "skit/3.mp3" ? { ...x, removed: now } : x)),
+    ...mk("skit", 12, 140).slice(8).map((x) => ({ ...x, added: now })),
+    { ...mk("song", 242, 200)[241], added: now },
+  ]
+  const after = buildDay(upd, day).map((s) => [s.track.key, s.start])
+  const cut = (l: (string | number)[][]) => l.filter((s) => (s[1] as number) <= sec + 600)
+  assert.deepEqual(cut(after), cut(before)) // lo que sonó, lo que suena y los próximos 10 minutos, iguales
+  assert.equal(onAir(upd, now)!.track.key, onAir(base, now)!.track.key)
+  // Después sí entran: los skits nuevos suenan hoy, y el borrado ya no
+  const later = buildDay(upd, day).filter((s) => s.start > sec + 600)
+  assert.ok(later.some((s) => /skit\/(8|9|10|11)\.mp3/.test(s.track.key)), "entran los skits nuevos")
+  assert.ok(!later.some((s) => s.track.key === "skit/3.mp3"), "el borrado no vuelve")
+})
+
 test("onAir ubica el instante dentro del tema y corta a la medianoche", () => {
   const now = Date.UTC(2026, 11, 5, 18, 0, 0)
   const air = onAir(tracks, now)!

@@ -177,7 +177,7 @@ export const STAIRS: Scene3D = {
     clip: 1e4,
     pitchRange: [-1.2, 1.2],
     walk: {
-      drift: 0.2,
+      drift: 0,
       loop: 1,
       fov: 70,
       flash: 1.5,

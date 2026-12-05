@@ -3,7 +3,8 @@
 // Es determinista: el mismo día y el mismo catálogo dan la misma lista, así todos oyen lo mismo.
 
 export type Kind = "song" | "cortina" | "publicidad" | "skit" | "entrevista"
-export type Track = { key: string; kind: Kind; dur: number; title: string; artist: string }
+// added / removed: cuándo entró y cuándo salió del bucket (ms, de radio.json); sin added, está desde siempre
+export type Track = { key: string; kind: Kind; dur: number; title: string; artist: string; added?: number; removed?: number }
 export type Slot = { track: Track; start: number } // start: segundos desde la medianoche
 
 // Carpeta del bucket -> tipo
@@ -38,16 +39,30 @@ const ALWAYS: Kind[] = ["song", "cortina"]
 // anoche no abre hoy. Los días anteriores (solo en pruebas) se arman sueltos
 export const ANCHOR = Date.UTC(2026, 11, 1) / 1000 / DAY
 
-type State = { rng: () => number; decks: Map<Kind, Track[]>; last: Map<string, number>; sinceBreak: number; sinceTalk: number }
-const fresh = (seed: number): State => ({ rng: rand(seed), decks: new Map(), last: new Map(), sinceBreak: 0, sinceTalk: 0 })
+// Subir o borrar algo no cambia lo que ya sonó ni lo que suena: una pieza cuenta solo desde READY segundos después de
+// subirla (más que la caché de 5 min de route.ts, así todos los servidores ya la conocen) y hasta que se borra.
+// Lo nuevo se mete en su mazo, en un lugar al azar, en cuanto está lista
+const READY = 600
+const sec = (ms: number) => ms / 1000 + VE_OFFSET // al reloj de la radio
+const readyAt = (x: Track) => (x.added === undefined ? -Infinity : sec(x.added) + READY)
+const live = (x: Track, at: number) => readyAt(x) <= at && (x.removed === undefined || at < sec(x.removed))
 
-function playDay(tracks: Track[], day: number, st: State): Slot[] {
+type State = { rng: () => number; decks: Map<Kind, Track[]>; last: Map<string, number>; sinceBreak: number; sinceTalk: number; nx: number }
+const fresh = (seed: number): State => ({ rng: rand(seed), decks: new Map(), last: new Map(), sinceBreak: 0, sinceTalk: 0, nx: 0 }) // nx: el próximo de newcomers por entrar
+
+function playDay(tracks: Track[], newcomers: Track[], day: number, st: State): Slot[] {
   const { rng } = st
   // Un mazo barajado por tipo: no se repite nada hasta agotar el mazo
   const draw = (kind: Kind, at: number) => {
+    // Lo que quedó listo desde la última vez entra al mazo de su tipo (si no hay mazo, entra al barajar)
+    for (; st.nx < newcomers.length && readyAt(newcomers[st.nx]) <= at; st.nx++) {
+      const d = st.decks.get(newcomers[st.nx].kind)
+      d?.splice(Math.floor(rng() * (d.length + 1)), 0, newcomers[st.nx])
+    }
+    const ok = (x: Track) => live(x, at)
     let deck = st.decks.get(kind)
-    if (!deck?.length) {
-      deck = tracks.filter((t) => t.kind === kind)
+    if (!deck?.some(ok)) {
+      deck = tracks.filter((t) => t.kind === kind && ok(t))
       for (let i = deck.length - 1; i > 0; i--) {
         const j = Math.floor(rng() * (i + 1))
         ;[deck[i], deck[j]] = [deck[j], deck[i]]
@@ -55,9 +70,9 @@ function playDay(tracks: Track[], day: number, st: State): Slot[] {
       st.decks.set(kind, deck)
     }
     // El siguiente del mazo que no sonó hace poco (también cubre el rebarajado: lo último del mazo viejo queda fuera)
-    let i = deck.findLastIndex((x) => at - (st.last.get(x.key) ?? -Infinity) >= GAP[kind])
+    let i = deck.findLastIndex((x) => ok(x) && at - (st.last.get(x.key) ?? -Infinity) >= GAP[kind])
     const ago = (x: Track) => st.last.get(x.key) ?? -Infinity
-    if (i < 0 && ALWAYS.includes(kind)) i = deck.reduce((best, x, j) => (ago(x) < ago(deck[best]) ? j : best), deck.length - 1)
+    if (i < 0 && ALWAYS.includes(kind)) i = deck.reduce((best, x, j) => (ok(x) && (best < 0 || ago(x) < ago(deck[best])) ? j : best), -1)
     if (i < 0) return undefined
     const track = deck.splice(i, 1)[0]
     st.last.set(track.key, at)
@@ -109,15 +124,16 @@ function playDay(tracks: Track[], day: number, st: State): Slot[] {
 // El día se arma siguiendo la cadena desde ANCHOR; se recuerda dónde quedó para no rehacerla en cada pedido.
 // shortcut: el primer pedido tras arrancar o cambiar el catálogo recorre todos los días desde ANCHOR (~1 ms por día);
 // si un día pesa, mover ANCHOR más adelante
-let memo: { tracks: Track[]; from: number; next: number; st: State; days: Map<number, Slot[]> } | null = null
+let memo: { tracks: Track[]; newcomers: Track[]; from: number; next: number; st: State; days: Map<number, Slot[]> } | null = null
 
 export function buildDay(tracks: Track[], day: number): Slot[] {
   const from = Math.min(day, ANCHOR)
   if (!memo || memo.tracks !== tracks || memo.from !== from || (day < memo.next && !memo.days.has(day))) {
-    memo = { tracks, from, next: from, st: fresh(from), days: new Map() }
+    const newcomers = tracks.filter((x) => x.added !== undefined).sort((a, b) => readyAt(a) - readyAt(b) || a.key.localeCompare(b.key))
+    memo = { tracks, newcomers, from, next: from, st: fresh(from), days: new Map() }
   }
   while (memo.next <= day) {
-    memo.days.set(memo.next, playDay(tracks, memo.next, memo.st))
+    memo.days.set(memo.next, playDay(tracks, memo.newcomers, memo.next, memo.st))
     memo.days.delete(memo.next - 3)
     memo.next++
   }
