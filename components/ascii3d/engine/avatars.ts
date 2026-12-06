@@ -44,7 +44,7 @@ export type Look = {
 export const LOOK_PARTS = {
   body: ["fina", "ligera", "media", "fuerte", "ancha"], // la complexión: las medidas se mezclan entre los extremos
   hair: ["largo", "corto", "moño", "velo", "coletas", "melena"],
-  dress: ["vestido", "túnica", "espectro", "pantalón", "falda"],
+  dress: ["vestido", "túnica", "espectro", "pantalón", "falda", "túnica 革命"], // la última es el regalo del inmail (inmailData.ts)
   wings: ["sin alas", "plumas", "dragón", "de luz", "hada", "espinas", "capa", "bufanda"],
   crown: ["nada", "aureola", "cuernos", "caído", "cuernos finos", "orejas de elfo", "gorro navideño", "astas de reno"],
   tail: ["sin cola", "cola"],
@@ -159,7 +159,8 @@ export const cleanLook = (v: unknown): Look | null => {
 
 export const randomLook = (rand: () => number = Math.random): Look => {
   const out = {} as Look
-  for (const k of KEYS) out[k] = Math.floor(rand() * LOOK_LIMITS[k])
+  // La túnica 革命 (la última ropa) es un regalo: no sale al azar (así los avatares por nick quedan como estaban)
+  for (const k of KEYS) out[k] = Math.floor(rand() * (k === "dress" ? LOOK_LIMITS.dress - 1 : LOOK_LIMITS[k]))
   return out
 }
 
@@ -209,6 +210,15 @@ uniform vec4 uAvSun; // el sol fijo de la escena (xyz), si lo tiene (w = 1)
 float avDigit(float code, float base, float n) {
   float x = floor((code + 0.5) / base);
   return x - n * floor((x + 0.5) / n);
+}
+// Los kanjis 革 (k 0) y 命 (k 1) en 8x8: uv de 0 a 1, y hacia abajo. Cada fila es un byte, el bit alto a la izquierda
+float avKanji(vec2 uv, float k) {
+  if (uv.x < 0.0 || uv.x >= 1.0 || uv.y < 0.0 || uv.y >= 1.0) return 0.0;
+  float r = floor(uv.y * 8.0);
+  vec4 a = k < 0.5 ? vec4(66.0, 255.0, 66.0, 126.0) : vec4(24.0, 36.0, 195.0, 60.0);
+  vec4 b = k < 0.5 ? vec4(90.0, 126.0, 255.0, 24.0) : vec4(238.0, 170.0, 234.0, 8.0);
+  float row = r < 4.0 ? dot(a, vec4(equal(vec4(r), vec4(0.0, 1.0, 2.0, 3.0)))) : dot(b, vec4(equal(vec4(r - 4.0), vec4(0.0, 1.0, 2.0, 3.0))));
+  return mod(floor(row / exp2(7.0 - floor(uv.x * 8.0))), 2.0);
 }
 float avHover(float dress, float seed) { return dress > 1.5 && dress < 2.5 ? 0.3 + 0.05 * sin(uTime * 1.7 + seed) : 0.0; }
 // La esfera que envuelve a cada avatar: x la altura del centro sobre los pies, y el radio. Con alas llega más lejos
@@ -502,7 +512,7 @@ vec2 avatarSdf(vec3 q, vec4 a, vec4 b) {
     // Abajo, un solo cono con el largo y el vuelo de cada ropa: vestido corto acampanado, túnica hasta
     // los pies, espectro que se afina y se mece como humo, falda plisada corta (el pantalón no lleva)
     float isDress = avIs(dress, 0.0);
-    float isRobe = avIs(dress, 1.0);
+    float isRobe = avIs(dress, 1.0) + avIs(dress, 5.0); // la túnica 革命 tiene el corte de la túnica, sin hombreras
     float cy = 0.8 * isDress + 0.55 * isRobe + 0.6 * ghost + 0.84 * skirt + 0.8 * pants;
     float ch = 0.21 * isDress + 0.46 * isRobe + 0.42 * ghost + 0.16 * skirt + 0.1 * pants;
     float r1 = 0.27 * isDress + 0.22 * isRobe + (0.04 + 0.16 * sit + 0.06 * crouch) * ghost + 0.2 * skirt + 0.1 * pants;
@@ -886,9 +896,17 @@ vec3 avatarShade(vec3 p, vec3 n, vec3 rd, float m) {
     float pleat = 0.5 + 0.5 * sin(atan(lq.z, lq.x) * 12.0 + lq.y * 2.0);
     base *= 1.0 - 0.25 * below * (1.0 - pleat);
     base *= 1.0 - 0.12 * exp(-pow((lq.y - 1.0) / 0.05, 2.0)) * (0.5 + 0.5 * sin(lq.y * 160.0));
-    float hem = 0.59 * avIs(dress, 0.0) + 0.09 * avIs(dress, 1.0) + 0.93 * (avIs(dress, 3.0) + avIs(dress, 4.0)) - ghost * 10.0;
+    float hem = 0.59 * avIs(dress, 0.0) + 0.09 * (avIs(dress, 1.0) + avIs(dress, 5.0)) + 0.93 * (avIs(dress, 3.0) + avIs(dress, 4.0)) - ghost * 10.0;
     float trim = exp(-pow((lq.y - hem - 0.014) / 0.011, 2.0));
     base = mix(base, mix(base, G.rgb, 0.5) + 0.25, trim * 0.6);
+    // La túnica 革命: negra con el ribete verde y los dos kanjis apilados en el pecho y la espalda,
+    // 革 amarillo y 命 verde (los colores del logo). De frente se leen al derecho
+    if (avIs(dress, 5.0) > 0.5) {
+      base = mix(vec3(0.05, 0.05, 0.06), vec3(0.36, 1.0, 0.54), trim * 0.8);
+      vec2 ku = vec2(((lq.z < 0.0 ? lq.x : -lq.x) + 0.13) / 0.26, (1.33 - lq.y) / 0.28);
+      float ink = max(avKanji(ku, 0.0), avKanji(ku - vec2(0.0, 1.12), 1.0));
+      base = mix(base, mix(vec3(1.0, 0.84, 0.0), vec3(0.36, 1.0, 0.54), step(1.0, ku.y)) * 1.3, ink);
+    }
   }
   vec3 L = avatarLight(p, n);
   // Una escena con su propio sol fijo (la cresta, la navidad) lo manda en uAvSun (w = 1)

@@ -469,6 +469,23 @@ const ART = {
     .kwwwwwwwwwwwwk.
     ..kkkkkkkkkkkk..
     ................`,
+  mail: `
+    ................
+    ................
+    ................
+    kkkkkkkkkkkkkkkk
+    kkwwwwwwwwwwwwkk
+    kwkwwwwwwwwwwkwk
+    kwwkwwwwwwwwkwwk
+    kwwwkwwwwwwkwwwk
+    kwwwwkwppwkwwwwk
+    kwwwwwkppkwwwwwk
+    kwwwwkwkkwkwwwwk
+    kwwwkwwwwwwkwwwk
+    kwwkwwwwwwwwkwwk
+    kkkkkkkkkkkkkkkk
+    ................
+    ................`,
 } as const
 
 export type OsIconName = keyof typeof ART

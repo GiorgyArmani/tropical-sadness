@@ -46,7 +46,8 @@ test("nada se repite antes de su separación, tampoco al pasar la medianoche", (
     const at = slots.filter((s) => kinds.includes(s.track.kind)).map((s) => s.at)
     return Math.max(...at.slice(1).map((x, i) => x - at[i]))
   }
-  assert.ok(maxGap(["publicidad"]) < 3600, `publicidad cada ${maxGap(["publicidad"])} s`)
+  // Con una sola publicidad, vuelve en cuanto se cumple su separación (más una tanda o dos)
+  assert.ok(maxGap(["publicidad"]) < GAP.publicidad + 3600, `publicidad cada ${maxGap(["publicidad"])} s`)
   assert.ok(maxGap(["skit", "entrevista"]) < 3600, `programas cada ${maxGap(["skit", "entrevista"])} s`)
   // Es determinista sin importar desde dónde se pida: armar el día d+1 desde cero da lo mismo
   const before = slots.filter((s) => s.at >= (d + 1) * DAY).map((s) => s.track.key)

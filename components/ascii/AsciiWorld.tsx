@@ -62,7 +62,9 @@ export default function AsciiWorld({
   const glowRef = useRef<HTMLCanvasElement>(null)
   const targetRef = useRef(0) // ángulo objetivo, en pasos de 90°
   const layerRef = useRef<HTMLDivElement>(null)
-  const zoomRef = useRef(1) // zoom objetivo de la cámara (rueda, pinch o teclas + / -)
+  // zoom objetivo de la cámara (rueda, pinch o teclas + / -). Arranca alejada al máximo: para llegar a la
+  // isla hay que acercarse con la rueda o pellizcando, y así se aprende a moverse
+  const zoomRef = useRef(ZOOM_MIN)
   const panRef = useRef({ x: 0, y: 0 }) // desplazamiento objetivo de la cámara, en px del mundo
   const sceneRef = useRef(scene)
   const portalBtnRef = useRef<HTMLButtonElement>(null) // el motor lo pone sobre la entrada y lo muestra de cerca

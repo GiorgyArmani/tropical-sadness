@@ -25,6 +25,8 @@ import { useRoomLoops } from "./sampler/shared"
 import { account, pushProfile, pushRooms, startProfileSync } from "./profile"
 import { HAS_SUPABASE } from "./supabase"
 import WelcomeMail from "./WelcomeMail"
+import Inmail, { InmailToggle } from "./Inmail"
+import { GIFT_DRESS } from "./inmailData"
 import ConfirmLink from "./ConfirmLink"
 import ControlsHelp from "./ControlsHelp"
 import HallacaGame from "./HallacaGame"
@@ -167,8 +169,10 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
   const hallacaOpen = mode === "3d" && placeId === "navidad" && hallacaVisit === place.visit
   const openHallaca = useCallback(() => setHallacaVisit(place.visit), [place.visit])
   // La hallaca que te llevas, en la mano del avatar: con cuenta se guarda; sin cuenta dura esta visita (como el avatar)
-  const equipHallaca = () => {
-    const next = { ...(look ?? lookOf(nick || "anon")), hand: 1 }
+  const [inboxOpen, setInboxOpen] = useState(false)
+  const equipHallaca = () => equip({ hand: 1 })
+  const equip = (part: Partial<Look>) => {
+    const next = { ...(look ?? lookOf(nick || "anon")), ...part }
     void account().then((a) => {
       if (a) {
         saveLook(next)
@@ -413,6 +417,9 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
 
             {nick && <ChatRoom nick={nick} open={chatOpen} onOpenChange={setChatOpen} />}
 
+            {/* El regalo del inmail se pone al reclamarlo (con cuenta queda guardado, sin cuenta dura la visita) */}
+            <Inmail open={inboxOpen} onOpenChange={setInboxOpen} nick={nick} onGift={() => equip({ dress: GIFT_DRESS })} />
+
             {hallacaOpen && nick && <HallacaGame nick={nick} holding={look?.hand === 1} onEquip={equipHallaca} onClose={() => setHallacaVisit(null)} />}
             {/* La primera vez en el 3D, ya con nombre y el sistema encendido: cómo se mueve uno */}
             {/* El "?" lo vuelve a abrir (cada pedido lo monta de nuevo, desde la primera página) */}
@@ -507,6 +514,7 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
       <div className="ts-taskbar ts-os">
         <MusicBar ref={radioRef} silenced={inStudio} />
         <div className="ml-auto flex shrink-0 items-center gap-1">
+          {nick && <InmailToggle open={inboxOpen} onClick={() => setInboxOpen((o) => !o)} />}
           {nick && <ChatToggle open={chatOpen} onClick={() => setChatOpen((o) => !o)} />}
           {/* El idioma de los diálogos: español o inglés */}
           <button

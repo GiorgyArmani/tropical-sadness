@@ -32,7 +32,7 @@ const rand = (seed: number) => () => {
 // de la misma cuña a cada rato. Temas y cortinas nunca se saltan: si nada cumple la separación, suena la que hace más
 // tiempo no sonó. Las cortinas siempre rotan así: nunca la misma alrededor de un skit
 // La gente entra un rato: importa que en una visita suene de todo, no cuántas veces al día
-export const GAP: Record<Kind, number> = { song: 4 * 3600, cortina: Infinity, publicidad: 1800, skit: 3600, entrevista: 3600 }
+export const GAP: Record<Kind, number> = { song: 4 * 3600, cortina: Infinity, publicidad: 3 * 3600, skit: 3600, entrevista: 4 * 3600 }
 const ALWAYS: Kind[] = ["song", "cortina"]
 
 // Desde este día la programación es continua: los mazos y lo que sonó pasan de un día al siguiente, así lo que cerró
