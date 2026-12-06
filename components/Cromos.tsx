@@ -2,30 +2,132 @@
 
 // Los logros como álbum de cromos: cada sala descubierta da su barajita (número, dibujo ASCII y nombre);
 // las que faltan salen boca abajo. Debajo, los logros especiales. Va en la pestaña "logros" del avatar
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { SCENES_3D } from "./ascii3d/scenes"
 import { FEATS } from "./useVisited"
 import { NOTES, noteKey } from "./notes"
 
-// El dibujo de cada cromo, solo ASCII (la fuente DotGothic16 viene recortada), y el color de su tinta
+// El dibujo de cada cromo, solo ASCII (la fuente DotGothic16 viene recortada), y el color de su tinta.
+// Máximo ~22 columnas: es lo que cabe en el cromo chico de un teléfono. Ojo: una \ justo antes del ` cierra mal la cadena
+const raw = (s: TemplateStringsArray) => String.raw(s).slice(1)
 const ART: Record<string, { ink: string; art: string }> = {
-  pasillo: { ink: "#d8d2ff", art: " _  _  _  _\n|#||#||#||.|\n|_||_||_||_|" },
-  escalera: { ink: "#e6f0ff", art: "        _|\n ~   _|\n   _|  ~\n _|  ~~" },
-  isla: { ink: "#7fe0c8", art: "     .:.\n  .--':'--._ ,\n (o         _>\n~~~~~~~~~~~~~~" }, // la ballena que sale a respirar
-  cementerio: { ink: "#f4f1e8", art: "  +   i   +\n _|_ _|_ _|_\n|RIP|   |  |\n'''''''''''" },
-  niebla: { ink: "#c9d3dc", art: " ~ ~ ~ ~ ~\n  (  O  )\n ~ ~ ~ ~ ~\n~ ~ ~ ~ ~ ~" },
-  orilla: { ink: "#e9e2cf", art: "   [*]\n    |   ,_\n~~~~|~~/  \\_\n ~~ ~~ ~~ ~~" },
-  cresta: { ink: "#f2f6ff", art: "     _|\n  _|/\\_\n /      \\\n~~~ ~~ ~~~" },
-  estudio: { ink: "#ffd6f2", art: " [o] == [o]\n.---------.\n|::|::|::|:|\n'---------'" },
-  navidad: { ink: "#a8ffcf", art: " ~ ~*~ ~ ~\n    /\\\n   /o \\  _\n  /_o__\\|_|" },
-  desierto: { ink: "#ffe8c2", art: "   .   *  .\n  /\\    /\\\n /  \\/\\/  \\\n~~~~~~~~~~~~" },
-  valle: { ink: "#dff7e6", art: "   /\\  *\n  /  \\/\\\n / ~~~  \\\n/ ~ Y Y ~ \\" },
-  rancho: { ink: "#cfe8d6", art: " ~ ~ ~ ~ ~\n|=|=|=|=|\n|=|@|=|=|\n|_|_|_|_|" },
-  torre: { ink: "#ffdcc9", art: "  /\\/\\/\\\n  |#|#|\n  |#|#| ..\n..|#|#|...." },
+  pasillo: { ink: "#d8d2ff", art: raw`
+ ___________________
+|\  _   _   _   _  /|
+| \|#| |#| |#| |.|/ |
+|  |#| |#| |#| |:|  |
+|  |_| |_| |_| |_|  |
+| /   .   .   .   \ |
+|/_________________\|` },
+  escalera: { ink: "#e6f0ff", art: raw`
+              ___|
+          ___|   |
+  ~   ___|  .    |
+   __|   ~       |
+ _|    ~    ~    |
+|  ~~   ~~~   ~~ |
+~~~~~~~~~~~~~~~~~~~` },
+  // la ballena que sale a respirar
+  isla: { ink: "#7fe0c8", art: raw`
+        .  :  .
+     .  : .: :  .
+         ':'       __
+   .---'' ''---._ /  >
+  (o              _ <
+   '-..__  __..-'  \_>
+~~~~~~~~ ~~~~ ~~~~~~~~` },
+  cementerio: { ink: "#f4f1e8", art: raw`
+    *       .     *
+   _+_     _i_   _+_
+  |   |   |   | |   |
+  |RIP|   |R.I| | + |
+  |   |   |   | |   |
+ ''''''''''''''''''''
+  ' ,  ''  , ' ''  ,` },
+  niebla: { ink: "#c9d3dc", art: raw`
+ ~  ~ ~  ~  ~ ~  ~
+   ~  ~   ~   ~  ~
+ ~   .-"""-.   ~
+    (   O   )  ~
+ ~   '-...-'   ~ ~
+  ~ ~  ~   ~  ~  ~
+ ~  ~   ~ ~   ~  ~` },
+  orilla: { ink: "#e9e2cf", art: raw`
+     .-.
+    [ * ]
+      |       ,__
+      |     _/   \_
+      |   _/       \
+~~~~~~|~~~~~~~~~~~~~~
+ ~~ ~~|~~ ~~ ~~ ~~ ~~
+   ~~  ~~~   ~~   ~~` },
+  cresta: { ink: "#f2f6ff", art: raw`
+          _|
+         |>
+        /\
+       /  \/\
+   /\_/      \
+  /           \_
+ /  .   .  .    \
+~~~~ ~~~~~~ ~~~~~~` },
+  estudio: { ink: "#ffd6f2", art: raw`
+  .-----.     .-----.
+  | [o] | === | [o] |
+  '-----'     '-----'
+ .-------------------.
+ |::|::|::|::|::|::|:|
+ |__|__|__|__|__|__|_|
+ '-------------------'` },
+  navidad: { ink: "#a8ffcf", art: raw`
+  ~ ~ *  ~ ~ ~ *  ~
+     *    .
+     /\       _____
+    /o \     /     \
+   / o  \   /  ___  \
+  /_o__o_\  | |_|_| |
+     ||     |_______|` },
+  desierto: { ink: "#ffe8c2", art: raw`
+  .    *    .   *  .
+      .  (  )   .
+   /\        /\
+  /  \  /\  /  \
+ /    \/  \/    \
+/  ,     ,   ,   \
+~~~~~~~~~~~~~~~~~~~~` },
+  valle: { ink: "#dff7e6", art: raw`
+     /\     *   .
+    /  \  /\
+   /    \/  \  /\
+  /  ~~~     \/  \
+ /  ~ Y  Y ~~     \
+/ Y  ~~~  Y   Y  ~ \
+ ~~   ~~~~   ~~~  ~~` },
+  rancho: { ink: "#cfe8d6", art: raw`
+ ~  ~  ~  ~  ~  ~
+ _____ _____ _____
+|=|=|=|=|@|=|=|=|=|
+|=|_|=|=|=|=|_|=|=|
+|_|=|=|_|=|=|=|_|=|
+|=|=|_|=|=|@|=|=|_|
+|_|_|_|_|_|_|_|_|_|` },
+  torre: { ink: "#ffdcc9", art: raw`
+     /\/\/\/\
+     |#|#|#|
+     |#|.|#|
+     |#|#|#|  ..
+     |.|#|#| ....
+  .. |#|#|.| .....
+...:.|#|#|#|.:.:....` },
 }
 
 export default function Cromos({ visited, en }: { visited: string[]; en: boolean }) {
   const [peek, setPeek] = useState<string | null>(null)
+  // El cromo abierto en grande; <dialog> va en la capa superior, así no lo recorta el panel del avatar
+  const [big, setBig] = useState<number | null>(null)
+  const dlg = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    if (big !== null) dlg.current?.showModal()
+  }, [big])
   // Dos páginas: el álbum de cromos y el diario con las notas escondidas de las salas
   const [page, setPage] = useState<"cromos" | "diario">("cromos")
   const notes = SCENES_3D.filter((s) => NOTES[s.id])
@@ -42,7 +144,7 @@ export default function Cromos({ visited, en }: { visited: string[]; en: boolean
       <button
         key={s.id}
         type="button"
-        onClick={show}
+        onClick={() => (on ? setBig(i) : show())}
         onMouseEnter={show}
         onMouseLeave={() => setPeek(null)}
         onFocus={show}
@@ -56,7 +158,7 @@ export default function Cromos({ visited, en }: { visited: string[]; en: boolean
           <span>{on ? "*" : ""}</span>
         </span>
         {on ? (
-          <pre aria-hidden="true" style={{ color: a.ink }} className="flex flex-1 items-center justify-center overflow-hidden text-[8px] leading-[1.05] sm:text-[9px]">
+          <pre aria-hidden="true" style={{ color: a.ink }} className="flex flex-1 items-center justify-center overflow-hidden text-[7px] leading-[1.05] sm:text-[8px]">
             {a.art}
           </pre>
         ) : (
@@ -108,10 +210,43 @@ export default function Cromos({ visited, en }: { visited: string[]; en: boolean
         {SCENES_3D.map(card)}
       </div>
       <p role="status" className="ts-well min-h-9 bg-black px-2 py-1 text-center text-[11px] leading-tight text-[#ececec]">
-        {peek ?? (en ? "every room you discover gives you its card." : "cada sala que descubres te da su cromo.")}
+        {peek ??
+          (got === SCENES_3D.length
+            ? en
+              ? "album complete! tap any card to see it big."
+              : "¡álbum completo! toca cualquier cromo para verlo en grande."
+            : en
+              ? `${SCENES_3D.length - got} to go: every hallway door hides a room, and walking in wins you its card. tap one you have to see it big.`
+              : `te faltan ${SCENES_3D.length - got}: cada puerta del pasillo esconde una sala y al entrar ganas su cromo. toca uno que tengas para verlo en grande.`)}
       </p>
         </>
       )}
+      {big !== null &&
+        (() => {
+          const s = SCENES_3D[big]
+          const a = ART[s.id] ?? { ink: "#ececec", art: "?" }
+          return (
+            <dialog
+              ref={dlg}
+              onClose={() => setBig(null)}
+              onClick={() => dlg.current?.close()}
+              aria-label={en ? s.en.name : s.name}
+              className="m-auto w-[min(92vw,380px)] border-2 bg-black p-3 text-[#ececec] backdrop:bg-black/70"
+              style={{ borderColor: a.ink }}
+            >
+              <span className="flex justify-between text-xs leading-none opacity-80">
+                <span>#{String(big + 1).padStart(2, "0")}</span>
+                <span>*</span>
+              </span>
+              <pre aria-hidden="true" style={{ color: a.ink }} className="my-4 flex justify-center text-[13px] leading-[1.1] sm:text-[15px]">
+                {a.art}
+              </pre>
+              <p className="ts-bold text-center">{en ? s.en.name : s.name}</p>
+              <p className="mt-1 text-center text-[11px] leading-snug opacity-80">{(en ? s.en.blurb : s.blurb).replace(/^[^·]*·\s*/, "")}</p>
+              <p className="mt-2 text-center text-[10px] opacity-50">{en ? "tap to close" : "toca para cerrar"}</p>
+            </dialog>
+          )
+        })()}
       <p className="ts-bold">{en ? "special" : "especiales"}</p>
       <ul className="grid gap-0.5">
         {FEATS.map((f) => (

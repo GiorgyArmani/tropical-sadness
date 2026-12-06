@@ -135,7 +135,7 @@ export default function AsciiWorld({
       if (e.key === "-") zoomBy(0.8)
       if (e.key === "0") resetCamera()
       // E (o Enter) usa la entrada cuando su botón está a la vista
-      if ((e.key.toLowerCase() === "e" || (e.key === "Enter" && !(e.target instanceof HTMLButtonElement))) && portalRef.current) portalBtnRef.current?.click()
+      if (((e.key ?? "").toLowerCase() === "e" || (e.key === "Enter" && !(e.target instanceof HTMLButtonElement))) && portalRef.current) portalBtnRef.current?.click()
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)

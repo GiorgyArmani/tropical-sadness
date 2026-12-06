@@ -91,7 +91,7 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
     if (!canAvatar) return
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement
-      if (e.key.toLowerCase() !== "i" || e.ctrlKey || e.metaKey || e.altKey || el.isContentEditable || el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) return
+      if ((e.key ?? "").toLowerCase() !== "i" || e.ctrlKey || e.metaKey || e.altKey || el.isContentEditable || el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) return
       setAvatarOpen((o) => !o)
     }
     window.addEventListener("keydown", onKey)
@@ -462,11 +462,12 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
             {found && (
               <div role="status" className="ts-win ts-win--float ts-os pointer-events-none absolute left-1/2 top-2 z-30 -translate-x-1/2 px-2 py-1.5 text-center">
                 <p className="ts-bold">
-                  {found.feat ? t("logro especial", "special achievement") : t("sala desbloqueada", "room unlocked")}: {found.name}
+                  {found.feat ? t("logro especial", "special achievement") : t("¡nuevo cromo!", "new card!")}: {found.name}
                 </p>
                 {!found.feat && (
                   <p>
-                    {t("logro desbloqueado", "achievement unlocked")} ({SCENES_3D.filter((s) => visited.includes(s.id)).length}/{SCENES_3D.length})
+                    {t("llevas", "you have")} {SCENES_3D.filter((s) => visited.includes(s.id)).length}/{SCENES_3D.length} ·{" "}
+                    {t("míralos en tu avatar > logros", "see them in your avatar > achievements")}
                   </p>
                 )}
                 {found.guest && nick && (

@@ -109,10 +109,11 @@ const SCARE_FIRST = [50000, 50000] // el primer susto, después de llegar al pas
 const SCARE_GAP = [150000, 100000] // entre un susto y el siguiente
 const SCARE_ODDS = 1 / 130 // ya habilitado, la chance por segundo de que se corten las luces
 const SCARE_TURN = 0.5 // ya habilitado, la chance de que esté atrás al darse la vuelta
-const APP_FIRST = [50, 50] // la primera aparición al fondo
-const APP_GAP = [100, 100] // entre una aparición y la siguiente
+const APP_FIRST = [20, 25] // la primera aparición al fondo
+const APP_GAP = [35, 40] // entre una aparición y la siguiente
+const APP_SCARY_GAP = 150 // el demonio o los ojos, como mucho uno cada tantos segundos: lo demás es momoy
 const APP_DARK = 0.85 // cuánta luz pierde el pasillo durante la aparición (el corte de luz pierde 0.65)
-const MOMOY_CHANCE = 0.4 // cuántas de las apariciones son un momoy cruzando el pasillo (scenes/hallway.ts)
+const MOMOY_CHANCE = 0.7 // cuántas de las apariciones son un momoy cruzando el pasillo (scenes/hallway.ts)
 const APP_SECS = 4.5 // cuánto se queda // si el shader nuevo no termina en este tiempo, se espera de una
 
 export default function Ascii3D({
@@ -471,6 +472,7 @@ export default function Ascii3D({
     let appAt = -Infinity // segundo en que empezó la última (en el reloj t)
     let appNext = Infinity // cuándo puede salir la próxima
     let appKind = 0 // 0 demonio, 1 un par de ojos, 2 varios, 3 un momoy
+    let appScaryAt = -Infinity // la última aparición que asustó
     let exitShown = false
     let actionShown = false
     let exited = false // ya se salió por el final (escalera)
@@ -928,9 +930,10 @@ export default function Ascii3D({
       // unos segundos (APP_SECS) y suena una vez. Nunca durante el susto ni mientras se abre una puerta
       if (cam.doors && t >= appNext && phase.kind === "none" && !scare && !door) {
         appAt = t
-        // El momoy sale en 4 de cada 10; lo demás, como antes (la mitad el demonio, la otra mitad ojos)
-        appKind = appForced ?? (Math.random() < MOMOY_CHANCE ? 3 : Math.random() < 0.5 ? 0 : Math.random() < 0.5 ? 1 : 2)
+        // El momoy sale en 7 de cada 10; lo demás, como antes (la mitad el demonio, la otra mitad ojos)
+        appKind = appForced ?? (t - appScaryAt < APP_SCARY_GAP || Math.random() < MOMOY_CHANCE ? 3 : Math.random() < 0.5 ? 0 : Math.random() < 0.5 ? 1 : 2)
         appNext = t + APP_GAP[0] + Math.random() * APP_GAP[1]
+        if (appKind !== 3) appScaryAt = t
         if (appKind !== 3) sfx.presence(appKind === 0) // el momoy no asusta: pasa callado
       }
       const appT = cam.doors ? t - appAt : -1 // segundos desde que apareció
@@ -1300,7 +1303,7 @@ export default function Ascii3D({
       if (!activeRef.current || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
       const walking = !!sceneRef.current.camera.walk
       const free = !!sceneRef.current.avatars && !!sceneRef.current.camera.walk?.roam
-      const k = e.key.toLowerCase()
+      const k = (e.key ?? "").toLowerCase()
       if (e.key === "Shift") runRef.current.shift = true
       else if (free && k === "c") togglePose(1)
       else if (free && k === "x") togglePose(2)

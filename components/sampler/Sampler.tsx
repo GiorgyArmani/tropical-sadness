@@ -181,7 +181,7 @@ export default function Sampler({ onMinimize, onLeave, nick }: { onMinimize: () 
         else engine.play()
         return
       }
-      const k = KEYS.indexOf(e.key.toLowerCase())
+      const k = KEYS.indexOf((e.key ?? "").toLowerCase())
       if (k < 0) return
       e.preventDefault()
       if (mode === "pads") hitLocal(GRID[k])
