@@ -40,21 +40,22 @@ vec3 toLocal(vec3 p, vec3 c, vec3 f) {
   return vec3(dot(d, f), dot(d, up), dot(d, sd));
 }
 
-// La ballena: sale a respirar cada 40 s (el lomo asoma, tira el chorro) y se va mostrando la cola
-const vec3 WHALE = vec3(-17.0, 0.0, -24.0);
-float whalePhase() { return fract(uTime / 40.0); }
+// La ballena: sale a respirar cada 30 s (el lomo asoma, tira el chorro) y se va mostrando la cola.
+// Grande y no tan lejos (fuera de donde saltan los delfines): tiene que verse desde la isla
+const vec3 WHALE = vec3(-12.0, 0.0, -17.0);
+float whalePhase() { return fract(uTime / 30.0); }
 float whaleSdf(vec3 p) {
   float ph = whalePhase();
   float d = 1e3;
   // El lomo: sube y baja en la primera mitad
   float back = sin(clamp(ph / 0.5, 0.0, 1.0) * 3.1416);
-  if (back > 0.01) d = sdEllipsoid(p - WHALE - vec3(0.0, -1.0 + back * 1.2, 0.0), vec3(3.6, 0.9, 1.0));
+  if (back > 0.01) d = sdEllipsoid(p - WHALE - vec3(0.0, -1.3 + back * 1.9, 0.0), vec3(4.8, 1.2, 1.35));
   // La cola: se levanta y se hunde al irse
   float tail = sin(clamp((ph - 0.55) / 0.3, 0.0, 1.0) * 3.1416);
   if (tail > 0.01) {
-    vec3 q = p - WHALE - vec3(-4.5, -1.6 + tail * 2.6, 0.0);
-    float stem = sdCapsule(q, vec3(0.0, -1.2, 0.0), vec3(0.0, 0.0, 0.0), 0.22);
-    float fluke = sdBox(vec3(q.x, q.y - 0.2 + abs(q.z) * 0.25, abs(q.z) - 0.65), vec3(0.06, 0.18, 0.6));
+    vec3 q = p - WHALE - vec3(-6.0, -2.0 + tail * 3.4, 0.0);
+    float stem = sdCapsule(q, vec3(0.0, -1.6, 0.0), vec3(0.0, 0.0, 0.0), 0.3);
+    float fluke = sdBox(vec3(q.x, q.y - 0.27 + abs(q.z) * 0.25, abs(q.z) - 0.88), vec3(0.08, 0.24, 0.8));
     d = min(d, min(stem, fluke));
   }
   return d;
@@ -96,7 +97,7 @@ vec2 map(vec3 p) {
     dolphinAt(float(i), c, f);
     if (length(p - c) - 1.1 < r.x) r = opU(r, vec2(dolphinSdf(toLocal(p, c, f)), 8.0));
   }
-  if (length(p - WHALE) - 7.0 < r.x) r = opU(r, vec2(whaleSdf(p), 9.0));
+  if (length(p - WHALE) - 9.0 < r.x) r = opU(r, vec2(whaleSdf(p), 9.0));
   float isl = sdEllipsoid(p - vec3(0.0, -0.9, 0.0), vec3(5.5, 1.6, 4.2)) - fbm2(p.xz * 0.8) * 0.15;
   r = opU(r, vec2(isl, 2.0));
   // Lejos de las palmeras no hace falta calcular cada hoja
@@ -131,7 +132,7 @@ vec3 glow(vec3 rd, float t) {
   if (spout > 0.0) {
     for (int i = 0; i < 4; i++) {
       float h = float(i) * 0.7;
-      g += mistAt(rd, t, WHALE + vec3(2.0, 0.4 + h * spout * 1.6, 0.0), 0.3 + h * 0.35, 0.35 * spout);
+      g += mistAt(rd, t, WHALE + vec3(2.7, 0.8 + h * spout * 2.2, 0.0), 0.4 + h * 0.45, 0.45 * spout);
     }
   }
   // Salpicaduras: cuando cada delfín sale y cuando vuelve a entrar
@@ -221,7 +222,7 @@ vec3 shade(vec3 p, vec3 n, vec3 rd, float m, float ao) {
   if (m > 7.5) {
     // Delfines grises con la panza clara; la ballena, azul oscura. Mojados: brillan con el cielo
     float belly = smoothstep(0.1, -0.4, n.y);
-    vec3 skin = m < 8.5 ? mix(vec3(0.45, 0.55, 0.68), vec3(0.85, 0.88, 0.92), belly) : mix(vec3(0.16, 0.22, 0.32), vec3(0.6, 0.62, 0.66), belly * 0.6);
+    vec3 skin = m < 8.5 ? mix(vec3(0.45, 0.55, 0.68), vec3(0.85, 0.88, 0.92), belly) : mix(vec3(0.24, 0.33, 0.48), vec3(0.65, 0.68, 0.72), belly * 0.6);
     float spec = pow(max(dot(reflect(rd, n), L), 0.0), 25.0);
     // Al salir del agua chorrean: la parte de abajo queda más oscura cerca de la superficie
     float wet = smoothstep(0.4, 0.0, p.y);

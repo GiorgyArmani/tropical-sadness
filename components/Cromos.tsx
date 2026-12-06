@@ -11,7 +11,7 @@ import { NOTES, noteKey } from "./notes"
 const ART: Record<string, { ink: string; art: string }> = {
   pasillo: { ink: "#d8d2ff", art: " _  _  _  _\n|#||#||#||.|\n|_||_||_||_|" },
   escalera: { ink: "#e6f0ff", art: "        _|\n ~   _|\n   _|  ~\n _|  ~~" },
-  isla: { ink: "#7fe0c8", art: "  \\|/  [=]\n   |   |_|\n~~~|~~~~~~~\n ~~  ~~  ~" },
+  isla: { ink: "#7fe0c8", art: "     .:.\n  .--':'--._ ,\n (o         _>\n~~~~~~~~~~~~~~" }, // la ballena que sale a respirar
   cementerio: { ink: "#f4f1e8", art: "  +   i   +\n _|_ _|_ _|_\n|RIP|   |  |\n'''''''''''" },
   niebla: { ink: "#c9d3dc", art: " ~ ~ ~ ~ ~\n  (  O  )\n ~ ~ ~ ~ ~\n~ ~ ~ ~ ~ ~" },
   orilla: { ink: "#e9e2cf", art: "   [*]\n    |   ,_\n~~~~|~~/  \\_\n ~~ ~~ ~~ ~~" },
