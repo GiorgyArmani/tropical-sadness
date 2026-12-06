@@ -9,7 +9,7 @@ import AsciiWorld from "./ascii/AsciiWorld"
 import { SCENES, useScene } from "./ascii/scenes"
 import Ascii3D from "./ascii3d/Ascii3D"
 import { lookOf, type Look } from "./ascii3d/engine/avatars"
-import { KIND, LEVELS, SCENE_OF, nextDoorOf, type Entry } from "./ascii3d/maze"
+import { HALL_TO, KIND, SCENE_OF, levelOf, levelOfHall, nextDoorOf, type Entry } from "./ascii3d/maze"
 import { SCENES_3D } from "./ascii3d/scenes"
 import OsIcon, { type OsIconName } from "./OsIcon"
 import PixelIcon from "./PixelIcon"
@@ -46,7 +46,8 @@ const PLACE_ICON: Record<string, OsIconName> = { isla: "island", cementerio: "gr
 // La puerta del pasillo que lleva a un espacio 3D: por ella se vuelve al salir de él
 const doorTo = (id: string): Entry => {
   const kind = Number(Object.keys(SCENE_OF).find((k) => SCENE_OF[Number(k)] === id) ?? KIND.isla)
-  return { level: 0, door: nextDoorOf(0, kind) }
+  const level = levelOf(kind)
+  return { level, door: nextDoorOf(level, kind) }
 }
 
 // El reloj de la bandeja. En el servidor y en el primer render no hay hora: cada visitante tiene la suya
@@ -136,10 +137,10 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
   }, [found])
   const onEnter = useCallback(
     (kind: number, from: Entry) => {
-      if (kind === KIND.pasillo) {
-        // La puerta roja lleva a otro nivel del pasillo: se sale por una puerta roja de allá
-        const level = (from.level + 1) % LEVELS
-        travel("pasillo", { level, door: nextDoorOf(level, KIND.pasillo, from.door) })
+      const toLevel = levelOfHall(kind)
+      if (toLevel >= 0) {
+        // Una puerta de pasillo lleva al nivel de su color: se aparece frente a la que vuelve al de antes
+        travel("pasillo", { level: toLevel, door: nextDoorOf(toLevel, HALL_TO[from.level], from.door) })
       } else {
         setOrigin(from)
         const id = SCENE_OF[kind]
@@ -256,10 +257,10 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
     (from: string) => {
       if (from === "isla") {
         setHas3d(true)
-        const door = nextDoorOf(0, KIND.cementerio)
-        setOrigin({ level: 0, door })
+        const entry = doorTo("cementerio")
+        setOrigin(entry)
         burstRef.current?.play(() => {
-          travel("pasillo", { level: 0, door })
+          travel("pasillo", entry)
           setMode("3d")
           window.history.replaceState(null, "", "/3d")
         })

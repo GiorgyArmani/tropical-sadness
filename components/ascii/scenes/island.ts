@@ -159,6 +159,55 @@ const drawPlane = (f: Frame) => {
   }
 }
 
+// Fuegos artificiales por el estreno de la web: cohetes que suben desde la orilla y revientan en el cielo.
+// Se ven a toda hora, más vivos de noche; con lluvia fuerte no salen
+const FIREWORK_COLORS: RGB[] = [
+  [255, 80, 120],
+  [255, 214, 0],
+  [90, 255, 160],
+  [110, 190, 255],
+  [255, 140, 255],
+  [255, 255, 255],
+]
+const drawFireworks = (f: Frame) => {
+  const { t, W, H, lh, cx, shoreY, plot } = f
+  if (f.calm < 0.5) return
+  const glow = 0.75 + f.night * 0.45
+  const RISE = 1.1
+  const SPAN = 4.2
+  for (let k = 0; k < 4; k++) {
+    const phase = (t + k * 1.05) / SPAN
+    const id = Math.floor(phase) * 7 + k
+    if (hash(id, 41) < 0.2) continue
+    const local = (phase - Math.floor(phase)) * SPAN
+    const x = cx + (hash(id, 42) - 0.5) * W * 0.7
+    const peak = H * (0.16 + hash(id, 43) * 0.18)
+    if (local < RISE) {
+      // El cohete sube frenando, con su estela
+      const k2 = local / RISE
+      const y = shoreY + (peak - shoreY) * (1 - (1 - k2) * (1 - k2))
+      plot(x, y, "|", rgb([255, 230, 180], glow))
+      plot(x, y + lh, "'", rgb([255, 160, 80], glow * 0.6))
+      continue
+    }
+    const a = local - RISE
+    const life = 1 - a / (SPAN - RISE)
+    const col = FIREWORK_COLORS[Math.floor(hash(id, 44) * FIREWORK_COLORS.length)]
+    const n = 26 + Math.floor(hash(id, 45) * 12)
+    const radius = Math.min(W, H) * (0.16 + hash(id, 46) * 0.1) * (1 - Math.exp(-a * 2.5))
+    const fall = a * a * lh * 0.8
+    for (let i = 0; i < n; i++) {
+      const ang = (i / n) * Math.PI * 2 + id
+      const ring = i % 3 ? 1 : 0.55 // un tercio de las chispas va en un anillo interior
+      const px = x + Math.cos(ang) * radius * ring
+      const py = peak + Math.sin(ang) * radius * ring + fall
+      const twinkle = hash(i + Math.floor(t * 10), id) > 0.15
+      if (life > 0.08 && twinkle) plot(px, py, life > 0.6 ? "*" : life > 0.3 ? "+" : ".", rgb(col, glow * (0.4 + life * 0.6)))
+    }
+    if (a < 0.2) plot(x, peak, "@", rgb([255, 255, 255], glow))
+  }
+}
+
 export const island: Scene = {
   backdrop: 0.8,
   id: "isla",
@@ -183,6 +232,7 @@ export const island: Scene = {
     drawSchools(f, f.night > 0.5 ? [90, 255, 225] : null)
     drawJumpers(f)
     drawBirds(f)
+    drawFireworks(f)
     drawPlane(f)
   },
 

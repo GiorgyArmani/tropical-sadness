@@ -1,34 +1,66 @@
-// El laberinto de los backrooms: el pasillo es el centro y algunas de sus puertas llevan a otros espacios.
+// El laberinto de los backrooms: el pasillo es el centro y sus puertas llevan a otros espacios.
 //
 // Las puertas del pasillo están cada DOOR_GAP metros, alternando de lado (la 0 a la derecha, la 1 a la
-// izquierda...), y se repiten cada DOORS puertas (el loop del pasillo). Cada nivel del pasillo reparte
-// los destinos en otro orden, con el mismo patrón corrido. El shader del pasillo repite esta misma cuenta
-// en doorKind(): si se cambia el patrón acá, hay que cambiarlo allá (scenes.ts).
+// izquierda...), y se repiten cada DOORS puertas (el loop del pasillo). Hay LEVELS niveles, cada uno con
+// su luz (amarillo, rojo de emergencia, verde) y su propio grupo de salas, todas cerca: así una sala
+// nueva se suma a un nivel sin alejar a las demás. Las puertas de pasillo llevan a los otros dos niveles
+// y su luz es la del nivel al que llevan. El shader del pasillo arma su doorKind() con esta misma tabla
+// (doorKindGlsl), así que se cambia solo acá.
 
 export const DOOR_GAP = 6
 export const DOORS = 100
 export const LEVELS = 3
 
-export const KIND = { cerrada: 0, isla: 1, cementerio: 2, escalera: 3, pasillo: 4, niebla: 5, orilla: 6, cresta: 7, estudio: 8, navidad: 9, desierto: 10, valle: 11, rancho: 12, torre: 13 } as const
+// pasillo (4) es el que lleva al nivel rojo; pasilloAmarillo y pasilloVerde, a los otros dos
+export const KIND = {
+  cerrada: 0,
+  isla: 1,
+  cementerio: 2,
+  escalera: 3,
+  pasillo: 4,
+  niebla: 5,
+  orilla: 6,
+  cresta: 7,
+  estudio: 8,
+  navidad: 9,
+  desierto: 10,
+  valle: 11,
+  rancho: 12,
+  torre: 13,
+  pasilloAmarillo: 14,
+  pasilloVerde: 15,
+} as const
 
-// Backrooms: en cada tramo de 8 puertas, 2 llevan a otro pasillo (posiciones 2 y 5) y 2 a un entorno
-// (la 4 a la derecha y la 7 a la izquierda). Los entornos rotan de una puerta a la siguiente entre isla,
-// cementerio, escalera, niebla, orilla, cresta, estudio, navidad, desierto, valle, rancho grande y la torre de david, así nunca se repite el mismo dos veces seguidas. El resto, cerradas.
-const CYCLE = 8
-const HALL_AT = [2, 5]
-const PLACE_AT = [4, 7]
-const PLACES = [KIND.isla, KIND.cementerio, KIND.escalera, KIND.niebla, KIND.orilla, KIND.cresta, KIND.estudio, KIND.navidad, KIND.desierto, KIND.valle, KIND.rancho, KIND.torre]
+// La puerta de pasillo que lleva a cada nivel, y al revés
+export const HALL_TO: number[] = [KIND.pasilloAmarillo, KIND.pasillo, KIND.pasilloVerde]
+export const levelOfHall = (kind: number) => HALL_TO.indexOf(kind)
+
+// Las salas de cada nivel. El amarillo es la entrada (la tele de la isla deja frente al cementerio)
+const ROOMS: number[][] = [
+  [KIND.isla, KIND.cementerio, KIND.orilla, KIND.desierto],
+  [KIND.niebla, KIND.rancho, KIND.torre, KIND.estudio],
+  [KIND.escalera, KIND.cresta, KIND.valle, KIND.navidad],
+]
+
+// Cada tramo de 6 puertas: sala, pasillo al nivel siguiente, tres salas y pasillo al otro nivel.
+// La puerta 0 (la de la entrada) nunca abre
+const ROW: number[][] = ROOMS.map((r, lv) => [r[0], HALL_TO[(lv + 1) % LEVELS], r[1], r[2], r[3], HALL_TO[(lv + 2) % LEVELS]])
+const CYCLE = 6
 
 export const kindAt = (level: number, door: number): number => {
   const n = ((door % DOORS) + DOORS) % DOORS
-  if (n === 0) return KIND.cerrada // la de la entrada nunca abre
-  const k = n + level * 5
-  const i = k % CYCLE
-  if (HALL_AT.includes(i)) return KIND.pasillo
-  const s = PLACE_AT.indexOf(i)
-  if (s >= 0) return PLACES[(Math.floor(k / CYCLE) * PLACE_AT.length + s + level) % PLACES.length]
-  return KIND.cerrada
+  if (n === 0) return KIND.cerrada
+  return ROW[((level % LEVELS) + LEVELS) % LEVELS][(n - 1) % CYCLE]
 }
+
+// La misma cuenta en GLSL, para el shader del pasillo (usa uLevel)
+export const doorKindGlsl = () => `float doorKind(float n) {
+  if (n < 0.5) return 0.0;
+  int s = int(mod(n - 1.0 + 0.5, ${CYCLE}.0) - 0.5);
+  int lv = int(uLevel + 0.5);
+${ROW.flatMap((row, lv) => row.map((k, i) => `  if (lv == ${lv} && s == ${i}) return ${k}.0;`)).join("\n")}
+  return 0.0;
+}`
 
 export const sideOf = (door: number) => (((door % 2) + 2) % 2 === 0 ? 1 : -1)
 
@@ -47,13 +79,17 @@ export const SCENE_OF: Record<number, string> = {
   [KIND.valle]: "valle",
   [KIND.rancho]: "rancho",
   [KIND.torre]: "torre",
+  [KIND.pasilloAmarillo]: "pasillo",
+  [KIND.pasilloVerde]: "pasillo",
 }
 
 export const LABEL_OF: Record<number, string> = {
   [KIND.isla]: "isla",
   [KIND.cementerio]: "cementerio",
   [KIND.escalera]: "escalera",
-  [KIND.pasillo]: "otro pasillo",
+  [KIND.pasillo]: "pasillo rojo",
+  [KIND.pasilloAmarillo]: "pasillo amarillo",
+  [KIND.pasilloVerde]: "pasillo verde",
   [KIND.niebla]: "niebla",
   [KIND.orilla]: "orilla",
   [KIND.cresta]: "cresta",
@@ -64,6 +100,9 @@ export const LABEL_OF: Record<number, string> = {
   [KIND.rancho]: "rancho grande",
   [KIND.torre]: "la torre de david",
 }
+
+// El nivel donde está la puerta de una sala (el pasillo lleva a todos: el amarillo)
+export const levelOf = (kind: number) => Math.max(0, ROOMS.findIndex((r) => r.includes(kind)))
 
 // La primera puerta de un tipo desde una puerta dada, hacia adelante
 export const nextDoorOf = (level: number, kind: number, from = 0) => {

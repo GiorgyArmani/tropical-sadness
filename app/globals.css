@@ -756,9 +756,24 @@ body.ts-power-off main {
   50% { opacity: 0.25; }
 }
 
+/* Inmail sin leer: el botón de la barra parpadea en rosa hasta que se abre */
+.ts-mail-new {
+  animation: ts-mail-new 1s steps(2, jump-none) infinite;
+}
+@keyframes ts-mail-new {
+  50% { background: #e8479f; color: #fff; }
+}
+
+/* El aviso de cómo moverse en la isla: late suave para que se note */
+.ts-move-hint {
+  animation: ts-boot-blink 2.4s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .logo-float,
   .ts-onair,
+  .ts-mail-new,
+  .ts-move-hint,
   .ts-marquee {
     animation: none;
   }

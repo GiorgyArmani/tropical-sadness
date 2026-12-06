@@ -1,7 +1,7 @@
 "use client"
 
 // La ventana del inmail (los mensajes de inmailData.ts) y su botón en la barra de tareas. Cuando hay algo
-// sin leer, la ventana se abre sola unos segundos después de encender, con la campanita
+// sin leer, unos segundos después de encender suena la campanita y el botón parpadea hasta que se abre
 import { useEffect, useState } from "react"
 import OsIcon from "./OsIcon"
 import PixelIcon from "./PixelIcon"
@@ -12,17 +12,37 @@ import { pushRooms } from "./profile"
 import { unlockRoom, useVisited } from "./useVisited"
 
 const ARRIVE_MS = 6000 // después del arranque y de que entra la radio
+const RING_MS = 20000 // mientras no se abra, la campanita vuelve a sonar
 
 export function InmailToggle({ open, onClick }: { open: boolean; onClick: () => void }) {
   const read = useReadIds()
   const unread = MESSAGES.filter((m) => !read.includes(m.id)).length
+  const powered = usePowered()
+  const waiting = powered && unread > 0 && !open
+  const [arrived, setArrived] = useState(false)
+
+  // Llega el correo: suena y el botón parpadea; mientras siga sin abrirse, vuelve a sonar
+  useEffect(() => {
+    if (!waiting) return
+    let ring = 0
+    const id = window.setTimeout(() => {
+      setArrived(true)
+      playMailChime()
+      ring = window.setInterval(playMailChime, RING_MS)
+    }, ARRIVE_MS)
+    return () => {
+      clearTimeout(id)
+      clearInterval(ring)
+    }
+  }, [waiting])
+
   return (
     <button
       type="button"
       onClick={onClick}
       aria-label={unread ? `Inmail: ${unread} sin leer` : "Inmail"}
       aria-expanded={open}
-      className={`ts-px-btn ts-os relative h-7 gap-1.5 px-1.5 ${open ? "ts-px-btn--on" : ""}`}
+      className={`ts-px-btn ts-os relative h-7 gap-1.5 px-1.5 ${open ? "ts-px-btn--on" : waiting && arrived ? "ts-mail-new" : ""}`}
     >
       <OsIcon name="mail" />
       <span className="hidden sm:inline">inmail</span>
@@ -36,21 +56,8 @@ export default function Inmail({ open, onOpenChange, nick, onGift }: { open: boo
   const t = (x: { es: string; en: string }) => (lang === "en" ? x.en : x.es)
   const read = useReadIds()
   const visited = useVisited()
-  const [sel, setSel] = useState(MESSAGES[0]?.id)
-  const powered = usePowered()
-  const firstUnread = MESSAGES.find((m) => !read.includes(m.id))?.id
-
-  // Llega el correo: con el sistema encendido y ya con nombre (no encima de la pantalla de entrada)
-  useEffect(() => {
-    if (!powered || !nick || !firstUnread) return
-    const id = window.setTimeout(() => {
-      setSel(firstUnread)
-      onOpenChange(true)
-      playMailChime()
-    }, ARRIVE_MS)
-    return () => clearTimeout(id)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- llega una vez por encendido
-  }, [powered, nick])
+  // Se abre en el primero sin leer
+  const [sel, setSel] = useState(() => MESSAGES.find((m) => !read.includes(m.id))?.id ?? MESSAGES[0]?.id)
 
   // Lo que está abierto queda leído
   useEffect(() => {

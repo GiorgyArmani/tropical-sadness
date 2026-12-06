@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react"
 import PixelIcon from "../PixelIcon"
+import { useLang } from "../lang"
 import { clamp, fbm, hash, mixRGB, noise, ramp, rgb, type RGB } from "./math"
 import {
   SUNRISE,
@@ -72,6 +73,15 @@ export default function AsciiWorld({
   const onPortalRef = useRef(onPortal)
   const onClimaRef = useRef(onClima)
   const [view, setView] = useState(0)
+  // El aviso de cómo moverse se va la primera vez que se acerca, se aleja o se arrastra la cámara
+  const [moved, setMoved] = useState(false)
+  const movedRef = useRef(false)
+  const markMoved = () => {
+    if (movedRef.current) return
+    movedRef.current = true
+    setMoved(true)
+  }
+  const en = useLang() === "en"
 
   useEffect(() => {
     sceneRef.current = scene
@@ -84,10 +94,12 @@ export default function AsciiWorld({
   }, [onClima])
 
   const zoomBy = (k: number) => {
+    markMoved()
     zoomRef.current = clamp(zoomRef.current * k, ZOOM_MIN, ZOOM_MAX)
   }
   // El paseo tiene límite: se puede recorrer el mar pero no perder la isla
   const panBy = (dx: number, dy: number) => {
+    markMoved()
     const p = panRef.current
     p.x = clamp(p.x + dx, -window.innerWidth, window.innerWidth)
     p.y = clamp(p.y + dy, -window.innerHeight * 0.4, window.innerHeight * 0.4)
@@ -833,6 +845,13 @@ export default function AsciiWorld({
           {scene.portal.label}
           <PixelIcon name="right" className="h-2.5 w-2.5" />
         </button>
+      )}
+
+      {!moved && (
+        <p className="ts-win ts-os ts-move-hint pointer-events-none absolute inset-x-0 bottom-14 z-20 mx-auto w-fit max-w-[calc(100%-2rem)] px-2.5 py-1 text-center">
+          <span className="pointer-coarse:hidden">{en ? "scroll or use the mouse wheel to move" : "scrollea o usa la rueda del mouse para moverte"}</span>
+          <span className="hidden pointer-coarse:inline">{en ? "pinch to zoom in, drag to move" : "pellizca para acercarte y arrastra para moverte"}</span>
+        </p>
       )}
 
       <div className="pointer-events-none absolute bottom-3 left-3 z-20 flex flex-col items-start gap-2 sm:inset-x-0 sm:bottom-4 sm:items-center">

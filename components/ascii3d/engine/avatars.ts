@@ -459,28 +459,34 @@ vec2 avatarSdf(vec3 q, vec4 a, vec4 b) {
     float torch = avIs(item, 5.0) * step(side, 0.0) * (1.0 - clamp(wave + dance + cheer, 0.0, 1.0));
     elb = mix(elb, vec3(0.21, 1.07, -0.06), torch);
     wr = mix(wr, vec3(0.2, 1.2, -0.2), torch);
+    // Con lo demás (hallaca, vela, coco, farol) el codo se dobla y la mano lo lleva adelante, a la altura
+    // de la cintura, sin mecerse al caminar: así se ve sostenido y no colgando del brazo estirado
+    float carry = clamp(avIs(item, 1.0) + avIs(item, 2.0) + avIs(item, 3.0) + avIs(item, 4.0), 0.0, 1.0) * step(side, 0.0) * (1.0 - clamp(wave + dance + cheer, 0.0, 1.0));
+    elb = mix(elb, vec3(0.2, 1.07, 0.02), carry);
+    wr = mix(wr, vec3(0.19, 1.0, -0.2), carry);
     float arms = min(avTaper(m, sh, elb, mix(0.034, 0.04, body), mix(0.026, 0.031, body)), avTaper(m, elb, wr, mix(0.025, 0.03, body), mix(0.018, 0.022, body)));
     skin = min(skin, sdEllipsoid(m - wr - vec3(0.004, -0.045, 0.0), vec3(0.018, 0.045, 0.03)));
     // Lo que lleva en la mano derecha (x > 0). La hallaca: hoja verde amarrada en cruz con pabilo
     float rh = step(side, 0.0);
     float holdOff = (1.0 - avIs(item, 1.0) * rh) * 10.0;
-    vec3 hc = m - wr - vec3(0.0, -0.11, -0.02);
+    vec3 hc = m - wr - vec3(0.0, -0.03, -0.07); // en la palma
     avU(r, sdBox(hc, vec3(0.06, 0.035, 0.085)) - 0.01 + holdOff, 9.0);
     avU(r, min(sdBox(hc, vec3(0.073, 0.047, 0.007)), sdBox(hc, vec3(0.007, 0.047, 0.098))) + holdOff, 6.0);
-    // La vela del cementerio: blanca, con la llama del color del brillo
+    // La vela del cementerio: roja (blanca se perdía contra la ropa clara), parada en el puño, con la llama
+    // del color del brillo. Gruesa para que llene celdas del ASCII (fina no se veía)
     float vOff = (1.0 - avIs(item, 2.0) * rh) * 10.0;
-    vec3 vc = m - wr - vec3(0.0, -0.05, -0.02);
-    avU(r, sdCapsule(vc, vec3(0.0, -0.04, 0.0), vec3(0.0, 0.09, 0.0), 0.018) + vOff, 6.0);
-    avU(r, sdEllipsoid(vc - vec3(0.0, 0.135, 0.0), vec3(0.012, 0.026, 0.012)) + vOff, 4.0);
-    // El coco de la isla
-    avU(r, length(m - wr - vec3(0.0, -0.1, -0.02)) - 0.07 + (1.0 - avIs(item, 3.0) * rh) * 10.0, 8.0);
-    // El farol de la orilla: colgando de la mano, marco oscuro con ventanas y la luz adentro
+    vec3 vc = m - wr - vec3(0.0, -0.03, -0.04);
+    avU(r, sdCapsule(vc, vec3(0.0, -0.05, 0.0), vec3(0.0, 0.14, 0.0), 0.03) + vOff, 7.0);
+    avU(r, sdEllipsoid(vc - vec3(0.0, 0.2, 0.0), vec3(0.022, 0.045, 0.022)) + vOff, 4.0);
+    // El coco de la isla, apoyado en la palma
+    avU(r, length(m - wr - vec3(0.0, -0.02, -0.08)) - 0.085 + (1.0 - avIs(item, 3.0) * rh) * 10.0, 8.0);
+    // El farol de la orilla: colgando del puño por el asa, marco oscuro con ventanas y la luz adentro
     float fOff = (1.0 - avIs(item, 4.0) * rh) * 10.0;
-    vec3 fc = m - wr - vec3(0.0, -0.17, -0.02);
-    float frame = max(sdBox(fc, vec3(0.045, 0.065, 0.045)), -sdBox(fc, vec3(0.05, 0.045, 0.032)));
-    frame = min(frame, sdCapsule(m, wr, wr + vec3(0.0, -0.1, -0.02), 0.006));
+    vec3 fc = m - wr - vec3(0.0, -0.17, -0.04);
+    float frame = max(sdBox(fc, vec3(0.065, 0.085, 0.065)), -sdBox(fc, vec3(0.07, 0.06, 0.045)));
+    frame = min(frame, sdCapsule(m, wr, wr + vec3(0.0, -0.085, -0.04), 0.01));
     avU(r, frame + fOff, 5.0);
-    avU(r, length(fc) - 0.032 + fOff, 4.0);
+    avU(r, length(fc) - 0.05 + fOff, 4.0);
     // El porro gigante, como una antorcha: cono de papel con la punta abajo, la brasa arriba y el humo
     // que sube ondulando
     float pOff = (1.0 - avIs(item, 5.0) * rh) * 10.0;

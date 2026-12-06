@@ -73,7 +73,7 @@ if (typeof window !== "undefined") {
 }
 export const playMailChime = () => {
   if (!ac) return
-  window.dispatchEvent(new CustomEvent(DUCK_EVENT, { detail: { ms: 1600, to: 0.3 } }))
+  window.dispatchEvent(new CustomEvent(DUCK_EVENT, { detail: { ms: 1600, to: 0.15 } }))
   const t0 = ac.currentTime + 0.05
   // Dos notas que suben (sol, re), como la campana de un correo viejo, con un armónico suave encima
   for (const [freq, at] of [
