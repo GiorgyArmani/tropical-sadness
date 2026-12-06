@@ -103,7 +103,6 @@ export default function Inmail({ open, onOpenChange, nick, onGift }: { open: boo
           <p className="opacity-70">
             {lang === "en" ? "from" : "de"}: {mail.from}
           </p>
-          <p className="ts-bold">{t(mail.subject)}</p>
           <p className="mt-2 leading-snug">{t(mail.body)}</p>
           {mail.gift && (
             <div className="mt-3 flex items-center justify-end gap-2">
