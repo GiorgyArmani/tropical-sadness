@@ -13,11 +13,12 @@ const hallway = /* glsl */ `
 // Aparición al fondo del pasillo: de vez en cuando está el demonio, o solo unos ojos mirando.
 // Aparece y se va titilando. Cuándo y qué lo decide el juego (Ascii3D) y llega en uAppear:
 // x = segundos desde que apareció (-1 = no está; dura 4.5 s), y = kind
-// kind: 0 = demonio, 1 = un par de ojos, 2 = varios pares
+// kind: 0 = demonio, 1 = un par de ojos, 2 = varios pares, 3 = un momoy (no asusta: cruza el pasillo fumando)
 float appear(out float kind) {
   kind = uAppear.y;
   float x = uAppear.x;
   if (x < 0.0) return 0.0;
+  if (kind > 2.5) return 1.0; // el momoy no titila: sale caminando
   // titileo al llegar y al irse, como una lámpara que falla
   float edge = min(x, 4.5 - x);
   float flick = step(0.35, hash1(floor(uTime * 14.0)));
@@ -27,10 +28,19 @@ float appear(out float kind) {
 // Dónde están los ojos ahora: n pares, cada uno con su centro y la mitad de su separación.
 // Lo usan la forma (map) y el brillo (glow), así los dos coinciden.
 float eyeCount(out float kind) {
-  if (appear(kind) < 0.5) return 0.0;
+  if (appear(kind) < 0.5 || kind > 2.5) return 0.0;
   return kind < 1.5 ? 1.0 : 5.0;
 }
 vec3 appBase() { return vec3(sin(uTime * 0.11) * 0.3, 0.0, uRo.z - APP_Z); }
+// El momoy cruza de una pared a la otra en lo que dura (4.5 s), más cerca, dando saltitos
+#define MOMOY_Z 6.0
+#define MOMOY_S 1.25
+vec3 momoyBase() {
+  float k = clamp(uAppear.x / 4.5, 0.0, 1.0);
+  return vec3(mix(-1.25, 1.25, k), abs(sin(uAppear.x * 7.0)) * 0.06, uRo.z - MOMOY_Z);
+}
+// La brasa del porro, en la mano derecha (local, antes de escalar)
+const vec3 MOMOY_EMBER = vec3(0.25, 0.42, 0.23);
 vec4 eyePair(float i, float kind) {
   if (kind < 0.5) return vec4(0.0, 2.08, 0.3, 0.115); // en la cara del demonio
   if (kind < 1.5) return vec4(0.0, 1.6, 0.0, 0.14);
@@ -87,6 +97,30 @@ float demon(vec3 fp) {
   body = min(body, sdCapsule(q, vec3(0.12, 0.3, 0.0), vec3(0.16, 0.0, 0.0), 0.08)); // patas
   return body;
 }
+// Momoy: duende del folclore de Trujillo, chiquito y barrigón, con gorro rojo, lentes negros, barba blanca,
+// franela verde, pantalón azul y un porro en la mano. Mira hacia +z. Devuelve (distancia, material 10..16)
+vec2 momoy(vec3 fp) {
+  vec3 q = vec3(abs(fp.x), fp.yz);
+  vec2 r = vec2(sdEllipsoid(q - vec3(0.09, 0.05, 0.04), vec3(0.075, 0.05, 0.11)), 15.0); // zapatos
+  r = opU(r, vec2(sdCapsule(q, vec3(0.09, 0.08, 0.0), vec3(0.09, 0.36, 0.0), 0.075), 14.0)); // pantalón
+  float shirt = sdEllipsoid(fp - vec3(0.0, 0.56, 0.01), vec3(0.2, 0.24, 0.18));
+  shirt = min(shirt, sdCapsule(q, vec3(0.17, 0.7, 0.0), vec3(0.24, 0.45, 0.08), 0.05)); // brazos
+  r = opU(r, vec2(shirt, 13.0));
+  float skin = length(fp - vec3(0.0, 0.88, 0.0)) - 0.13; // cabeza
+  skin = min(skin, length(q - vec3(0.24, 0.42, 0.1)) - 0.05); // manos
+  skin = min(skin, length(fp - vec3(0.0, 0.87, 0.135)) - 0.03); // nariz
+  r = opU(r, vec2(skin, 11.0));
+  r = opU(r, vec2(sdEllipsoid(fp - vec3(0.0, 0.76, 0.08), vec3(0.13, 0.16, 0.08)), 12.0)); // barba
+  r = opU(r, vec2(sdBox(fp - vec3(0.0, 0.91, 0.125), vec3(0.11, 0.025, 0.012)), 15.0)); // lentes
+  // Gorro: un cono torcido hacia atrás, de capsulas que se afinan
+  float hat = sdCapsule(fp, vec3(0.0, 0.97, -0.01), vec3(0.0, 1.13, -0.05), 0.13);
+  hat = min(hat, sdCapsule(fp, vec3(0.0, 1.13, -0.05), vec3(0.0, 1.3, -0.14), 0.07));
+  hat = min(hat, sdCapsule(fp, vec3(0.0, 1.3, -0.14), vec3(0.0, 1.38, -0.26), 0.025));
+  r = opU(r, vec2(hat, 10.0));
+  r = opU(r, vec2(sdCapsule(fp, vec3(0.25, 0.42, 0.12), MOMOY_EMBER, 0.014), 16.0)); // el porro
+  return r;
+}
+
 // El susto: el demonio parado justo delante, girado para mirar a la cámara (uScareA)
 vec3 scareLocal(vec3 p) {
   vec3 d = p - uScare.xyz;
@@ -143,6 +177,10 @@ vec2 map(vec3 p) {
       r = opU(r, vec2(length(e * vec3(1.0, 1.7, 1.0)) - 0.07, 9.0));
     }
   }
+  if (kind > 2.5 && appear(kind) > 0.5) {
+    vec2 m = momoy((p - momoyBase()) / MOMOY_S);
+    r = opU(r, vec2(m.x * MOMOY_S, m.y));
+  }
   if (uScare.w > 0.5) {
     vec3 sp = scareLocal(p);
     r = opU(r, vec2(demon(sp), 8.0));
@@ -168,6 +206,15 @@ vec3 glow(vec3 rd, float t) {
       if (along < 0.0 || t < along - 0.3) continue; // detrás de la cámara o tapado
       float d = length(e - rd * along) / along; // distancia angular al ojo
       g += vec3(1.0, 0.1, 0.05) * exp(-d * d * 16000.0) * 1.8;
+    }
+  }
+  // La brasa del porro del momoy: un puntito naranja que se ve desde lejos
+  if (kind > 2.5 && appear(kind) > 0.5) {
+    vec3 e = momoyBase() + MOMOY_EMBER * MOMOY_S - uRo;
+    float along = dot(e, rd);
+    if (along > 0.0 && t > along - 0.3) {
+      float d = length(e - rd * along) / along;
+      g += vec3(1.0, 0.35, 0.05) * exp(-d * d * 9000.0) * (1.4 + 0.6 * sin(uTime * 3.0));
     }
   }
   if (uScare.w > 0.5) {
@@ -235,7 +282,16 @@ vec3 shade(vec3 p, vec3 n, vec3 rd, float m, float ao) {
   // El demonio: negro, con un borde rojizo apenas
   if (m < 8.5) return vec3(0.02, 0.01, 0.015) + vec3(0.9, 0.2, 0.15) * pow(1.0 - max(dot(-rd, n), 0.0), 3.0) * 0.5;
   // Ojos: rojo puro, para que el ASCII los pinte rojos
-  return vec3(6.0, 0.25, 0.1);
+  if (m < 9.5) return vec3(6.0, 0.25, 0.1);
+  // El momoy: colores de juguete, con un poco de luz propia para que se lea en la penumbra
+  vec3 c = m < 10.5 ? vec3(0.9, 0.08, 0.06) // gorro
+    : m < 11.5 ? vec3(0.95, 0.72, 0.58) // piel
+    : m < 12.5 ? vec3(0.95, 0.95, 0.92) // barba
+    : m < 13.5 ? vec3(0.15, 0.62, 0.15) // franela
+    : m < 14.5 ? vec3(0.2, 0.45, 0.9) // pantalón
+    : m < 15.5 ? vec3(0.03) // zapatos y lentes
+    : vec3(0.95, 0.93, 0.88); // el porro
+  return c * (light * ao + 0.25);
 }
 `
 

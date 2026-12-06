@@ -22,7 +22,7 @@
 import type { V3 } from "./camera"
 import type { Program } from "./shader"
 
-export const MAX_AVATARS = 8
+export const MAX_AVATARS = 20 // igual que ROOM_MAX en server/rooms/index.js: todos los de la sala se ven
 export const STRIDE = 5.5 // radianes de paso por metro caminado (el balanceo de piernas y brazos)
 
 // --- Cómo se ve alguien: cada campo es el número de una opción ---

@@ -58,7 +58,7 @@ const pullProfile = async () => {
   // Las salas: se juntan las de la cuenta con las de acá; si acá había alguna nueva, sube
   if (user.email && !user.is_anonymous) {
     const saved: unknown = user.user_metadata.salas
-    if (Array.isArray(saved)) saved.forEach((id) => typeof id === "string" && /^[a-z]{1,24}$/.test(id) && unlockRoom(id))
+    if (Array.isArray(saved)) saved.forEach((id) => typeof id === "string" && /^[a-z][a-z-]{0,23}$/.test(id) && unlockRoom(id))
     const theirs = Array.isArray(saved) ? saved : []
     if (readVisited().some((id) => !theirs.includes(id))) await pushRooms()
   }

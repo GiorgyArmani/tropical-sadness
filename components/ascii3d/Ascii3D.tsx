@@ -31,6 +31,7 @@ import { AVATAR_PASS, buildAvatarShader, buildShader } from "./world"
 import { DOOR_GAP, DOORS, kindAt, SCENE_OF, sideOf, type Entry } from "./maze"
 import { createSfx } from "./sfx"
 import type { Scene3D } from "./scenes"
+import { NOTE_NEAR, NOTES } from "../notes"
 
 const FPS = 30 // cuadros por segundo base (las cuentas por cuadro están pensadas a este ritmo)
 const FPS_HI = 60 // en la compu, si la escena va holgada, se dibuja al doble para que el movimiento sea más fluido
@@ -72,6 +73,7 @@ type Props = {
   onEnter?: (kind: number, from: Entry) => void // se cruzó una puerta del pasillo
   onLeave?: () => void // se llegó al final de una escena que sale (la puerta de arriba de la escalera)
   onAction?: () => void // se tocó el botón de la cosa que se usa en la escena (camera.action)
+  onNote?: (scene: string) => void // se leyó la nota escondida de la sala (notes.ts)
   nick?: string // con qué nombre se entra a las salas en vivo (sin nick no se conecta)
   look?: Look | null // el avatar que se armó (sin él, los demás ven uno al azar según el nick)
   // false = montado pero en pausa (mientras se ve el 2D): no dibuja, solo termina de preparar shaders
@@ -110,6 +112,7 @@ const SCARE_TURN = 0.5 // ya habilitado, la chance de que esté atrás al darse 
 const APP_FIRST = [50, 50] // la primera aparición al fondo
 const APP_GAP = [100, 100] // entre una aparición y la siguiente
 const APP_DARK = 0.85 // cuánta luz pierde el pasillo durante la aparición (el corte de luz pierde 0.65)
+const MOMOY_CHANCE = 0.4 // cuántas de las apariciones son un momoy cruzando el pasillo (scenes/hallway.ts)
 const APP_SECS = 4.5 // cuánto se queda // si el shader nuevo no termina en este tiempo, se espera de una
 
 export default function Ascii3D({
@@ -122,6 +125,7 @@ export default function Ascii3D({
   onEnter,
   onLeave,
   onAction,
+  onNote,
   nick = "",
   look = null,
   active = true,
@@ -136,7 +140,7 @@ export default function Ascii3D({
   }, [keepRoom])
   const wakeRef = useRef(false) // volvió a verse: hay que medir la pantalla de nuevo
   const wantVisit = useRef({ visit, entry }) // el viaje pedido (se lee junto con la escena)
-  const calls = useRef({ onNear, onEnter, onLeave, onAction })
+  const calls = useRef({ onNear, onEnter, onLeave, onAction, onNote })
   const openReq = useRef(false) // se pidió abrir la puerta de al lado
   const lockRef = useRef(false) // mientras una puerta se abre o se cierra no se camina
   useImperativeHandle(ref, () => ({ open: () => void (openReq.current = true) }))
@@ -156,14 +160,15 @@ export default function Ascii3D({
   const actionBtnRef = useRef<HTMLButtonElement>(null) // "tocar el sampler", sobre lo que se usa (camera.action)
   const eatBtnRef = useRef<HTMLButtonElement>(null) // "echar a la olla" o "comer hallaca", sobre la olla de la navidad (camera.cook)
   const eatRef = useRef<() => void>(() => {})
+  const noteBtnRef = useRef<HTMLButtonElement>(null) // "leer nota", sobre la nota escondida de la sala (notes.ts)
 
   useEffect(() => {
     wantRef.current = scene
     wantVisit.current = { visit, entry }
   }, [scene, visit, entry])
   useEffect(() => {
-    calls.current = { onNear, onEnter, onLeave, onAction }
-  }, [onNear, onEnter, onLeave, onAction])
+    calls.current = { onNear, onEnter, onLeave, onAction, onNote }
+  }, [onNear, onEnter, onLeave, onAction, onNote])
   const nickRef = useRef(nick)
   const avatarLookRef = useRef(look)
   // Tercera persona (en los planos redondos con avatares): la cámara va detrás y se ve el avatar propio
@@ -378,6 +383,9 @@ export default function Ascii3D({
     if (firstCam.walk?.roam) placeRoam(firstCam)
     // Bots para probar los avatares sin red: ?bots=N
     const botCount = clamp(parseInt(new URLSearchParams(window.location.search).get("bots") ?? "", 10) || 0, 0, MAX_AVATARS)
+    // Para probar las apariciones del pasillo: ?aparicion=N (0 demonio, 1 ojos, 2 muchos ojos, 3 momoy) sale siempre esa, a los 12 s
+    const forceApp = new URLSearchParams(window.location.search).get("aparicion")
+    const appForced = forceApp !== null && /^[0-3]$/.test(forceApp) ? Number(forceApp) : null
     const botsFor = (sc: Scene3D) => createBots(sc.avatars ? botCount : 0, sc.camera)
     let bots = botsFor(sceneRef.current)
     // Las otras personas de la sala (si hay servidor) y cuánto se camina uno (para su avatar)
@@ -409,6 +417,7 @@ export default function Ascii3D({
       noteTimer = window.setTimeout(() => setRosterNote(""), 6000)
     }
     let eatShown = false
+    let noteShown = false
     eatRef.current = () => {
       if (pot?.stage === "carry") {
         pot = { ...pot, stage: "boil", readyAt: performance.now() + (pot.raw ? 60000 : 30000) }
@@ -461,7 +470,7 @@ export default function Ascii3D({
     // La aparición al fondo del pasillo es esporádica (si no, no deja disfrutar el recorrido)
     let appAt = -Infinity // segundo en que empezó la última (en el reloj t)
     let appNext = Infinity // cuándo puede salir la próxima
-    let appKind = 0 // 0 demonio, 1 un par de ojos, 2 varios
+    let appKind = 0 // 0 demonio, 1 un par de ojos, 2 varios, 3 un momoy
     let exitShown = false
     let actionShown = false
     let exited = false // ya se salió por el final (escalera)
@@ -487,7 +496,7 @@ export default function Ascii3D({
       facingSign = 1
       // Recién llegado al pasillo hay un rato de calma antes del primer susto
       scareReady = sc.camera.doors ? now + SCARE_FIRST[0] + Math.random() * SCARE_FIRST[1] : Infinity
-      appNext = sc.camera.doors ? (now - start) / 1000 + APP_FIRST[0] + Math.random() * APP_FIRST[1] : Infinity
+      appNext = sc.camera.doors ? (now - start) / 1000 + (appForced !== null ? 12 : APP_FIRST[0] + Math.random() * APP_FIRST[1]) : Infinity
       if (sc.camera.walk && sc.camera.doors && e) {
         // Se aparece justo frente a la puerta por la que se vuelve, mirándola mientras se cierra
         walk = walkRef.current = e.door * DOOR_GAP
@@ -501,6 +510,8 @@ export default function Ascii3D({
     // La película de la cámara: donde la foto se revela en ASCII
     const film = new AsciiFilm(canvas, textRef.current!, glowCanvas, phone, fineRef.current)
     const start = performance.now()
+    // Si se carga directo en el pasillo no hay llegada (arrive): la primera aparición se programa aquí (t arranca en 0)
+    if (sceneRef.current.camera.doors) appNext = appForced !== null ? 12 : APP_FIRST[0] + Math.random() * APP_FIRST[1]
 
     const resize = () => film.resize()
 
@@ -917,14 +928,15 @@ export default function Ascii3D({
       // unos segundos (APP_SECS) y suena una vez. Nunca durante el susto ni mientras se abre una puerta
       if (cam.doors && t >= appNext && phase.kind === "none" && !scare && !door) {
         appAt = t
-        appKind = Math.random() < 0.5 ? 0 : Math.random() < 0.5 ? 1 : 2
+        // El momoy sale en 4 de cada 10; lo demás, como antes (la mitad el demonio, la otra mitad ojos)
+        appKind = appForced ?? (Math.random() < MOMOY_CHANCE ? 3 : Math.random() < 0.5 ? 0 : Math.random() < 0.5 ? 1 : 2)
         appNext = t + APP_GAP[0] + Math.random() * APP_GAP[1]
-        sfx.presence(appKind === 0)
+        if (appKind !== 3) sfx.presence(appKind === 0) // el momoy no asusta: pasa callado
       }
       const appT = cam.doors ? t - appAt : -1 // segundos desde que apareció
       const appOn = appT >= 0 && appT <= APP_SECS
       // Mientras está, el pasillo se oscurece fuerte para que resalte (entra y sale en una rampa corta)
-      if (appOn) dim = Math.max(dim, APP_DARK * clamp(appT / 0.4, 0, 1) * clamp((APP_SECS - appT) / 0.6, 0, 1))
+      if (appOn && appKind !== 3) dim = Math.max(dim, APP_DARK * clamp(appT / 0.4, 0, 1) * clamp((APP_SECS - appT) / 0.6, 0, 1))
 
       // Los botones de las puertas van sobre la puerta misma: se proyecta su centro a la pantalla, igual
       // que el shader. Devuelve si quedó a la vista.
@@ -985,6 +997,14 @@ export default function Ascii3D({
         if (Math.hypot(d[0], d[1], d[2]) <= cam.cook.near) eatAt = cam.cook.at
       }
       eatShown = pin(eatBtnRef.current, eatAt, eatShown)
+      // La nota escondida: no se dibuja en la escena (nada de figuras nuevas en el shader), solo aparece su botón de cerca
+      const note = NOTES[sceneRef.current.id]
+      let noteAt: V3 | null = null
+      if (note && !craft && phase.kind === "none" && !exited) {
+        const d = sub(note.at, here)
+        if (Math.hypot(d[0], d[1], d[2]) <= NOTE_NEAR) noteAt = note.at
+      }
+      noteShown = pin(noteBtnRef.current, noteAt, noteShown)
 
       // Los avatares del cuadro: las personas de la sala y, para probar, los bots
       const dt = fs / FPS
@@ -1298,6 +1318,7 @@ export default function Ascii3D({
         // En el pasillo abre la puerta de al lado; en las demás escenas sale por su puerta
         const cam = sceneRef.current.camera
         if (cam.doors) openReq.current = true
+        else if (k === "e" && noteShown) calls.current.onNote?.(sceneRef.current.id)
         else if (cam.cook && k === "e" && eatShown) eatRef.current() // de cerca de la olla: se echa la hallaca que se lleva, o se come la que está lista
         else if (cam.action && k === "e" && actionShown) calls.current.onAction?.() // de cerca, se usa
         else if (cam.exitDoor && k === "e" && exitShown) calls.current.onLeave?.() // solo frente a la puerta
@@ -1424,6 +1445,15 @@ export default function Ascii3D({
         className="ts-px-btn ts-px-btn--primary ts-os pointer-events-auto z-20 h-7 gap-1.5 px-2.5 lowercase will-change-transform"
       >
         {potReady ? t("comer hallaca", "eat the hallaca") : t("echar a la olla", "put it in the pot")}
+      </button>
+      <button
+        ref={noteBtnRef}
+        type="button"
+        onClick={() => calls.current.onNote?.(sceneRef.current.id)}
+        style={{ position: "absolute", left: 0, top: 0, visibility: "hidden" }}
+        className="ts-px-btn ts-px-btn--primary ts-os pointer-events-auto z-20 h-7 gap-1.5 px-2.5 lowercase will-change-transform"
+      >
+        {t("leer nota", "read the note")}
       </button>
 
       <div className={`pointer-events-none absolute z-20 flex flex-col gap-2 ${controlsClassName}`}>

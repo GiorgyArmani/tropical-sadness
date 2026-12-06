@@ -163,7 +163,7 @@ test("limpieza de datos", () => {
   assert.equal(cleanLook({ ...ok, body: 4 })?.body, 4) // complexión ancha
   assert.equal(cleanLook({ ...ok, body: 5 }), null)
   assert.equal(cleanLook({ ...ok, crown: 7, wings: 7 })?.crown, 7) // astas de reno y bufanda
-  assert.equal(cleanLook({ ...ok, dress: 5 }), null)
+  assert.equal(cleanLook({ ...ok, dress: 6 }), null)
   assert.equal(cleanLook({ ...ok, hair: 1.5 }), null)
   assert.equal(cleanLook({ ...ok, glow: "1" }), null)
   assert.equal(cleanLook(null), null)

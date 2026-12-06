@@ -21,6 +21,7 @@ import StaticBurst, { type StaticBurstHandle } from "./StaticBurst"
 import { saveNick, useSavedNick } from "./useSavedNick"
 import { saveLook, useSavedLook } from "./useSavedLook"
 import { FEAT_EVENT, FEATS, readVisited, unlockRoom, useVisited } from "./useVisited"
+import { NOTES, readNote } from "./notes"
 import { useRoomLoops } from "./sampler/shared"
 import { account, pushProfile, pushRooms, startProfileSync } from "./profile"
 import { HAS_SUPABASE } from "./supabase"
@@ -84,6 +85,18 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
   const look = tryLook && tryLook.over === savedLook ? tryLook.look : savedLook
   const [avatarOpen, setAvatarOpen] = useState<boolean | "cuenta">(false) // "cuenta": abre en esa pestaña
   const closeAvatar = useCallback(() => setAvatarOpen(false), [])
+  // La I (de inventario) abre y cierra el avatar, en las mismas condiciones que su botón
+  const canAvatar = mode === "3d" && !!nick && HAS_ROOMS
+  useEffect(() => {
+    if (!canAvatar) return
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement
+      if (e.key.toLowerCase() !== "i" || e.ctrlKey || e.metaKey || e.altKey || el.isContentEditable || el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) return
+      setAvatarOpen((o) => !o)
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [canAvatar])
   // El nick y el avatar guardados en la cuenta (Supabase) llegan a este dispositivo
   useEffect(() => startProfileSync(), [])
   // Los dos mundos quedan montados y el que no se ve, en pausa: pasar de uno a otro no rearma nada.
@@ -221,6 +234,12 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
   // omitir. Si la dirección no existe, lo dice una ventana de error (lost)
   // locked: la sala existe pero todavía no se descubrió (no está en el historial)
   const [lost, setLost] = useState<{ text: string; locked: boolean } | null>(null)
+  // La nota escondida que se está leyendo (notes.ts): al abrirla queda en el diario
+  const [reading, setReading] = useState<string | null>(null)
+  const onNote = useCallback((id: string) => {
+    setReading(id)
+    if (readNote(id, readVisited())) void pushRooms()
+  }, [])
   const goTo = (typed: string) => {
     const path = typed.trim().toLowerCase().replace(/^tropi:\/*/, "").replace(/^\/+|\/+$/g, "")
     if (!path) return
@@ -356,8 +375,8 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
               </button>
             )}
             {/* Solo con el servidor de salas conectado: sin él nadie más vería el avatar */}
-            {mode === "3d" && nick && HAS_ROOMS && (
-              <button type="button" onClick={() => setAvatarOpen(true)} aria-haspopup="dialog" className="ts-px-btn h-7 gap-1.5 px-1.5">
+            {canAvatar && (
+              <button type="button" onClick={() => setAvatarOpen(true)} aria-haspopup="dialog" aria-keyshortcuts="I" title="avatar (I)" className="ts-px-btn h-7 gap-1.5 px-1.5">
                 <OsIcon name="avatar" />
                 avatar
               </button>
@@ -393,6 +412,7 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
                   onEnter={onEnter}
                   onLeave={backToHall}
                   onAction={placeId === "navidad" ? openHallaca : openSampler}
+                  onNote={onNote}
                   preload={SCENES_3D}
                   controlsClassName="bottom-3 left-3 items-start sm:inset-x-0 sm:bottom-4 sm:items-center"
                 />
@@ -503,6 +523,34 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
                         {t("aceptar", "ok")}
                       </button>
                     </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {reading && NOTES[reading] && (
+              <div
+                role="dialog"
+                aria-labelledby="ts-note-title"
+                onKeyDown={(e) => e.key === "Escape" && setReading(null)}
+                className="ts-win ts-win--float ts-os absolute left-1/2 top-1/2 z-40 w-[min(26rem,calc(100%-1rem))] -translate-x-1/2 -translate-y-1/2"
+              >
+                <div className="ts-win-title ts-bold">
+                  <OsIcon name="mail" />
+                  <p id="ts-note-title" className="min-w-0 flex-1 truncate">
+                    {t("una nota", "a note")} · {lang === "en" ? SCENES_3D.find((s) => s.id === reading)?.en.name : SCENES_3D.find((s) => s.id === reading)?.name}
+                  </p>
+                  <button type="button" onClick={() => setReading(null)} aria-label="Cerrar" className="ts-win-ctl">
+                    <PixelIcon name="close" className="h-2 w-2" />
+                  </button>
+                </div>
+                <div className="px-3 pb-3 pt-3">
+                  <p className="ts-well bg-black px-3 py-2 leading-snug text-[#ececec]">{lang === "en" ? NOTES[reading].en : NOTES[reading].es}</p>
+                  <div className="mt-3 flex items-center justify-between gap-2">
+                    <span className="text-[11px] opacity-70">{t("guardada en tu diario (I)", "saved in your journal (I)")}</span>
+                    <button type="button" autoFocus onClick={() => setReading(null)} className="ts-px-btn h-7 min-w-24 px-3">
+                      {t("cerrar", "close")}
+                    </button>
                   </div>
                 </div>
               </div>

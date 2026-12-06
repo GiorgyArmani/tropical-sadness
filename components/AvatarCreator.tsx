@@ -17,6 +17,7 @@ import { AUTH_EVENT, HAS_SUPABASE } from "./supabase"
 import { LOOK_COLORS, LOOK_PARTS, LOOK_PRESETS, lookOf, presetLook, randomLook, type Look } from "./ascii3d/engine/avatars"
 import { useVisited } from "./useVisited"
 import { GIFT_ID } from "./inmailData"
+import Cromos from "./Cromos"
 
 // El motor pesa y solo corre en el navegador: se baja recién al abrir el creador
 const AvatarPreview = dynamic(() => import("./ascii3d/AvatarPreview"), { ssr: false })
@@ -91,15 +92,15 @@ export default function AvatarCreator({
   const locked = (k: keyof typeof LOOK_PARTS, i: number) =>
     k === "hand" ? i > 0 && !visited.includes(HAND_FROM[i].id) : k === "dress" && i === 5 && !visited.includes(GIFT_ID)
 
-  // Lo que se está editando: una casilla de equipo, o la cuenta
-  const [sel, setSel] = useState<Part | "cuenta">(toAccount ? "cuenta" : "hair")
+  // Lo que se está editando: una casilla de equipo, la cuenta o los logros (cromos)
+  const [sel, setSel] = useState<Part | "cuenta" | "logros">(toAccount ? "cuenta" : "hair")
   // El nombre de la pieza bajo el cursor va al recuadro de descripción, como en un RPG
   const [peek, setPeek] = useState<string | null>(null)
   // La cuenta va en el idioma elegido (lang.ts); el resto del creador, en español
   const lang = useLang()
   const t = (es: string, en: string) => (lang === "en" ? en : es)
   const STATUS = lang === "en" ? ACCOUNT_STATUS_EN : ACCOUNT_STATUS
-  const pick = (k: Part | "cuenta") => {
+  const pick = (k: Part | "cuenta" | "logros") => {
     setSel(k)
     setHandHint(0)
     setPeek(null)
@@ -246,10 +247,11 @@ export default function AvatarCreator({
             {/* En el celular el panel mide siempre lo mismo: la ventana no salta al cambiar de casilla */}
             <div
               role="region"
-              aria-label={sel === "cuenta" ? t("cuenta", "account") : PART_LABELS[sel]}
+              aria-label={sel === "cuenta" ? t("cuenta", "account") : sel === "logros" ? t("logros", "achievements") : PART_LABELS[sel]}
               className="ts-scroll flex h-56 min-h-0 flex-col gap-2 overflow-y-auto p-3 sm:h-auto sm:flex-1"
             >
-              {sel !== "cuenta" &&
+              {sel === "logros" && <Cromos visited={visited} en={lang === "en"} />}
+              {sel !== "cuenta" && sel !== "logros" &&
                 (() => {
                   const k = sel
                   const c = PART_COLOR[k]
@@ -449,13 +451,16 @@ export default function AvatarCreator({
               </p>
             )}
             <div className="flex shrink-0 justify-end gap-2 p-3 pt-1">
-              <button type="button" aria-pressed={sel === "cuenta"} onClick={() => pick("cuenta")} className={`ts-px-btn mr-auto h-7 px-3 ${sel === "cuenta" ? "ts-px-btn--on" : ""}`}>
+              <button type="button" aria-pressed={sel === "cuenta"} onClick={() => pick("cuenta")} className={`ts-px-btn h-7 px-3 ${sel === "cuenta" ? "ts-px-btn--on" : ""}`}>
                 {t("cuenta", "account")}
               </button>
-              <button type="button" onClick={onClose} className="ts-px-btn h-7 min-w-24 px-3">
+              <button type="button" aria-pressed={sel === "logros"} onClick={() => pick("logros")} className={`ts-px-btn h-7 px-3 ${sel === "logros" ? "ts-px-btn--on" : ""}`}>
+                {t("logros", "achievements")}
+              </button>
+              <button type="button" onClick={onClose} className="ts-px-btn ml-auto h-7 px-3 sm:min-w-24">
                 cancelar
               </button>
-              <button type="button" onClick={done} className="ts-px-btn ts-px-btn--primary h-7 min-w-24 px-3">
+              <button type="button" onClick={done} className="ts-px-btn ts-px-btn--primary h-7 px-3 sm:min-w-24">
                 listo
               </button>
             </div>

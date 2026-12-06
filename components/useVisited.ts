@@ -57,6 +57,10 @@ export const FEATS = [
   { id: "compartir", es: "compartiste tu primer loop", en: "you shared your first loop" },
   { id: "bailar", es: "bailaste con alguien", en: "you danced with someone" },
   { id: "hallaca", es: "hiciste tu primera hallaca", en: "you made your first hallaca" },
+  // Las notas escondidas de las salas (notes.ts)
+  { id: "nota", es: "encontraste tu primera nota", en: "you found your first note" },
+  { id: "notas-mitad", es: "llenaste medio diario", en: "you filled half your journal" },
+  { id: "notas", es: "completaste el diario", en: "you completed the journal" },
 ]
 export const HALLACA_EVENT = "ts-hallaca" // se terminó una hallaca en la mesa de la navidad (Ascii3D la manda a la sala)
 // Se está haciendo una hallaca: detail { step, mask } (el paso del diálogo y los adornos elegidos, un bit cada uno), null al cerrar.
