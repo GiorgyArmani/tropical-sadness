@@ -53,6 +53,9 @@ export const closeStream = () => {
 let tex: WebGLTexture | null = null
 let texGl: WebGLRenderingContext | null = null
 let last = 0
+let lastTime = -1
+let texW = 0
+let texH = 0
 let shown = false
 export const streamFrame = (gl: WebGLRenderingContext, now: number) => {
   const v = openStream()
@@ -67,14 +70,23 @@ export const streamFrame = (gl: WebGLRenderingContext, now: number) => {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4))
     gl.activeTexture(gl.TEXTURE0)
+    texW = texH = 1
+    lastTime = -1
     shown = false
   }
-  if (v.readyState >= 2 && now - last >= EVERY) {
+  // Solo si el video avanzó: un cuadro repetido (pausa, buffer) no se vuelve a subir
+  if (v.readyState >= 2 && now - last >= EVERY && v.currentTime !== lastTime) {
     last = now
+    lastTime = v.currentTime
     gl.activeTexture(gl.TEXTURE0 + UNIT)
     gl.bindTexture(gl.TEXTURE_2D, tex)
     try {
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, v)
+      // La textura se reserva una vez por tamaño; después solo se pisa (texSubImage2D no realoca en cada cuadro)
+      if (v.videoWidth !== texW || v.videoHeight !== texH) {
+        texW = v.videoWidth
+        texH = v.videoHeight
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, v)
+      } else gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, v)
       shown = true
     } catch {
       shown = false // sin CORS el cuadro no se puede leer: queda la estática

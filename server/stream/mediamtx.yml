@@ -21,6 +21,11 @@ srt: false
 
 # La web lee los cuadros del video para dibujarlos en ASCII: hace falta CORS abierto
 hlsAllowOrigins: ["*"]
+# HLS clásico (audio y video juntos en .ts): el de baja latencia separa el audio y hls.js se trababa. Unos segundos de retraso no importan
+hlsVariant: mpegts
+hlsSegmentDuration: 2s
+# Siempre armado mientras OBS transmite: si no, quien entra primero recibe segmentos vacíos al arrancar
+hlsAlwaysRemux: true
 
 paths:
   all_others:
