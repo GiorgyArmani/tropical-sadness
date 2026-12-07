@@ -1,17 +1,20 @@
 "use client"
 
-import { useState, type ReactNode } from "react"
+import { useEffect, useState, type ReactElement, type ReactNode } from "react"
 import PixelIcon from "./PixelIcon"
 import { useLang } from "./lang"
+import { RADIO_NAME } from "./MusicBar"
 
-// El tutorial de los controles del 3D, como el diálogo de un RPG: un guía habla en una caja con borde
+// El tutorial de la página (la isla 2D y los espacios 3D, cada uno con el suyo), como el diálogo de un RPG: un guía habla en una caja con borde
 // doble, página por página (un toque, Enter o espacio sigue). Sale la primera vez que se entra y queda
 // anotado en el dispositivo. Va arriba, así los controles de abajo se pueden probar mientras se lee.
 // Cada página trae lo de la compu y lo del celular (pointer-coarse elige)
-const KEY = "ts-tutorial"
-const seen = () => {
+type Mode = "2d" | "3d"
+// El del 3D cambió de clave al sumar páginas: quien ya lo vio lo ve una vez más con lo nuevo
+const KEY: Record<Mode, string> = { "2d": "ts-tutorial-2d", "3d": "ts-tutorial-2" }
+const seen = (mode: Mode) => {
   try {
-    return localStorage.getItem(KEY) === "1"
+    return localStorage.getItem(KEY[mode]) === "1"
   } catch {
     return false
   }
@@ -25,7 +28,86 @@ const Both = ({ pc, phone }: { pc: ReactNode; phone: ReactNode }) => (
 )
 const K = ({ children }: { children: ReactNode }) => <span className="text-[#ffd600]">{children}</span>
 
-const pages = (nick: string, total: number): ReactNode[] => [
+// La isla: cómo moverse, cómo entrar al 3D y qué hay en la barra de abajo y la de arriba
+const islaPages = (nick: string): ReactNode[] => [
+  <span key="hola">
+    ¡hola, <K>{nick}</K>! esto es <K>tropi.OS</K>, la isla de Tropical Sadness. te explico rápido cómo funciona.
+  </span>,
+  <Both
+    key="mover"
+    pc={
+      <>
+        scrollea o usa la <K>rueda</K> del mouse para acercarte y alejarte, y <K>arrastra</K> para moverte. las flechas <K>←</K> <K>→</K> (o los botones de abajo)
+        giran la isla.
+      </>
+    }
+    phone={
+      <>
+        <K>pellizca</K> para acercarte y alejarte, y <K>arrastra</K> para moverte. los <K>botones</K> de abajo giran la isla.
+      </>
+    }
+  />,
+  <span key="tele">
+    acércate bien a la <K>tele</K> de la isla: aparece el botón <K>entrar</K>
+    <Both pc={<> (o pulsa <K>E</K>)</>} phone={null} />. te lleva a los espacios <K>3D</K>, donde caminas con tu avatar y te encuentras con más gente.
+  </span>,
+  <span key="radio">
+    abajo, la radio <K>{RADIO_NAME}</K>: conéctala, silénciala o sube el volumen.
+  </span>,
+  <span key="inmail">
+    en el <K>inmail</K> te llegan mensajes y regalos.
+  </span>,
+  <span key="chat">
+    el <K>chat</K> es para hablar con todos los que están conectados.
+  </span>,
+  <span key="idioma">
+    con <K>EN</K> cambias el idioma a inglés.
+  </span>,
+  <span key="direccion">
+    arriba está la <K>dirección</K>: escribe <K>tropi://isla</K> o <K>tropi://3d/pasillo</K> para ir directo. si te pierdes, toca el <K>?</K> y te lo repito.
+  </span>,
+]
+
+const islaPagesEn = (nick: string): ReactNode[] => [
+  <span key="hola">
+    hi, <K>{nick}</K>! this is <K>tropi.OS</K>, the Tropical Sadness island. here&apos;s a quick guide to how it works.
+  </span>,
+  <Both
+    key="mover"
+    pc={
+      <>
+        scroll or use the mouse <K>wheel</K> to zoom in and out, and <K>drag</K> to move. the <K>←</K> <K>→</K> arrows (or the buttons below) turn the island.
+      </>
+    }
+    phone={
+      <>
+        <K>pinch</K> to zoom in and out, and <K>drag</K> to move. the <K>buttons</K> below turn the island.
+      </>
+    }
+  />,
+  <span key="tele">
+    get really close to the island&apos;s <K>TV</K>: an <K>enter</K> button shows up
+    <Both pc={<> (or press <K>E</K>)</>} phone={null} />. it takes you to the <K>3D</K> spaces, where you walk around with your avatar and meet other people.
+  </span>,
+  <span key="radio">
+    down below, the <K>{RADIO_NAME}</K> radio: connect it, mute it or turn it up.
+  </span>,
+  <span key="inmail">
+    the <K>inmail</K> is where messages and gifts arrive.
+  </span>,
+  <span key="chat">
+    the <K>chat</K> is for talking with everyone online.
+  </span>,
+  <span key="idioma">
+    <K>ES</K> switches the language to Spanish.
+  </span>,
+  <span key="direccion">
+    up top is the <K>address</K> bar: type <K>tropi://isla</K> or <K>tropi://3d/pasillo</K> to go straight there. if you get lost, tap the <K>?</K> and I&apos;ll go
+    over it again.
+  </span>,
+]
+
+const pages = (nick: string, total: number, avatar: boolean): ReactNode[] => [
   <span key="hola">
     ¡hola, <K>{nick}</K>! te damos la bienvenida a los espacios de tropi.OS. te explico rápido cómo moverte.
   </span>,
@@ -71,13 +153,24 @@ const pages = (nick: string, total: number): ReactNode[] => [
   <span key="puertas">
     cada puerta del pasillo puede esconder una sala. <Both pc={<>ábrelas con <K>E</K>.</>} phone={<>acércate y toca el botón que aparece.</>} />
   </span>,
+  <span key="usar">
+    algunas cosas se usan: acércate y toca el botón que aparece<Both pc={<> (o <K>E</K>)</>} phone={null} />. hay un <K>sampler</K> para hacer loops, una mesa para
+    hacer <K>hallacas</K> y <K>notas</K> escondidas en las salas.
+  </span>,
+  avatar && (
+    <span key="avatar">
+      con el botón <K>avatar</K>
+      <Both pc={<> (o la <K>I</K>)</>} phone={null} /> armas tu personaje y ves tus <K>logros</K>: un cromo por sala y el diario con las notas que encuentras. crea una{" "}
+      <K>cuenta</K> para no perderlos.
+    </span>
+  ),
   <span key="logros">
     cada sala que descubres es un <K>logro</K>: la próxima vez puedes volver directo desde tus <K>logros</K>, en la flecha junto a la dirección. hay{" "}
-    <K>{total}</K> por encontrar. ¡suerte!
+    <K>{total}</K> por encontrar. con <K>atrás</K> vuelves a la isla. ¡suerte!
   </span>,
 ]
 
-const pagesEn = (nick: string, total: number): ReactNode[] => [
+const pagesEn = (nick: string, total: number, avatar: boolean): ReactNode[] => [
   <span key="hola">
     hi, <K>{nick}</K>! welcome to the spaces of tropi.OS. here&apos;s a quick guide to getting around.
   </span>,
@@ -123,31 +216,97 @@ const pagesEn = (nick: string, total: number): ReactNode[] => [
   <span key="puertas">
     any door in the hallway may hide a room. <Both pc={<>open them with <K>E</K>.</>} phone={<>get close and tap the button that shows up.</>} />
   </span>,
+  <span key="usar">
+    some things can be used: get close and tap the button that shows up<Both pc={<> (or <K>E</K>)</>} phone={null} />. there&apos;s a <K>sampler</K> to make loops, a
+    table to make <K>hallacas</K> and <K>notes</K> hidden in the rooms.
+  </span>,
+  avatar && (
+    <span key="avatar">
+      the <K>avatar</K> button
+      <Both pc={<> (or <K>I</K>)</>} phone={null} /> lets you build your character and see your <K>achievements</K>: a card per room and the journal with the notes you
+      find. create an <K>account</K> so you don&apos;t lose them.
+    </span>
+  ),
   <span key="logros">
     every room you discover is an <K>achievement</K>: next time you can jump straight back from your <K>achievements</K>, in the arrow next to the address.
-    there are <K>{total}</K> to find. good luck!
+    there are <K>{total}</K> to find. <K>back</K> returns you to the island. good luck!
   </span>,
 ]
 
+// Website tour: cada página ilumina lo que explica (el elemento con data-tour), por el key de la página
+const AT: Record<string, string> = {
+  mover: "rotar",
+  caminar: "controles",
+  gestos: "gestos",
+  radio: "radio",
+  inmail: "inmail",
+  chat: "chat",
+  idioma: "idioma",
+  direccion: "direccion",
+  avatar: "avatar",
+  logros: "logros",
+}
+
+// El foco: un marco sobre el elemento y el resto oscurecido. No atrapa toques, así se puede probar
+function Spot({ at }: { at?: string }) {
+  const [r, setR] = useState<DOMRect | null>(null)
+  useEffect(() => {
+    const measure = () => {
+      const el = at ? document.querySelector(`[data-tour="${at}"]`) : null
+      const b = el?.getBoundingClientRect()
+      setR(b && b.width > 0 ? b : null) // escondido (hidden, display: none): sin foco
+    }
+    measure()
+    window.addEventListener("resize", measure)
+    return () => window.removeEventListener("resize", measure)
+  }, [at])
+  if (!r) return null
+  return (
+    <div
+      aria-hidden="true"
+      style={{ left: r.left - 4, top: r.top - 4, width: r.width + 8, height: r.height + 8 }}
+      className="pointer-events-none fixed z-[35] border-2 border-[#ffd600] shadow-[0_0_0_9999px_rgba(0,0,0,0.55)] transition-all duration-300 motion-reduce:transition-none"
+    />
+  )
+}
+
 // again: se pidió con el botón "?" (se muestra aunque ya se haya visto)
-export default function ControlsHelp({ nick, total, again = false }: { nick: string; total: number; again?: boolean }) {
-  const [page, setPage] = useState(() => (again || !seen() ? 0 : -1))
+// avatar: el botón del avatar está a la vista (solo con el servidor de salas)
+export default function ControlsHelp({
+  mode,
+  nick,
+  total,
+  avatar,
+  again = false,
+}: {
+  mode: Mode
+  nick: string
+  total: number
+  avatar: boolean
+  again?: boolean
+}) {
+  const [page, setPage] = useState(() => (again || !seen(mode) ? 0 : -1))
   const lang = useLang()
   if (page < 0) return null
-  const all = (lang === "en" ? pagesEn : pages)(nick, total)
+  const en = lang === "en"
+  const all = (mode === "2d" ? (en ? islaPagesEn : islaPages)(nick) : (en ? pagesEn : pages)(nick, total, avatar)).filter(Boolean)
   const last = page === all.length - 1
   const close = () => {
     try {
-      localStorage.setItem(KEY, "1")
+      localStorage.setItem(KEY[mode], "1")
     } catch {}
     setPage(-1)
   }
   const next = () => (last ? close() : setPage(page + 1))
 
+  const at = AT[String((all[page] as ReactElement).key)]
+
   return (
+    <>
+    <Spot at={at} />
     <div
       role="dialog"
-      aria-label={lang === "en" ? "How to move" : "Cómo moverte"}
+      aria-label={lang === "en" ? "How it works" : "Cómo funciona"}
       onKeyDown={(e) => e.key === "Escape" && close()}
       className="ts-os absolute inset-x-2 top-2 z-40 mx-auto max-w-xl sm:top-4"
     >
@@ -176,5 +335,6 @@ export default function ControlsHelp({ nick, total, again = false }: { nick: str
         )}
       </div>
     </div>
+    </>
   )
 }

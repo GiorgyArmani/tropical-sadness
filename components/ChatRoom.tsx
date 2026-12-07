@@ -351,6 +351,7 @@ export function ChatToggle({ open, onClick, className = "" }: { open: boolean; o
   return (
     <button
       type="button"
+      data-tour="chat"
       onClick={onClick}
       aria-label="Chat"
       aria-expanded={open}

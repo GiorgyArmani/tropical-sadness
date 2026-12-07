@@ -455,10 +455,10 @@ vec2 avatarSdf(vec3 q, vec4 a, vec4 b) {
     wr = mix(wr, vec3(0.2, 1.4 + 0.18 * pump, -0.12), dance);
     elb = mix(elb, vec3(0.25, 1.5, 0.0), cheer);
     wr = mix(wr, vec3(0.32, 1.8, -0.02), cheer);
-    // Con el porro, el brazo derecho lo levanta adelante como una antorcha (salvo en un gesto)
+    // Con el porro, como quien fuma: el codo pegado y abajo, la mano a la altura del pecho (salvo en un gesto)
     float torch = avIs(item, 5.0) * step(side, 0.0) * (1.0 - clamp(wave + dance + cheer, 0.0, 1.0));
-    elb = mix(elb, vec3(0.21, 1.07, -0.06), torch);
-    wr = mix(wr, vec3(0.2, 1.2, -0.2), torch);
+    elb = mix(elb, vec3(0.2, 1.06, -0.03), torch);
+    wr = mix(wr, vec3(0.19, 1.28, -0.15), torch);
     // Con lo demás (hallaca, vela, coco, farol) el codo se dobla y la mano lo lleva adelante, a la altura
     // de la cintura, sin mecerse al caminar: así se ve sostenido y no colgando del brazo estirado
     float carry = clamp(avIs(item, 1.0) + avIs(item, 2.0) + avIs(item, 3.0) + avIs(item, 4.0), 0.0, 1.0) * step(side, 0.0) * (1.0 - clamp(wave + dance + cheer, 0.0, 1.0));
@@ -487,13 +487,15 @@ vec2 avatarSdf(vec3 q, vec4 a, vec4 b) {
     frame = min(frame, sdCapsule(m, wr, wr + vec3(0.0, -0.085, -0.04), 0.01));
     avU(r, frame + fOff, 5.0);
     avU(r, length(fc) - 0.05 + fOff, 4.0);
-    // El porro gigante, como una antorcha: cono de papel con la punta abajo, la brasa arriba y el humo
-    // que sube ondulando
+    // El porro, como un cigarrillo entre los dedos: acostado, apuntando adelante y un poco arriba, el filtro
+    // en la mano y la brasa en la punta; el humo sube ondulando. Algo más grueso que uno de verdad para que
+    // llene celdas del ASCII
     float pOff = (1.0 - avIs(item, 5.0) * rh) * 10.0;
-    vec3 ptop = wr + vec3(0.0, 0.24, -0.03);
-    avU(r, avTaper(m, wr + vec3(0.0, -0.26, -0.02), ptop, 0.012, 0.06) + pOff, 6.0);
-    avU(r, avTaper(m, wr + vec3(0.0, -0.26, -0.02), wr + vec3(0.0, -0.17, -0.02), 0.013, 0.024) + pOff, 8.0); // el filtro
-    avU(r, sdEllipsoid(m - ptop - vec3(0.0, 0.012, 0.0), vec3(0.058, 0.026, 0.058)) + pOff, 4.0);
+    vec3 pbase = wr + vec3(0.0, -0.02, -0.02);
+    vec3 ptop = wr + vec3(0.03, 0.03, -0.2);
+    avU(r, avTaper(m, pbase, ptop, 0.016, 0.024) + pOff, 6.0);
+    avU(r, avTaper(m, pbase, mix(pbase, ptop, 0.25), 0.017, 0.018) + pOff, 8.0); // el filtro
+    avU(r, length(m - ptop) - 0.028 + pOff, 4.0); // la brasa
     vec3 sm = m - vec3(sin(m.y * 14.0 - uTime * 3.0 + a.w) * 0.05 * clamp((m.y - ptop.y) * 3.0, 0.0, 1.0), 0.0, 0.0);
     avU(r, avTaper(sm, ptop + vec3(0.0, 0.03, 0.0), ptop + vec3(0.0, 0.55, 0.04), 0.022, 0.006) * 0.6 + pOff, 6.0); // gris en avatarShade
 
@@ -887,8 +889,8 @@ vec3 avatarShade(vec3 p, vec3 n, vec3 rd, float m) {
     ink = max(ink, step(length(hole), 0.0042) * step(lq.y, 1.504) * step(1.46, lq.y));
     base = mix(vec3(0.92, 0.9, 0.84), vec3(0.06, 0.06, 0.05), ink);
   }
-  // El humo del porro (blanco como el papel en avatarSdf): gris, arriba de la brasa y al costado de la cabeza
-  if (part > 5.5 && part < 6.5 && avIs(avDigit(code, 65536.0, 8.0), 5.0) > 0.5 && lq.y > 1.47 && f.x > 0.13) base = vec3(0.5, 0.5, 0.52);
+  // El humo del porro (blanco como el papel en avatarSdf): gris, arriba de la brasa (el papel queda debajo de 1.36)
+  if (part > 5.5 && part < 6.5 && avIs(avDigit(code, 65536.0, 8.0), 5.0) > 0.5 && lq.y > 1.36 && f.x > 0.13) base = vec3(0.5, 0.5, 0.52);
   // El pelo: mechones a lo largo y el aro de brillo del anime en la coronilla
   if (part > 1.5 && part < 2.5) {
     float strand = 0.5 + 0.5 * sin(atan(lq.x, lq.z) * 26.0 + sin(lq.y * 9.0) * 1.5);

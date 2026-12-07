@@ -855,7 +855,7 @@ export default function AsciiWorld({
       )}
 
       <div className="pointer-events-none absolute bottom-3 left-3 z-20 flex flex-col items-start gap-2 sm:inset-x-0 sm:bottom-4 sm:items-center">
-        <div className="flex items-center gap-3">
+        <div data-tour="rotar" className="flex items-center gap-3">
           <button
             type="button"
             onClick={() => rotate(-1)}

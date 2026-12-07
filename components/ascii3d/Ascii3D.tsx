@@ -1463,7 +1463,7 @@ export default function Ascii3D({
         {/* En la compu, cruceta: arriba avanza, abajo retrocede (o acerca y aleja) y a los costados gira;
             mantener apretado sigue moviendo. En el celular, joystick: se arrastra con el pulgar sin soltar
             (tocar botón por botón hacía que el dedo resbalara a la página y la recargara). */}
-        <div className="flex items-end gap-3">
+        <div data-tour="controles" className="flex items-end gap-3">
           <div className="grid grid-cols-3 gap-1 pointer-coarse:hidden">
             <span />
             <HoldButton icon="up" label={scene.camera.walk ? t("Avanzar", "Walk forward") : t("Acercarse", "Move closer")} onStep={() => zoomBy(DPAD_MOVE)} onTap={() => zoomBy(0.2)} />
@@ -1485,7 +1485,7 @@ export default function Ascii3D({
             }}
           />
           {/* Una fila: los gestos y reacciones (un botón que abre el panel), darse la vuelta y la cámara */}
-          <div className="flex items-end gap-1.5">
+          <div data-tour="gestos" className="flex items-end gap-1.5">
             {scene.avatars &&
               (scene.camera.walk?.roam || scene.camera.doors) &&
               (() => {

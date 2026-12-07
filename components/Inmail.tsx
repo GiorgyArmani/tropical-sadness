@@ -41,6 +41,7 @@ export function InmailToggle({ open, onClick }: { open: boolean; onClick: () => 
       type="button"
       onClick={onClick}
       aria-label={unread ? `Inmail: ${unread} sin leer` : "Inmail"}
+      data-tour="inmail"
       aria-expanded={open}
       className={`ts-px-btn ts-os relative h-7 gap-1.5 px-1.5 ${open ? "ts-px-btn--on" : waiting && arrived ? "ts-mail-new" : ""}`}
     >

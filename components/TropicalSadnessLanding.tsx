@@ -376,7 +376,7 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
             )}
             {/* Solo con el servidor de salas conectado: sin él nadie más vería el avatar */}
             {canAvatar && (
-              <button type="button" onClick={() => setAvatarOpen(true)} aria-haspopup="dialog" aria-keyshortcuts="I" title="avatar (I)" className="ts-px-btn h-7 gap-1.5 px-1.5">
+              <button type="button" data-tour="avatar" onClick={() => setAvatarOpen(true)} aria-haspopup="dialog" aria-keyshortcuts="I" title="avatar (I)" className="ts-px-btn h-7 gap-1.5 px-1.5">
                 <OsIcon name="avatar" />
                 avatar
               </button>
@@ -442,16 +442,16 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
             <Inmail open={inboxOpen} onOpenChange={setInboxOpen} nick={nick} onGift={() => equip({ dress: GIFT_DRESS })} />
 
             {hallacaOpen && nick && <HallacaGame nick={nick} holding={look?.hand === 1} onEquip={equipHallaca} onClose={() => setHallacaVisit(null)} />}
-            {/* La primera vez en el 3D, ya con nombre y el sistema encendido: cómo se mueve uno */}
+            {/* La primera vez en la isla y la primera en el 3D, ya con nombre y el sistema encendido: cómo funciona cada uno */}
             {/* El "?" lo vuelve a abrir (cada pedido lo monta de nuevo, desde la primera página) */}
-            {mode === "3d" && powered && nick && !samplerOpen && (
+            {powered && nick && !samplerOpen && (
               <>
-                <ControlsHelp key={helpAsk} again={helpAsk > 0} nick={nick} total={SCENES_3D.length - 1} />
+                <ControlsHelp key={`${mode}${helpAsk}`} mode={mode} again={helpAsk > 0} nick={nick} total={SCENES_3D.length - 1} avatar={HAS_ROOMS} />
                 <button
                   type="button"
                   onClick={() => setHelpAsk((n) => n + 1)}
-                  aria-label={t("Cómo moverte", "How to move")}
-                  title={t("Cómo moverte", "How to move")}
+                  aria-label={t("Cómo funciona", "How it works")}
+                  title={t("Cómo funciona", "How it works")}
                   className="ts-px-btn ts-bold absolute left-2 top-2 z-20 h-7 w-7 sm:left-3 sm:top-3"
                 >
                   ?
@@ -570,6 +570,7 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
           <button
             type="button"
             onClick={() => setLang(lang === "en" ? "es" : "en")}
+            data-tour="idioma"
             aria-label={t("Cambiar a inglés", "Switch to Spanish")}
             title={t("Cambiar a inglés", "Switch to Spanish")}
             className="ts-px-btn h-7 px-1.5"

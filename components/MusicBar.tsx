@@ -230,7 +230,7 @@ export default function MusicBar({ ref, silenced = false }: { ref?: Ref<RadioHan
   // La radio es la parte de la barra de tareas que va a la izquierda: el botón de inicio conecta y
   // desconecta, el visor dice qué suena y al lado quedan el silencio y el volumen
   return (
-    <div role="region" aria-label={RADIO_NAME} hidden={silenced} className="flex min-w-0 flex-1 items-center gap-1">
+    <div role="region" aria-label={RADIO_NAME} data-tour="radio" hidden={silenced} className="flex min-w-0 flex-1 items-center gap-1">
       <audio ref={audioRef} src={air?.url} preload="metadata" />
 
       <button

@@ -38,6 +38,7 @@ export default function AddressBar({
 
   return (
     <form
+      data-tour="direccion"
       onSubmit={submit}
       onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
       onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setOpen(false)}
@@ -72,6 +73,7 @@ export default function AddressBar({
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
+        data-tour="logros"
         aria-label={en ? `Achievements: ${known.length} of ${history.length} rooms discovered` : `Logros: ${known.length} de ${history.length} salas descubiertas`}
         title={en ? "Achievements" : "Logros"}
         className="ts-px-btn h-7 w-7"

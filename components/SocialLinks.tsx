@@ -5,6 +5,7 @@ import OsIcon, { type OsIconName } from "./OsIcon"
 
 const LINKS: { label: string; href: string; icon: OsIconName; featured?: boolean }[] = [
   { label: "bandcamp", href: "https://tropicalsadness.bandcamp.com", icon: "cassette", featured: true },
+  { label: "discord", href: "https://discord.gg/SR5DD3Gb", icon: "chat" },
   { label: "instagram", href: "https://www.instagram.com/tropical.sadness.crew/", icon: "camera" },
   { label: "soundcloud", href: "https://soundcloud.com/tropicalsadness", icon: "cloud" },
   { label: "facebook", href: "https://www.facebook.com/tropicalsadness", icon: "face" },
