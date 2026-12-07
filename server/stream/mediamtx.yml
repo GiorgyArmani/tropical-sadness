@@ -1,0 +1,26 @@
+# MediaMTX para el anfiteatro: entra por RTMP (OBS) y sale por HLS (la web). Lo que no está aquí queda con su valor por defecto.
+# El usuario y la clave de publicar NO van aquí: se ponen en Dokploy con MTX_AUTHINTERNALUSERS_0_USER y MTX_AUTHINTERNALUSERS_0_PASS.
+
+authInternalUsers:
+  # 0: quien transmite (OBS). Sin las variables de entorno nadie puede publicar con esta clave de relleno
+  - user: publicador
+    pass: cambia-esto-en-dokploy
+    ips: []
+    permissions:
+      - action: publish
+  # 1: cualquiera puede mirar
+  - user: any
+    pass:
+    ips: []
+    permissions:
+      - action: read
+
+rtsp: false
+webrtc: false
+srt: false
+
+# La web lee los cuadros del video para dibujarlos en ASCII: hace falta CORS abierto
+hlsAllowOrigins: ["*"]
+
+paths:
+  all_others:

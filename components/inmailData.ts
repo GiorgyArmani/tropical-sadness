@@ -23,8 +23,8 @@ export const MESSAGES: Mail[] = [
     from: "tropical sadness 革命",
     subject: { es: "un regalo de bienvenida para ti", en: "a welcome gift for you" },
     body: {
-      es: "gracias por estar aquí hoy. para celebrarlo te dejamos una pieza única: la túnica 革命, negra, con nuestros kanjis en verde y amarillo. reclámala y póntela; luego puedes cambiarla cuando quieras en el creador de avatar.",
-      en: "thanks for being here today. to celebrate, we left you a one-of-a-kind piece: the 革命 tunic, black, with our kanji in green and yellow. claim it and wear it; you can change it anytime in the avatar creator.",
+      es: "gracias por ser parte del beta test, que sigue abierto hasta el domingo 13/12. para celebrarlo te dejamos una pieza única: la túnica 革命, negra, con nuestros kanjis en verde y amarillo. reclámala y póntela; luego puedes cambiarla cuando quieras en el creador de avatar.",
+      en: "thanks for being part of the beta test, open until sunday 12/13. to celebrate, we left you a one-of-a-kind piece: the 革命 tunic, black, with our kanji in green and yellow. claim it and wear it; you can change it anytime in the avatar creator.",
     },
     gift: true,
   },

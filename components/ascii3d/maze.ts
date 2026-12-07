@@ -29,6 +29,7 @@ export const KIND = {
   torre: 13,
   pasilloAmarillo: 14,
   pasilloVerde: 15,
+  anfiteatro: 16,
 } as const
 
 // La puerta de pasillo que lleva a cada nivel, y al revés
@@ -37,27 +38,27 @@ export const levelOfHall = (kind: number) => HALL_TO.indexOf(kind)
 
 // Las salas de cada nivel. El amarillo es la entrada (la tele de la isla deja frente al cementerio)
 const ROOMS: number[][] = [
-  [KIND.isla, KIND.cementerio, KIND.orilla, KIND.desierto],
+  [KIND.isla, KIND.cementerio, KIND.orilla, KIND.desierto, KIND.anfiteatro],
   [KIND.niebla, KIND.rancho, KIND.torre, KIND.estudio],
   [KIND.escalera, KIND.cresta, KIND.valle, KIND.navidad],
 ]
 
-// Cada tramo de 6 puertas: sala, pasillo al nivel siguiente, tres salas y pasillo al otro nivel.
-// La puerta 0 (la de la entrada) nunca abre
-const ROW: number[][] = ROOMS.map((r, lv) => [r[0], HALL_TO[(lv + 1) % LEVELS], r[1], r[2], r[3], HALL_TO[(lv + 2) % LEVELS]])
-const CYCLE = 6
+// Cada tramo: sala, pasillo al nivel siguiente, el resto de las salas y pasillo al otro nivel (6 puertas
+// con 4 salas; el amarillo tiene 5). La puerta 0 (la de la entrada) nunca abre
+const ROW: number[][] = ROOMS.map((r, lv) => [r[0], HALL_TO[(lv + 1) % LEVELS], ...r.slice(1), HALL_TO[(lv + 2) % LEVELS]])
 
 export const kindAt = (level: number, door: number): number => {
   const n = ((door % DOORS) + DOORS) % DOORS
   if (n === 0) return KIND.cerrada
-  return ROW[((level % LEVELS) + LEVELS) % LEVELS][(n - 1) % CYCLE]
+  const row = ROW[((level % LEVELS) + LEVELS) % LEVELS]
+  return row[(n - 1) % row.length]
 }
 
 // La misma cuenta en GLSL, para el shader del pasillo (usa uLevel)
 export const doorKindGlsl = () => `float doorKind(float n) {
   if (n < 0.5) return 0.0;
-  int s = int(mod(n - 1.0 + 0.5, ${CYCLE}.0) - 0.5);
   int lv = int(uLevel + 0.5);
+  int s = int(mod(n - 1.0 + 0.5, ${ROW.map((r, lv) => `lv == ${lv} ? ${r.length}.0 : `).join("")}6.0) - 0.5);
 ${ROW.flatMap((row, lv) => row.map((k, i) => `  if (lv == ${lv} && s == ${i}) return ${k}.0;`)).join("\n")}
   return 0.0;
 }`
@@ -79,6 +80,7 @@ export const SCENE_OF: Record<number, string> = {
   [KIND.valle]: "valle",
   [KIND.rancho]: "rancho",
   [KIND.torre]: "torre",
+  [KIND.anfiteatro]: "anfiteatro",
   [KIND.pasilloAmarillo]: "pasillo",
   [KIND.pasilloVerde]: "pasillo",
 }
@@ -99,6 +101,7 @@ export const LABEL_OF: Record<number, string> = {
   [KIND.valle]: "valle",
   [KIND.rancho]: "rancho grande",
   [KIND.torre]: "la torre de david",
+  [KIND.anfiteatro]: "anfiteatro",
 }
 
 // El nivel donde está la puerta de una sala (el pasillo lleva a todos: el amarillo)

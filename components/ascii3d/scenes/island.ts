@@ -27,7 +27,7 @@ float dolphinSdf(vec3 q) {
 void dolphinAt(float i, out vec3 c, out vec3 f) {
   float ph = fract(uTime / 7.0 + i * 0.37);
   float a = i * 2.1 + floor(uTime / 7.0 + i * 0.37) * 0.9 + uTime * 0.02;
-  float R = 7.5 + i * 1.3;
+  float R = 9.4 + i * 1.3; // fuera de la orilla de la isla (7.2)
   vec3 tang = vec3(-sin(a), 0.0, cos(a));
   c = vec3(cos(a) * R, 0.0, sin(a) * R) + tang * (ph - 0.5) * 5.0;
   c.y = sin(ph * 3.1416) * 1.7 - 0.45; // sale, vuela y vuelve a entrar
@@ -62,7 +62,7 @@ float whaleSdf(vec3 p) {
 }
 
 // El arrecife y el fondo de la orilla: qué tan lejos de la arena (0 = en la arena, crece hacia afuera)
-float shoreDist(vec2 xz) { return length(xz / vec2(5.5, 4.2)) - 1.0; }
+float shoreDist(vec2 xz) { return length(xz / vec2(7.2, 5.5)) - 1.0; }
 
 float sea(vec3 p) {
   return p.y - (sin(p.x * 0.6 + uTime * 0.8) * 0.07 + sin(p.z * 0.9 - uTime * 0.6) * 0.05 + (noise2(p.xz * 1.3 + uTime * 0.2) - 0.5) * 0.08);
@@ -86,7 +86,7 @@ vec2 palm(vec3 p, vec2 lean, float h, float ph) {
 
 const vec3 TV = vec3(0.7, 1.05, 0.9);
 // La puerta de vuelta al pasillo: parada sola en la arena, con la luz amarilla del pasillo adentro
-const vec3 DOOR = vec3(2.1, 0.45, 1.3);
+const vec3 DOOR = vec3(2.1, 0.54, 1.3);
 
 vec2 map(vec3 p) {
   vec2 r = vec2(sea(p), 1.0);
@@ -98,7 +98,7 @@ vec2 map(vec3 p) {
     if (length(p - c) - 1.1 < r.x) r = opU(r, vec2(dolphinSdf(toLocal(p, c, f)), 8.0));
   }
   if (length(p - WHALE) - 9.0 < r.x) r = opU(r, vec2(whaleSdf(p), 9.0));
-  float isl = sdEllipsoid(p - vec3(0.0, -0.9, 0.0), vec3(5.5, 1.6, 4.2)) - fbm2(p.xz * 0.8) * 0.15;
+  float isl = sdEllipsoid(p - vec3(0.0, -0.9, 0.0), vec3(7.2, 1.6, 5.5)) - fbm2(p.xz * 0.8) * 0.15;
   r = opU(r, vec2(isl, 2.0));
   // Lejos de las palmeras no hace falta calcular cada hoja
   float bound = sdBox(p - vec3(0.0, 2.4, -0.8), vec3(4.8, 2.7, 3.0));
@@ -242,7 +242,7 @@ const ISLE_BLOCK: [number, number, number][] = [
   [2.1, 1.3, 0.55], // la puerta
 ]
 const isleFloor = (x: number, z: number) => {
-  const k = 1 - (x / 5.5) ** 2 - (z / 4.2) ** 2
+  const k = 1 - (x / 7.2) ** 2 - (z / 5.5) ** 2
   const h = k > 0 ? -0.9 + 1.6 * Math.sqrt(k) : -1
   if (h < 0.12) return null
   if (Math.abs(x - 0.7) < 0.8 && Math.abs(z - 0.9) < 0.65) return null // la tele
@@ -276,7 +276,7 @@ export const ISLAND: Scene3D = {
     frame: 1.4,
     clip: 1e4,
     pitchRange: [-1.2, 1.2],
-    walk: { drift: 0, loop: 30, fov: 72, roam: { center: [0, 0], radius: 5.5, floor: isleFloor, cam: isleCam } },
-    exitDoor: { at: [2.1, 1.25, 1.3], facing: [-0.6, 0, 0.8] },
+    walk: { drift: 0, loop: 30, fov: 72, roam: { center: [0, 0], radius: 7.2, floor: isleFloor, cam: isleCam } },
+    exitDoor: { at: [2.1, 1.34, 1.3], facing: [-0.6, 0, 0.8] },
   },
 }

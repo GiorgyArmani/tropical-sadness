@@ -70,7 +70,8 @@ vec3 kindColor(float k) {
   if (k < 12.5) return vec3(0.6, 0.78, 0.45); // rancho grande: concreto con musgo
   if (k < 13.5) return vec3(1.0, 0.55, 0.4); // torre de david: bloque rojo
   if (k < 14.5) return vec3(1.0, 0.8, 0.15); // pasillo al nivel amarillo
-  return vec3(0.3, 1.0, 0.35); // pasillo al nivel verde
+  if (k < 15.5) return vec3(0.3, 1.0, 0.35); // pasillo al nivel verde
+  return vec3(0.85, 0.9, 1.0); // anfiteatro: la luz fría de la pantalla
 }
 // La luz de los tubos cambia con el nivel: amarillo, rojo de emergencia, verde enfermizo
 vec3 levelLight() {
@@ -319,6 +320,7 @@ const KIND_COLOR: V3[] = [
   [1.0, 0.55, 0.4], // torre de david
   [1.0, 0.8, 0.15], // pasillo al nivel amarillo
   [0.3, 1.0, 0.35], // pasillo al nivel verde
+  [0.85, 0.9, 1.0], // anfiteatro
 ]
 const SCARE_RED: V3 = [1.4, 0.1, 0.06] // pasada de 1: el rojo puro se ve oscuro, así la habitación se sigue leyendo
 const TUBE_GAP = 4 // un tubo cada 4 m (z = 4k), igual que el shader

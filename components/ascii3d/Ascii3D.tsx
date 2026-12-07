@@ -29,6 +29,7 @@ import { useLang } from "../lang"
 import { createShaderCache, fullscreenTriangle } from "./engine/shader"
 import { AVATAR_PASS, buildAvatarShader, buildShader } from "./world"
 import { DOOR_GAP, DOORS, kindAt, SCENE_OF, sideOf, type Entry } from "./maze"
+import { closeStream, streamFrame } from "./stream"
 import { createSfx } from "./sfx"
 import type { Scene3D } from "./scenes"
 import { NOTE_NEAR, NOTES } from "../notes"
@@ -1089,6 +1090,8 @@ export default function Ascii3D({
       const wea = sky.wea
       const dl = Math.hypot(...sky.dir)
       const sp = scare?.pos ?? [0, 0, 0]
+      // La pantalla del anfiteatro: el cuadro del stream (fuera de la sala, el video se suelta)
+      const screenOn = sc.id === "anfiteatro" ? streamFrame(gl, now) : (closeStream(), false)
       // Los mismos uniforms al programa de los avatares (si hay) y al de la escena, que queda en uso
       for (const p of avp ? [avp, program] : [program]) {
         p.use()
@@ -1120,6 +1123,8 @@ export default function Ascii3D({
         p.f1("uDim", dim)
         p.f2("uAppear", appOn ? appT : -1, appKind)
         p.f4("uAvSun", ...(sc.avSun ?? [0, 0, 0]), sc.avSun ? 1 : 0)
+        p.i1("uVideo", 2)
+        p.f1("uVideoOn", screenOn ? 1 : 0)
         uploadAvatars(p, crowd)
       }
       // La foto, revelada en ASCII
@@ -1352,6 +1357,7 @@ export default function Ascii3D({
     window.addEventListener("resize", resize)
     frame = requestAnimationFrame(loop)
     return () => {
+      closeStream()
       cancelAnimationFrame(frame)
       liveSky.stop()
       link?.close()

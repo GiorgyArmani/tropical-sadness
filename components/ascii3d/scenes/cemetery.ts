@@ -7,7 +7,7 @@ const cemetery = /* glsl */ `
 #define MAXD 110.0
 
 float gy(vec2 q) {
-  return -0.9 + 1.6 * sqrt(max(0.0, 1.0 - dot(q / vec2(5.5, 4.2), q / vec2(5.5, 4.2))));
+  return -0.9 + 1.6 * sqrt(max(0.0, 1.0 - dot(q / vec2(7.2, 5.5), q / vec2(7.2, 5.5))));
 }
 
 // Lápidas en dos medias lunas delante de la cripta
@@ -48,10 +48,10 @@ vec2 deadPalm(vec3 p, vec2 lean, float h, float ph) {
 vec2 map(vec3 p) {
   float sea = p.y - (sin(p.x * 0.5 + uTime * 0.5) * 0.05 + sin(p.z * 0.8 - uTime * 0.4) * 0.04);
   vec2 r = vec2(sea, 1.0);
-  float isl = sdEllipsoid(p - vec3(0.0, -0.9, 0.0), vec3(5.5, 1.6, 4.2)) - fbm2(p.xz * 0.9) * 0.12;
+  float isl = sdEllipsoid(p - vec3(0.0, -0.9, 0.0), vec3(7.2, 1.6, 5.5)) - fbm2(p.xz * 0.9) * 0.12;
   r = opU(r, vec2(isl, 2.0));
   // Lejos de la isla no hace falta calcular cada lápida y cada vela
-  float bound = sdBox(p - vec3(0.0, 1.5, 0.0), vec3(5.0, 2.6, 3.8));
+  float bound = sdBox(p - vec3(0.0, 1.5, 0.0), vec3(6.5, 2.6, 5.0));
   if (bound > r.x) return r;
   // La cripta: cuerpo con puerta, techo a dos aguas, cruz y escalón
   vec3 cp = p - vec3(0.0, 0.62, -1.2);
@@ -96,11 +96,11 @@ vec2 map(vec3 p) {
   float sector = 6.2832 / 44.0;
   float ang = atan(p.z, p.x);
   float ai = floor(ang / sector + 0.5);
-  vec2 q = vec2(cos(ai * sector) * 4.7, sin(ai * sector) * 3.5);
+  vec2 q = vec2(cos(ai * sector) * 6.2, sin(ai * sector) * 4.6);
   float g = gy(q);
   float post = hash1(ai + 7.0) > 0.85 ? 1e3 : sdCapsule(p, vec3(q.x, g - 0.2, q.y), vec3(q.x, g + 0.55, q.y), 0.025);
-  vec2 e = p.xz / vec2(4.7, 3.5);
-  float railY = gy(normalize(e) * vec2(4.7, 3.5)) + 0.42;
+  vec2 e = p.xz / vec2(6.2, 4.6);
+  float railY = gy(normalize(e) * vec2(6.2, 4.6)) + 0.42;
   float rail = length(vec2((length(e) - 1.0) * 3.5, p.y - railY)) - 0.02;
   if (hash1(ai * 3.0 + 1.0) > 0.75) rail = 1e3;
   r = opU(r, vec2(min(post, rail), 10.0));
@@ -192,7 +192,7 @@ vec3 shade(vec3 p, vec3 n, vec3 rd, float m, float ao) {
 `
 
 // El piso (gy del shader) dentro de la reja; null en la cripta, las lápidas, las palmeras y las calabazas
-const gy = (x: number, z: number) => -0.9 + 1.6 * Math.sqrt(Math.max(0, 1 - (x / 5.5) ** 2 - (z / 4.2) ** 2))
+const gy = (x: number, z: number) => -0.9 + 1.6 * Math.sqrt(Math.max(0, 1 - (x / 7.2) ** 2 - (z / 5.5) ** 2))
 const CEM_BLOCK: [number, number, number][] = [
   ...Array.from({ length: 6 }, (_, i): [number, number, number] => {
     const a = -1.15 + i * 0.46
@@ -204,7 +204,7 @@ const CEM_BLOCK: [number, number, number][] = [
   [2.5, -1.9, 0.3],
 ]
 const cemFloor = (x: number, z: number) => {
-  if ((x / 4.7) ** 2 + (z / 3.5) ** 2 > 0.9) return null // la reja
+  if ((x / 6.2) ** 2 + (z / 4.6) ** 2 > 0.9) return null // la reja
   if (Math.abs(x) < 1.25 && z > -2.25 && z < -0.25) return null // la cripta
   if (CEM_BLOCK.some(([bx, bz, r]) => Math.hypot(x - bx, z - bz) < r)) return null
   return gy(x, z)
@@ -235,7 +235,7 @@ export const CEMETERY: Scene3D = {
     frame: 1.4,
     clip: 1e4,
     pitchRange: [-1.2, 1.2],
-    walk: { drift: 0, loop: 30, fov: 72, roam: { center: [0, 0], radius: 4.6, floor: cemFloor, cam: cemCam } },
+    walk: { drift: 0, loop: 30, fov: 72, roam: { center: [0, 0], radius: 6.1, floor: cemFloor, cam: cemCam } },
     exitDoor: { at: [0, 1.12, -0.3], facing: [0, 0, 1] }, // la puerta de la cripta
   },
 }

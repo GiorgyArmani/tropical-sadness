@@ -27,6 +27,7 @@ import { account, pushProfile, pushRooms, startProfileSync } from "./profile"
 import { HAS_SUPABASE } from "./supabase"
 import WelcomeMail from "./WelcomeMail"
 import Inmail, { InmailToggle } from "./Inmail"
+import StreamWindow from "./StreamWindow"
 import { GIFT_DRESS } from "./inmailData"
 import ConfirmLink from "./ConfirmLink"
 import ControlsHelp from "./ControlsHelp"
@@ -182,6 +183,10 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
   const [hallacaVisit, setHallacaVisit] = useState<number | null>(null)
   const hallacaOpen = mode === "3d" && placeId === "navidad" && hallacaVisit === place.visit
   const openHallaca = useCallback(() => setHallacaVisit(place.visit), [place.visit])
+  // El stream del anfiteatro en grande y con sonido (la radio se calla mientras): igual, por visita
+  const [streamVisit, setStreamVisit] = useState<number | null>(null)
+  const streamOpen = mode === "3d" && placeId === "anfiteatro" && streamVisit === place.visit
+  const openStreamWin = useCallback(() => setStreamVisit(place.visit), [place.visit])
   // La hallaca que te llevas, en la mano del avatar: con cuenta se guarda; sin cuenta dura esta visita (como el avatar)
   const [inboxOpen, setInboxOpen] = useState(false)
   const equipHallaca = () => equip({ hand: 1 })
@@ -411,7 +416,7 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
                   visit={place.visit}
                   onEnter={onEnter}
                   onLeave={backToHall}
-                  onAction={placeId === "navidad" ? openHallaca : openSampler}
+                  onAction={placeId === "navidad" ? openHallaca : placeId === "anfiteatro" ? openStreamWin : openSampler}
                   onNote={onNote}
                   preload={SCENES_3D}
                   controlsClassName="bottom-3 left-3 items-start sm:inset-x-0 sm:bottom-4 sm:items-center"
@@ -441,6 +446,7 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
             {/* El regalo del inmail se pone al reclamarlo (con cuenta queda guardado, sin cuenta dura la visita) */}
             <Inmail open={inboxOpen} onOpenChange={setInboxOpen} nick={nick} onGift={() => equip({ dress: GIFT_DRESS })} />
 
+            {streamOpen && <StreamWindow onClose={() => setStreamVisit(null)} />}
             {hallacaOpen && nick && <HallacaGame nick={nick} holding={look?.hand === 1} onEquip={equipHallaca} onClose={() => setHallacaVisit(null)} />}
             {/* La primera vez en la isla y la primera en el 3D, ya con nombre y el sistema encendido: cómo funciona cada uno */}
             {/* El "?" lo vuelve a abrir (cada pedido lo monta de nuevo, desde la primera página) */}
@@ -562,7 +568,7 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
 
       {/* La barra de tareas: la radio a la izquierda; el chat y la hora a la derecha */}
       <div className="ts-taskbar ts-os">
-        <MusicBar ref={radioRef} silenced={inStudio} />
+        <MusicBar ref={radioRef} silenced={inStudio || streamOpen} />
         <div className="ml-auto flex shrink-0 items-center gap-1">
           {nick && <InmailToggle open={inboxOpen} onClick={() => setInboxOpen((o) => !o)} />}
           {nick && <ChatToggle open={chatOpen} onClick={() => setChatOpen((o) => !o)} />}
