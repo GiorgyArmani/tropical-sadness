@@ -184,10 +184,10 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
   const [hallacaVisit, setHallacaVisit] = useState<number | null>(null)
   const hallacaOpen = mode === "3d" && placeId === "navidad" && hallacaVisit === place.visit
   const openHallaca = useCallback(() => setHallacaVisit(place.visit), [place.visit])
-  // El stream del anfiteatro en grande y con sonido (la radio se calla mientras): igual, por visita
-  const [streamVisit, setStreamVisit] = useState<number | null>(null)
-  const streamOpen = mode === "3d" && placeId === "anfiteatro" && streamVisit === place.visit
-  const openStreamWin = useCallback(() => setStreamVisit(place.visit), [place.visit])
+  // El stream del anfiteatro en grande y con sonido (la radio se calla mientras). Se abre en el anfiteatro y viaja
+  // contigo: sigue abierta en las otras salas y en el 2D hasta que la cierras
+  const [streamOpen, setStreamOpen] = useState(false)
+  const openStreamWin = useCallback(() => setStreamOpen(true), [])
   // Mientras el stream se oye (en la sala o en su ventana) la radio se calla; sin vivo, la radio sigue
   const [streamSound, setStreamSound] = useState(false)
   useEffect(() => {
@@ -195,11 +195,11 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
     window.addEventListener(STREAM_SOUND_EVENT, on)
     return () => window.removeEventListener(STREAM_SOUND_EVENT, on)
   }, [])
-  // Fuera del anfiteatro el stream se suelta: con "atrás" o apagando, la escena 3D se pausa y ya no lo cierra ella
-  const inAmph = powered && mode === "3d" && placeId === "anfiteatro"
+  // Fuera del anfiteatro y sin su ventana el stream se suelta: con "atrás" o apagando, la escena 3D se pausa y ya no lo cierra ella
+  const keepStream = powered && ((mode === "3d" && placeId === "anfiteatro") || streamOpen)
   useEffect(() => {
-    if (!inAmph) closeStream()
-  }, [inAmph])
+    if (!keepStream) closeStream()
+  }, [keepStream])
   // La hallaca que te llevas, en la mano del avatar: con cuenta se guarda; sin cuenta dura esta visita (como el avatar)
   const [inboxOpen, setInboxOpen] = useState(false)
   const equipHallaca = () => equip({ hand: 1 })
@@ -466,7 +466,7 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
             {/* El regalo del inmail se pone al reclamarlo (con cuenta queda guardado, sin cuenta dura la visita) */}
             <Inmail open={inboxOpen} onOpenChange={setInboxOpen} nick={nick} onGift={() => equip({ dress: GIFT_DRESS })} />
 
-            {streamOpen && <StreamWindow onClose={() => setStreamVisit(null)} />}
+            {powered && streamOpen && <StreamWindow onClose={() => setStreamOpen(false)} />}
             {hallacaOpen && nick && <HallacaGame nick={nick} holding={look?.hand === 1} onEquip={equipHallaca} onClose={() => setHallacaVisit(null)} />}
             {/* La primera vez en la isla y la primera en el 3D, ya con nombre y el sistema encendido: cómo funciona cada uno */}
             {/* El "?" lo vuelve a abrir (cada pedido lo monta de nuevo, desde la primera página) */}

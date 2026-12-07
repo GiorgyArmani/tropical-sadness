@@ -2,7 +2,7 @@ import type { Scene3D } from "./types"
 
 // --- El anfiteatro: gradas griegas en media luna, la orquesta abajo y el escenario con su muro de
 // columnas. En el muro, la pantalla grande donde se ven los streams de los eventos (el video llega como
-// textura: uVideo, ver stream.ts); sin evento muestra estática. Se llega por una puerta arriba, detrás
+// textura: uVideo, ver stream.ts); sin evento muestra el logo (y estática mientras carga). Se llega por una puerta arriba, detrás
 // de la última fila, mirando la pantalla. Al aire libre, con el cielo y el clima reales y dos antorchas.
 // Medidas (las mismas en el GLSL y en amphFloor): la orquesta es un círculo de 5 m; 10 filas de 0.8 m de
 // fondo y 0.4 m de alto hasta r = 13; un pasillo arriba hasta 14.5 y el muro del fondo. Todo de z > -0.5

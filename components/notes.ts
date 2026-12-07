@@ -72,11 +72,11 @@ export const NOTES: Record<string, Note> = {
     en: "three pyramids and none of them has a door. at night there are so many stars the sky gets heavy. the sand erases footprints in seconds, as if nobody had ever walked here.",
   },
   valle: {
-    at: [-7.6, 9.5, -51.3],
-    hint: "arriba, en el páramo, entre los frailejones.",
-    hintEn: "up high, on the páramo, among the frailejones.",
-    es: "los frailejones crecen un centímetro por año. este tiene más años que el pueblo. el río baja del pico con agua que fue nieve, y la nieve fue nube, y la nube fue alguien llorando en otra sala.",
-    en: "frailejones grow one centimeter a year. this one is older than the town. the river comes down from the peak with water that was snow, and the snow was a cloud, and the cloud was someone crying in another room.",
+    at: [29.3, 0.7, -40],
+    hint: "en la orilla derecha de la laguna, entre los frailejones.",
+    hintEn: "on the right shore of the lagoon, among the frailejones.",
+    es: "los frailejones crecen un centímetro por año. este tiene más años que el pueblo. la laguna es agua que fue nieve, y la nieve fue nube, y la nube fue alguien llorando en otra sala. por eso nunca se mueve: está esperando.",
+    en: "frailejones grow one centimeter a year. this one is older than the town. the lagoon is water that was snow, and the snow was a cloud, and the cloud was someone crying in another room. that's why it never moves: it's waiting.",
   },
   rancho: {
     at: [-13.4, 1.9, -33.4],

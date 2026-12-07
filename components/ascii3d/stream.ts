@@ -46,6 +46,7 @@ export const openStream = () => {
   v.muted = true
   v.playsInline = true
   v.autoplay = true
+  v.poster = "/logo-trim.webp" // en la ventana, mientras no hay vivo: el logo, como en la pantalla de la sala
   // Fuera de la vista pero en la página: en iPhone un video suelto no siempre decodifica
   v.style.cssText = "position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none"
   document.body.appendChild(v)
@@ -79,8 +80,12 @@ export const openStream = () => {
   return v
 }
 
+// Con la ventana del stream abierta, salir del anfiteatro no lo corta (StreamWindow lo fija mientras está abierta)
+let pinned = false
+export const pinStream = (on: boolean) => void (pinned = on)
+
 export const closeStream = () => {
-  if (!video) return
+  if (!video || pinned) return
   GESTURES.forEach((e) => window.removeEventListener(e, unmute))
   clearTimeout(retry)
   hls?.destroy()
@@ -90,7 +95,29 @@ export const closeStream = () => {
   announce()
 }
 
-// Por cuadro, en la escena del anfiteatro: sube el cuadro del video si toca. true si la pantalla tiene video
+// Sin evento, la pantalla muestra el logo: centrado sobre negro en 16:9 (la pantalla), para que no se estire
+let logo: HTMLCanvasElement | null = null
+let logoReady = false
+const logoCanvas = () => {
+  if (logo) return logo
+  const c = (logo = document.createElement("canvas"))
+  c.width = 640
+  c.height = 360
+  const img = new Image()
+  img.onload = () => {
+    const ctx = c.getContext("2d")!
+    ctx.fillStyle = "#000"
+    ctx.fillRect(0, 0, c.width, c.height)
+    const h = c.height // a todo el alto: en ASCII un logo chico no se lee
+    const w = (h * img.width) / img.height
+    ctx.drawImage(img, (c.width - w) / 2, (c.height - h) / 2, w, h)
+    logoReady = true
+  }
+  img.src = "/logo-trim.webp"
+  return c
+}
+
+// Por cuadro, en la escena del anfiteatro: sube el cuadro del video (o el logo, sin vivo). true si la pantalla tiene imagen
 let tex: WebGLTexture | null = null
 let texGl: WebGLRenderingContext | null = null
 let last = 0
@@ -98,6 +125,7 @@ let lastTime = -1
 let texW = 0
 let texH = 0
 let shown = false
+let onLogo = false
 export const streamFrame = (gl: WebGLRenderingContext, now: number) => {
   const v = openStream()
   if (texGl !== gl) {
@@ -113,7 +141,22 @@ export const streamFrame = (gl: WebGLRenderingContext, now: number) => {
     gl.activeTexture(gl.TEXTURE0)
     texW = texH = 1
     lastTime = -1
-    shown = false
+    shown = onLogo = false
+  }
+  // Sin vivo (todavía no empezó, se cortó o está cargando): el logo, subido una sola vez
+  if (v.readyState < 2) {
+    const c = logoCanvas()
+    if (logoReady && !onLogo) {
+      gl.activeTexture(gl.TEXTURE0 + UNIT)
+      gl.bindTexture(gl.TEXTURE_2D, tex)
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c)
+      gl.activeTexture(gl.TEXTURE0)
+      texW = c.width
+      texH = c.height
+      lastTime = -1
+      shown = onLogo = true
+    }
+    return shown
   }
   // Solo si el video avanzó: un cuadro repetido (pausa, buffer) no se vuelve a subir
   if (v.readyState >= 2 && now - last >= EVERY && v.currentTime !== lastTime) {
@@ -129,8 +172,9 @@ export const streamFrame = (gl: WebGLRenderingContext, now: number) => {
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, v)
       } else gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, v)
       shown = true
+      onLogo = false
     } catch {
-      shown = false // sin CORS el cuadro no se puede leer: queda la estática
+      shown = onLogo = false // sin CORS el cuadro no se puede leer: queda la estática
     }
     gl.activeTexture(gl.TEXTURE0)
   }
