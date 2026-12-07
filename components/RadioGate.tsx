@@ -5,13 +5,13 @@ import { RADIO_NAME, useOnAir } from "./MusicBar"
 import { NICK_LEN, cleanNick } from "./ChatRoom"
 import OsIcon from "./OsIcon"
 import { setLang, useLang } from "./lang"
-import { ACCOUNT_STATUS, ACCOUNT_STATUS_EN, sendReset, signIn } from "./profile"
+import { ACCOUNT_STATUS, ACCOUNT_STATUS_EN, changeNick, sendReset, signIn } from "./profile"
 import { HAS_SUPABASE } from "./supabase"
 
 // Pantalla de entrada, como el inicio de sesión de Windows: eliges tu nombre para el chat y te
 // conectas a la radio, que ya está sonando. Quien ya tiene cuenta entra con su email y contraseña: su
 // nick y su avatar bajan solos (profile.ts) y la pantalla se cierra al llegar el nick
-export default function RadioGate({ onConnect, onLogin }: { onConnect: (nick: string) => void; onLogin: () => void }) {
+export default function RadioGate({ onLogin }: { onLogin: () => void }) {
   const [draft, setDraft] = useState("")
   const [login, setLogin] = useState(false)
   const [email, setEmail] = useState("")
@@ -23,12 +23,16 @@ export default function RadioGate({ onConnect, onLogin }: { onConnect: (nick: st
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
+    if (status === "sending") return
     if (!login) {
       const n = cleanNick(draft)
-      if (n) onConnect(n)
+      if (!n) return
+      onLogin() // la radio arranca dentro del click; el nombre se comprueba después
+      setStatus("sending")
+      // Libre: queda guardado y la pantalla se cierra sola. Con dueño: se elige otro
+      if ((await changeNick(n)) === "taken") setStatus("taken")
       return
     }
-    if (status === "sending") return
     onLogin() // dentro del click: así el navegador deja arrancar la radio
     setStatus("sending")
     const r = await signIn(email.trim(), pass)

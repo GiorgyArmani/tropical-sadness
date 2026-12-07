@@ -1,7 +1,7 @@
 // El stream del anfiteatro: un <video> con el HLS del evento, que se sube como textura (unidad 2) para que
 // la pantalla de la escena lo dibuje en ASCII, y que la ventana "ver el stream" muestra tal cual, con sonido.
 // Un solo video por página: el mismo elemento sirve para las dos cosas (no se decodifica dos veces).
-// Arranca silenciado (así el navegador lo deja reproducir solo); el sonido se abre desde un toque.
+// Arranca silenciado (así el navegador lo deja reproducir solo); el sonido se abre con el primer toque o tecla en la sala.
 // El servidor del stream tiene que mandar CORS abierto: sin eso el navegador no deja leer el cuadro.
 
 import type Hls from "hls.js"
@@ -15,8 +15,29 @@ const EVERY = 66 // ms entre cuadros subidos: unos 15 por segundo bastan en ASCI
 
 let video: HTMLVideoElement | null = null
 let hls: Hls | null = null
+let retry: ReturnType<typeof setTimeout> | undefined
+const RETRY = 5000 // ms entre intentos mientras no hay vivo
 
 export const streamVideo = () => video
+
+// Avisa si el stream se está oyendo (con sonido y en vivo): mientras tanto la radio se calla (TropicalSadnessLanding)
+export const STREAM_SOUND_EVENT = "ts-stream-sonido"
+const announce = () => {
+  const v = video
+  window.dispatchEvent(new CustomEvent(STREAM_SOUND_EVENT, { detail: !!v && !v.muted && !v.paused && v.readyState >= 2 }))
+}
+
+// El navegador solo deja abrir el sonido dentro de un gesto: el primero en la sala lo abre. Si igual lo niega, vuelve a silencio
+const GESTURES = ["pointerup", "touchend", "keydown"] as const
+const unmute = () => {
+  const v = video
+  if (!v || !v.muted) return
+  v.muted = false
+  void v.play().catch(() => {
+    v.muted = true
+    void v.play().catch(() => {})
+  })
+}
 
 export const openStream = () => {
   if (video) return video
@@ -28,25 +49,45 @@ export const openStream = () => {
   // Fuera de la vista pero en la página: en iPhone un video suelto no siempre decodifica
   v.style.cssText = "position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none"
   document.body.appendChild(v)
+  for (const e of ["volumechange", "playing", "pause", "emptied"]) v.addEventListener(e, announce)
+  GESTURES.forEach((e) => window.addEventListener(e, unmute))
+  // Si ya hubo un toque en la página (se llegó caminando), se intenta con sonido desde el arranque
+  if (navigator.userActivation?.hasBeenActive) v.addEventListener("playing", unmute, { once: true })
   const url = streamUrl()
   void import("hls.js").then(({ default: H }) => {
-    if (video !== v) return
-    if (H.isSupported()) {
-      // capLevelToPlayerSize: escondido pide la calidad más baja (de sobra para ASCII); en grande, más
-      hls = new H({ capLevelToPlayerSize: true, maxBufferLength: 10 })
-      hls.loadSource(url)
-      hls.attachMedia(v)
-    } else v.src = url // Safari lo reproduce solo
-    void v.play().catch(() => {})
+    // Sin vivo (todavía no empezó, o se cortó) el servidor da 404: se vuelve a probar hasta que haya
+    const start = () => {
+      if (video !== v) return
+      if (H.isSupported()) {
+        // capLevelToPlayerSize: escondido pide la calidad más baja (de sobra para ASCII); en grande, más.
+        // liveSyncDurationCount 4: se mira unos 8 s detrás del vivo, colchón para conexiones lejanas (el VPS está a ~180 ms)
+        const h = (hls = new H({ capLevelToPlayerSize: true, maxBufferLength: 10, liveSyncDurationCount: 4 }))
+        h.on(H.Events.ERROR, (_, d) => {
+          if (!d.fatal || hls !== h) return
+          h.destroy()
+          hls = null
+          retry = setTimeout(start, RETRY)
+        })
+        h.loadSource(url)
+        h.attachMedia(v)
+      } else v.src = url // Safari lo reproduce solo
+      void v.play().catch(() => {})
+    }
+    if (!H.isSupported()) v.addEventListener("error", () => (retry = setTimeout(start, RETRY)))
+    start()
   })
   return v
 }
 
 export const closeStream = () => {
+  if (!video) return
+  GESTURES.forEach((e) => window.removeEventListener(e, unmute))
+  clearTimeout(retry)
   hls?.destroy()
   hls = null
-  video?.remove()
+  video.remove()
   video = null
+  announce()
 }
 
 // Por cuadro, en la escena del anfiteatro: sube el cuadro del video si toca. true si la pantalla tiene video

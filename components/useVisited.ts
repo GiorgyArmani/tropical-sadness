@@ -6,7 +6,7 @@ import { useSyncExternalStore } from "react"
 // desbloquean al entrar por una puerta del pasillo y quedan en el historial del navegador para volver.
 // Se guardan en el dispositivo, como el nick y el avatar
 const KEY = "ts-salas"
-const FREE = ["pasillo"] // la entrada siempre se conoce
+const FREE = ["pasillo", "anfiteatro"] // la entrada y el anfiteatro (el hub de los eventos) siempre se conocen
 const listeners = new Set<() => void>()
 
 // useSyncExternalStore pide la misma lista mientras no cambie: se guarda el texto leído y su lista

@@ -12,8 +12,9 @@ import ItemIcon from "./ItemIcon"
 import OsIcon, { type OsIconName } from "./OsIcon"
 import PixelIcon from "./PixelIcon"
 import { useLang } from "./lang"
-import { ACCOUNT_STATUS, ACCOUNT_STATUS_EN, account, sendReset, setPassword, setPromo, signIn, signUp } from "./profile"
+import { ACCOUNT_STATUS, ACCOUNT_STATUS_EN, account, changeNick, sendReset, setPassword, setPromo, signIn, signUp } from "./profile"
 import { AUTH_EVENT, HAS_SUPABASE } from "./supabase"
+import { NICK_LEN, cleanNick } from "./ChatRoom"
 import { LOOK_COLORS, LOOK_PARTS, LOOK_PRESETS, lookOf, presetLook, randomLook, type Look } from "./ascii3d/engine/avatars"
 import { useVisited } from "./useVisited"
 import { GIFT_ID } from "./inmailData"
@@ -176,6 +177,15 @@ export default function AvatarCreator({
     const r = await setPassword(fresh)
     if (r === "saved") setFresh("")
     setStatus(r)
+  }
+  // El nombre se cambia si está libre (los de las cuentas tienen dueño: supabase/nombres.sql)
+  const [name, setName] = useState(nick)
+  const rename = async (e: FormEvent) => {
+    e.preventDefault()
+    const n = cleanNick(name)
+    if (status === "sending" || !n || n === nick) return
+    setStatus("sending")
+    setStatus((await changeNick(n)) === "taken" ? "taken" : null)
   }
   // La casilla cambia al tocarla; si no se pudo guardar, vuelve a como estaba
   const togglePromo = async (on: boolean) => {
@@ -438,6 +448,23 @@ export default function AvatarCreator({
                     )}
                   </form>
                 ))}
+              {/* El nombre, con o sin cuenta: si tiene dueño, el aviso sale arriba */}
+              {sel === "cuenta" && (
+                <form onSubmit={rename} className="mt-2 flex gap-1">
+                  <input
+                    value={name}
+                    onChange={(e) => setName(cleanNick(e.target.value))}
+                    maxLength={NICK_LEN}
+                    autoComplete="off"
+                    placeholder={t("nombre", "name")}
+                    aria-label={t("Tu nombre", "Your name")}
+                    className="ts-field h-7 min-w-0 flex-1"
+                  />
+                  <button type="submit" disabled={status === "sending" || !name || name === nick} className="ts-px-btn h-7 px-3">
+                    {t("cambiar", "change")}
+                  </button>
+                </form>
+              )}
             </div>
 
             {HAS_SUPABASE && !acct && !sent && (

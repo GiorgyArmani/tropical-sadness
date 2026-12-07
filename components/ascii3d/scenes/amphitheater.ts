@@ -54,20 +54,27 @@ vec2 map(vec3 p) {
     vec3 tq = vec3(abs(p.x) - 9.0, p.y, p.z + 4.8);
     r = opU(r, vec2(sdCapsule(tq, vec3(0.0, 1.0, 0.0), vec3(0.0, 2.3, 0.0), 0.06), 6.0));
     r = opU(r, vec2(sdEllipsoid(tq - vec3(0.0, 2.48, 0.0), vec3(0.12, 0.22, 0.12)), 10.0));
-  }
+    // Fuera de la zona: nunca más lejos que el escenario (todo está en z <= -4.5). Sin este tope el rayo saltaba por
+    // encima del muro y la viga; con el margen hasta -4.5 cruza z = -3 en pasos finitos (con -3 se acercaba sin llegar)
+  } else r.x = min(r.x, p.z + 4.5);
   // La puerta de vuelta al pasillo, contra el muro del fondo
   if (p.z > 12.0) {
     vec3 dq = p - DOOR;
     float jambs = min(sdBox(vec3(abs(dq.x) - 0.55, dq.y - 0.8, dq.z), vec3(0.07, 0.8, 0.07)), sdBox(dq - vec3(0.0, 1.62, 0.0), vec3(0.62, 0.07, 0.07)));
     r = opU(r, vec2(jambs, 8.0));
     r = opU(r, vec2(sdBox(dq - vec3(0.0, 0.8, 0.04), vec3(0.48, 0.78, 0.015)), 9.0));
-  }
+  } else r.x = min(r.x, 14.3 - p.z); // igual que el escenario: la puerta está toda en z >= 14.3
   return r;
 }
 
 // Lo que muestra la pantalla en uv (0..1, y hacia arriba): el stream o estática
 vec3 screenAt(vec2 uv) {
-  if (uVideoOn > 0.5) return texture2D(uVideo, vec2(uv.x, 1.0 - uv.y)).rgb;
+  if (uVideoOn > 0.5) {
+    vec3 c = texture2D(uVideo, vec2(uv.x, 1.0 - uv.y)).rgb;
+    // Contraste en curva S y algo más de color: en ASCII los medios tonos se pierden entre glifos parecidos
+    c = smoothstep(0.08, 0.92, c);
+    return max(mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, 1.35), 0.0);
+  }
   float s = hash2(floor(uv * vec2(64.0, 36.0)) + floor(uTime * 12.0) * 7.0);
   return vec3(0.4, 0.45, 0.5) * (0.25 + s * 0.75);
 }

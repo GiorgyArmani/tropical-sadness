@@ -25,6 +25,21 @@ export const pushProfile = async () => {
   await sb.from("profiles").upsert({ user_id: session.user.id, nick, ...(look ? { look } : {}) })
 }
 
+// Cambia el nombre si está libre (supabase/nombres.sql): con sesión, el perfil lo guarda y, si es una cuenta, lo reserva;
+// sin sesión solo se pregunta. "taken": tiene dueño. Si no se puede comprobar (sin red, sin el SQL), se guarda igual
+export const changeNick = async (nick: string) => {
+  const sb = await getClient()
+  if (sb) {
+    const session = maybeSession() ? (await sb.auth.getSession()).data.session : null
+    const taken = session
+      ? (await sb.from("profiles").upsert({ user_id: session.user.id, nick })).error?.message.match(/nick_tomado|nicks_pkey/) != null
+      : (await sb.rpc("nick_libre", { n: nick })).data === false
+    if (taken) return "taken"
+  }
+  saveNick(nick)
+  return "ok"
+}
+
 // Las salas descubiertas (los logros) suben a la cuenta, en sus datos: así el historial sigue a quien
 // entra en otro dispositivo. Solo con cuenta de verdad (la sesión anónima del chat no)
 export const pushRooms = async () => {
@@ -143,6 +158,7 @@ export const ACCOUNT_STATUS = {
   saved: "contraseña guardada.",
   limit: "se enviaron muchos correos. prueba de nuevo en un rato.",
   error: "no se pudo. revisa los datos e intenta de nuevo.",
+  taken: "ese nombre ya tiene dueño: elige otro.",
 }
 export const ACCOUNT_STATUS_EN: typeof ACCOUNT_STATUS = {
   sending: "one moment…",
@@ -156,6 +172,7 @@ export const ACCOUNT_STATUS_EN: typeof ACCOUNT_STATUS = {
   saved: "password saved.",
   limit: "too many emails were sent. try again in a while.",
   error: "that didn't work. check your details and try again.",
+  taken: "that name is taken: pick another one.",
 }
 
 // A dónde vuelven los enlaces de los correos: a esta misma página

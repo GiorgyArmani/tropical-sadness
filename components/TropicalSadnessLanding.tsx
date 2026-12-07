@@ -18,7 +18,7 @@ import SocialLinks from "./SocialLinks"
 import ChatRoom, { ChatToggle } from "./ChatRoom"
 import RadioGate from "./RadioGate"
 import StaticBurst, { type StaticBurstHandle } from "./StaticBurst"
-import { saveNick, useSavedNick } from "./useSavedNick"
+import { useSavedNick } from "./useSavedNick"
 import { saveLook, useSavedLook } from "./useSavedLook"
 import { FEAT_EVENT, FEATS, readVisited, unlockRoom, useVisited } from "./useVisited"
 import { NOTES, readNote } from "./notes"
@@ -28,6 +28,7 @@ import { HAS_SUPABASE } from "./supabase"
 import WelcomeMail from "./WelcomeMail"
 import Inmail, { InmailToggle } from "./Inmail"
 import StreamWindow from "./StreamWindow"
+import { STREAM_SOUND_EVENT, closeStream } from "./ascii3d/stream"
 import { GIFT_DRESS } from "./inmailData"
 import ConfirmLink from "./ConfirmLink"
 import ControlsHelp from "./ControlsHelp"
@@ -187,6 +188,18 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
   const [streamVisit, setStreamVisit] = useState<number | null>(null)
   const streamOpen = mode === "3d" && placeId === "anfiteatro" && streamVisit === place.visit
   const openStreamWin = useCallback(() => setStreamVisit(place.visit), [place.visit])
+  // Mientras el stream se oye (en la sala o en su ventana) la radio se calla; sin vivo, la radio sigue
+  const [streamSound, setStreamSound] = useState(false)
+  useEffect(() => {
+    const on = (e: Event) => setStreamSound((e as CustomEvent<boolean>).detail)
+    window.addEventListener(STREAM_SOUND_EVENT, on)
+    return () => window.removeEventListener(STREAM_SOUND_EVENT, on)
+  }, [])
+  // Fuera del anfiteatro el stream se suelta: con "atrás" o apagando, la escena 3D se pausa y ya no lo cierra ella
+  const inAmph = powered && mode === "3d" && placeId === "anfiteatro"
+  useEffect(() => {
+    if (!inAmph) closeStream()
+  }, [inAmph])
   // La hallaca que te llevas, en la mano del avatar: con cuenta se guarda; sin cuenta dura esta visita (como el avatar)
   const [inboxOpen, setInboxOpen] = useState(false)
   const equipHallaca = () => equip({ hand: 1 })
@@ -386,6 +399,13 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
                 avatar
               </button>
             )}
+            {/* El anfiteatro es el hub de los eventos: siempre a un toque, desde cualquier lado */}
+            {placeId !== "anfiteatro" || mode !== "3d" ? (
+              <button type="button" onClick={() => goTo("tropi://3d/anfiteatro")} title={t("ir al anfiteatro", "go to the amphitheater")} className="ts-px-btn h-7 gap-1.5 px-1.5">
+                <OsIcon name="tv" />
+                {t("eventos", "events")}
+              </button>
+            ) : null}
             <AddressBar
               address={address}
               icon={PLACE_ICON[here.id] ?? "door"}
@@ -568,7 +588,7 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
 
       {/* La barra de tareas: la radio a la izquierda; el chat y la hora a la derecha */}
       <div className="ts-taskbar ts-os">
-        <MusicBar ref={radioRef} silenced={inStudio || streamOpen} />
+        <MusicBar ref={radioRef} silenced={inStudio || streamSound} />
         <div className="ml-auto flex shrink-0 items-center gap-1">
           {nick && <InmailToggle open={inboxOpen} onClick={() => setInboxOpen((o) => !o)} />}
           {nick && <ChatToggle open={chatOpen} onClick={() => setChatOpen((o) => !o)} />}
@@ -613,13 +633,6 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
             // Igual que al conectar: la radio arranca dentro del click de "entrar"
             tuned.current = true
             radioRef.current?.connect()
-          }}
-          onConnect={(n) => {
-            // connect() va primero y dentro del click, así el navegador deja arrancar el audio
-            tuned.current = true
-            radioRef.current?.connect()
-            saveNick(n)
-            pushProfile()
           }}
         />
       )}

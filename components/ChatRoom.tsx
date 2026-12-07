@@ -60,6 +60,7 @@ const reason = (message: string) => {
   if (message.includes("modo_lento")) return "modo lento: espera unos segundos"
   if (message.includes("limite_diario")) return "llegaste al límite de mensajes de hoy"
   if (message.includes("foro_saturado")) return "el foro está saturado, intenta en un rato"
+  if (message.includes("nick_tomado")) return "ese nombre ya tiene dueño: cámbialo en avatar > cuenta"
   return "no se pudo enviar"
 }
 

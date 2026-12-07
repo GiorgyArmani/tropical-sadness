@@ -116,7 +116,8 @@ export default function MusicBar({ ref, silenced = false }: { ref?: Ref<RadioHan
     const audio = audioRef.current
     if (!audio) return
     if (silenced) {
-      wasOn.current = !audio.paused
+      // También si estaba cargando (pausada pero con ganas de sonar): si no, al volver quedaba callada
+      wasOn.current = !audio.paused || wantOn.current
       wantOn.current = false
       audio.pause()
     } else if (wasOn.current) {
