@@ -180,3 +180,5 @@ export const streamFrame = (gl: WebGLRenderingContext, now: number) => {
   }
   return shown
 }
+// ¿Lo que hay en la pantalla es el vivo (cambia en cada cuadro) y no el logo?
+export const streamLive = () => shown && !onLogo

@@ -8,7 +8,7 @@
 // shoot() saca la foto: la GPU dibuja la escena y la película (ascii.ts) la revela en caracteres.
 
 import type { AsciiFilm, AsciiLook } from "./ascii"
-import { avatarTarget, edgePass, finePass, type CellRect } from "./edges"
+import { avatarTarget, edgePass, finePass, holdTarget, type CellRect } from "./edges"
 import type { Program } from "./shader"
 
 export type V3 = [number, number, number]
@@ -54,6 +54,11 @@ export class Camera {
   rt: V3 = [1, 0, 0]
   up: V3 = [0, 1, 0]
   tan = 1
+  // La sala guardada para cuando la cámara está quieta: con qué programa, tamaño y cámara se dibujó, y cuándo
+  private kept: { p: Program; w: number; h: number; pos: V3; fw: V3; up: V3; tan: number; at: number } | null = null
+  held = false // el último shoot() copió la sala guardada en vez de calcularla
+  readMs = 0 // cuánto esperó el último shoot() leyendo de la GPU y cuánto tardó en revelar (el panel de ?perf=1)
+  filmMs = 0
 
   // Salta a una vista sin transición (al llegar a una escena)
   reset(yaw: number, pitch: number, zoom = 0, wantZoom = zoom) {
@@ -124,8 +129,9 @@ export class Camera {
   // Saca la foto con el programa de la escena (ya en uso y con sus uniforms puestos) y la revela en
   // ASCII sobre la película. staticAmt: cuánta estática la tapa; tick: el reloj de la estática.
   // avatars: el recuadro de celdas donde están los avatares, para la capa fina (null si no hay).
-  // avp: el programa de los avatares (con sus uniforms puestos), o null si no hay nadie que mostrar
-  shoot(p: Program, film: AsciiFilm, look: AsciiLook, staticAmt = 0, tick = 0, avatars: CellRect | null = null, avp: Program | null = null) {
+  // avp: el programa de los avatares (con sus uniforms puestos), o null si no hay nadie que mostrar.
+  // holdMs: con la cámara quieta, cada cuántos ms se vuelve a calcular la sala (0: en todos los cuadros)
+  shoot(p: Program, film: AsciiFilm, look: AsciiLook, staticAmt = 0, tick = 0, avatars: CellRect | null = null, avp: Program | null = null, holdMs = 0) {
     const gl = p.gl
     const { cols, rows, sub } = film
     const pass = edgePass(gl)
@@ -133,8 +139,14 @@ export class Camera {
     const fp = fine ? finePass(gl) : null
     // Se revela la foto del cuadro anterior: la GPU ya la terminó y leerla no hace esperar (la
     // película va un cuadro atrás, 33 ms, que no se nota). Recién después se saca la de ahora
-    if (pass.read(cols, rows, film.pixels)) film.develop(look, staticAmt, tick, fp && fine ? fp.readRect(cols * 2, rows * 2, fine.pixels) : null)
+    const t0 = performance.now()
+    const got = pass.read(cols, rows, film.pixels)
+    const rect = got && fp && fine ? fp.readRect(cols * 2, rows * 2, fine.pixels) : null
+    const t1 = performance.now()
+    if (got) film.develop(look, staticAmt, tick, rect)
     else film.clear()
+    this.readMs = t1 - t0
+    this.filmMs = performance.now() - t1
     const mark = !!avp && !!avatars && film.fineActive
     if (avp) {
       // Primero los avatares, a su imagen: con la capa fina, a su resolución (dos píxeles por celda) y
@@ -157,11 +169,10 @@ export class Camera {
       gl.bindTexture(gl.TEXTURE_2D, at.sceneTex)
       gl.activeTexture(gl.TEXTURE0)
     }
-    // Siempre en la unidad 1: sin asignar apuntaría a la 0, la imagen donde se dibuja la escena (WebGL no dibuja)
+    // Siempre en la unidad 1 (y la sala guardada en la 3): sin asignar apuntarían a la 0, la imagen donde
+    // se dibuja la escena (WebGL no dibuja)
     p.i1("uAvTex", 1)
-    p.f1("uAvOn", avp ? 1 : 0)
-    // La escena va a una imagen aparte de sub x sub píxeles por celda; edges.ts la resume en celdas
-    pass.begin(cols, rows, sub)
+    p.i1("uPrev", 3)
     p.f2("uRes", cols * sub, rows * sub)
     p.f1("uAspect", film.cw / film.lh) // las celdas no son cuadradas
     p.f1("uCrease", film.creases ? 1 : 0)
@@ -169,6 +180,36 @@ export class Camera {
     p.f1("uAvOnly", 0)
     p.i1("uLoops", 99)
     this.upload(p)
+    // Con la cámara quieta la sala no se calcula en cada cuadro: cada holdMs se dibuja sin avatares a una
+    // imagen guardada y, en todos, el shader la copia y solo calcula los píxeles donde hay un avatar
+    // (uHold). Los avatares siguen a todo ritmo; lo que se mueve en la sala (el agua, el fuego), a ese paso
+    const w = cols * sub
+    const h = rows * sub
+    const k = this.kept
+    const near = (a: V3, b: V3) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) < 1e-3
+    const still = holdMs > 0 && !!k && k.p === p && k.w === w && k.h === h && Math.abs(k.tan - this.tan) < 1e-3 && near(k.pos, this.pos) && near(k.fw, this.fw) && near(k.up, this.up)
+    const now = performance.now()
+    if (!still || now - k.at >= holdMs) {
+      // Se mide contra la cámara de la última sala guardada (no la del cuadro anterior): lo que se corre
+      // despacio también termina contando como movimiento
+      this.kept = { p, w, h, pos: [...this.pos], fw: [...this.fw], up: [...this.up], tan: this.tan, at: still ? now : -Infinity }
+      if (still) {
+        const ht = holdTarget(gl)
+        ht.begin(cols, rows, sub)
+        gl.activeTexture(gl.TEXTURE3)
+        gl.bindTexture(gl.TEXTURE_2D, pass.sceneTex) // cualquiera menos la propia: WebGL no dibuja en una imagen que el programa puede leer
+        p.f1("uAvOn", 0)
+        p.f1("uHold", 0)
+        gl.drawArrays(gl.TRIANGLES, 0, 3)
+        gl.bindTexture(gl.TEXTURE_2D, ht.sceneTex)
+        gl.activeTexture(gl.TEXTURE0)
+      }
+    }
+    this.held = still
+    p.f1("uAvOn", avp ? 1 : 0)
+    p.f1("uHold", still ? 1 : 0)
+    // La escena va a una imagen aparte de sub x sub píxeles por celda; edges.ts la resume en celdas
+    pass.begin(cols, rows, sub)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
     pass.render(cols, rows, sub, mark)
     if (mark && fp && avatars) {

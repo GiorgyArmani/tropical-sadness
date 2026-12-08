@@ -271,6 +271,16 @@ export const edgePass = (gl: GL) => {
   }
   return p
 }
+// La sala guardada para los cuadros con la cámara quieta (camera.ts): solo se usa su begin() y su sceneTex
+const holdTargets = new WeakMap<GL, EdgePass>()
+export const holdTarget = (gl: GL) => {
+  let p = holdTargets.get(gl)
+  if (!p) {
+    p = new EdgePass(gl)
+    holdTargets.set(gl, p)
+  }
+  return p
+}
 // La imagen donde dibuja el pase de los avatares (camera.ts): solo se usa su begin() y su sceneTex
 const avTargets = new WeakMap<GL, EdgePass>()
 export const avatarTarget = (gl: GL) => {

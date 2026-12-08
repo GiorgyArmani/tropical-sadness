@@ -21,6 +21,8 @@ uniform int uLoops; // siempre 99: el tope de los bucles que consultan el mundo 
 uniform float uCrease; // 1 busca esquinas (la calidad automática la prende si sobra tiempo y la apaga si no alcanza: AsciiFilm.adapt)
 uniform float uAvMark; // 1: los avatares llevan marca en el bit bajo de la profundidad (la capa fina, ascii.ts)
 uniform float uAvOnly; // 1: solo importan los avatares (la capa fina redibujada): el resto se corta temprano
+uniform sampler2D uPrev; // la sala ya dibujada, sin avatares (la cámara quieta: ver Camera.shoot)
+uniform float uHold; // 1: lo que no es avatar se copia de uPrev en vez de calcularse
 // La escena la declara más abajo; los módulos de antes (luces) ya la pueden usar
 vec2 map(vec3 p);
 `
@@ -107,12 +109,12 @@ void main() {
   float m = -1.0;
   // Si el corte de maqueta cae adentro de algo sólido, primero sale de ahí (lo mira el primer paso)
   bool outside = true;
+  float avK = -1.0;
 #ifdef AVATARS
   // Los avatares los dibuja su propio pase (engine/avatars.ts, un programa para todas las salas) a la
   // imagen uAvTex: acá solo se lee qué hay en este píxel (avK, ver GLSL_AVATAR_PASS) y a qué distancia.
   // Con uAvOnly (la capa fina redibujada) el píxel sin avatar se descarta con la marca 253 sin calcular el mundo
   vec4 avc = vec4(0.0);
-  float avK = -1.0;
   float tav = -1.0;
   float avQ = 0.0;
   if (uAvOn > 0.5) {
@@ -130,6 +132,11 @@ void main() {
     return;
   }
 #endif
+  // Con la cámara quieta la sala ya está dibujada: solo se calcula donde hay un avatar (tapa, contorno, ojos)
+  if (uHold > 0.5 && avK < -0.5) {
+    gl_FragColor = texture2D(uPrev, gl_FragCoord.xy / uRes);
+    return;
+  }
   for (int i = 0; i < 96; i++) {
     vec2 h = map(uRo + rd * t);
     if (i == 0) outside = h.x > 0.0;
@@ -293,6 +300,7 @@ export type ShaderSource = { id: string; glsl: string }
 export const createShaderCache = <S extends ShaderSource>(gl: GL, build: (s: S) => string, onCompiled?: () => void) => {
   const programs = new Map<string, Program | null>()
   const pending = new Map<string, WebGLProgram>()
+  const times = new Map<string, number>() // cuándo se pidió cada uno y, ya listo, cuántos ms tardó (took)
   const parallel = gl.getExtension("KHR_parallel_shader_compile") as { COMPLETION_STATUS_KHR: number } | null
 
   const start = (s: S) => {
@@ -323,7 +331,9 @@ export const createShaderCache = <S extends ShaderSource>(gl: GL, build: (s: S) 
   }
 
   const request = (s: S) => {
-    if (!programs.has(s.id) && !pending.has(s.id)) pending.set(s.id, start(s))
+    if (programs.has(s.id) || pending.has(s.id)) return
+    pending.set(s.id, start(s))
+    times.set(s.id, performance.now())
   }
 
   // ¿Está lista? Sin esperar solo responde que sí si el navegador ya terminó en segundo plano
@@ -341,6 +351,7 @@ export const createShaderCache = <S extends ShaderSource>(gl: GL, build: (s: S) 
       gl.drawArrays(gl.TRIANGLES, 0, 3)
     }
     programs.set(s.id, prog)
+    times.set(s.id, performance.now() - times.get(s.id)!)
     onCompiled?.()
     return true
   }
@@ -350,6 +361,7 @@ export const createShaderCache = <S extends ShaderSource>(gl: GL, build: (s: S) 
     request,
     ready,
     has: (id: string) => programs.has(id),
+    took: (id: string) => (programs.has(id) ? times.get(id) : undefined), // ms desde que se pidió hasta que estuvo listo
     get: (id: string) => programs.get(id) ?? null,
   }
 }

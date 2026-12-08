@@ -29,13 +29,16 @@ import { useLang } from "../lang"
 import { createShaderCache, fullscreenTriangle } from "./engine/shader"
 import { AVATAR_PASS, buildAvatarShader, buildShader } from "./world"
 import { DOOR_GAP, DOORS, kindAt, SCENE_OF, sideOf, type Entry } from "./maze"
-import { closeStream, streamFrame } from "./stream"
+import { closeStream, streamFrame, streamLive } from "./stream"
 import { createSfx } from "./sfx"
 import type { Scene3D } from "./scenes"
 import { NOTE_NEAR, NOTES } from "../notes"
 
 const FPS = 30 // cuadros por segundo base (las cuentas por cuadro están pensadas a este ritmo)
 const FPS_HI = 60 // en la compu, si la escena va holgada, se dibuja al doble para que el movimiento sea más fluido
+// Con la cámara quieta la sala se vuelve a calcular cada tanto (ms) en vez de en cada cuadro: los avatares
+// siguen a todo ritmo y lo que se mueve en la sala va a 10 por segundo (Camera.shoot). ?quieta=0 lo apaga
+const HOLD_MS = 100
 // Cuánto avanza al caminar cada empujón (metros por unidad de rueda): 6 se sentía como correr, 3.2 muy lento
 const STEP_M = 4.5
 const ZOOM_MAX = 1.8 // de 1 a 1.8 la cámara ya no abre el lente: avanza hacia adentro
@@ -157,6 +160,7 @@ export default function Ascii3D({
   // (se crea al montar, en el efecto del motor)
   const camRef = useRef<Camera | null>(null)
   const failRef = useRef<HTMLParagraphElement>(null)
+  const perfRef = useRef<HTMLPreElement>(null) // el panel de ?perf=1
   const doorBtnRef = useRef<HTMLButtonElement>(null) // "abrir puerta", que el motor pone encima de la puerta
   const exitBtnRef = useRef<HTMLButtonElement>(null) // "volver al pasillo", sobre la puerta de cada escena
   const actionBtnRef = useRef<HTMLButtonElement>(null) // "tocar el sampler", sobre lo que se usa (camera.action)
@@ -354,6 +358,37 @@ export default function Ascii3D({
     // Calidad automática (la película agranda o achica la letra): se revisa cada 2 segundos
     let cost = 0
     let costAt = performance.now()
+    let settled = false // la calidad automática ya no tiene nada que ajustar en esta sala: recién ahí se guarda la sala quieta
+    const query = new URLSearchParams(window.location.search)
+    const holdMs = query.get("quieta") === "0" ? 0 : HOLD_MS
+    // ?perf=1: un panel con lo que cuesta cada cuadro y qué extras están prendidos, para medir en un teléfono de verdad
+    const perfBox = query.get("perf") === "1" ? perfRef.current : null
+    if (perfBox) perfBox.hidden = false
+    const gpuInfo = perfBox ? gl.getExtension("WEBGL_debug_renderer_info") : null
+    const gpuName = gpuInfo ? String(gl.getParameter(gpuInfo.UNMASKED_RENDERER_WEBGL)) : ""
+    let perf = { at: performance.now(), n: 0, held: 0, peak: 0, sum: 0, read: 0, film: 0 }
+    const perfTick = (now: number, ms: number) => {
+      if (!perfBox) return
+      perf.n++
+      if (camera.held) perf.held++
+      perf.peak = Math.max(perf.peak, ms)
+      perf.sum += ms
+      perf.read += camera.readMs
+      perf.film += camera.filmMs
+      if (now - perf.at < 500) return
+      const yes = (b: boolean) => (b ? "sí" : "no")
+      const secs = (ms?: number) => (ms === undefined ? "…" : (ms / 1000).toFixed(1) + " s")
+      perfBox.textContent = [
+        `${(perf.sum / perf.n).toFixed(1)} ms (pico ${perf.peak.toFixed(0)}) · ${Math.round((perf.n * 1000) / (now - perf.at))} c/s`,
+        `leer la GPU ${(perf.read / perf.n).toFixed(1)} ms · revelar ${(perf.film / perf.n).toFixed(1)} ms`,
+        `letra ${film.px} px · ${film.cols}x${film.rows}`,
+        `esquinas ${yes(film.creases)} · capa fina ${yes(film.fineActive)} · 2x2 ${yes(film.sub > 1)}`,
+        `sala quieta ${Math.round((perf.held * 100) / perf.n)}%${holdMs ? "" : " (apagada)"} · calidad medida con ${cost.toFixed(1)} ms`,
+        `${sceneRef.current.id} compiló en ${secs(shaders.took(sceneRef.current.id))} · avatares en ${secs(avShaders.took(AVATAR_PASS.id))}`,
+        gpuName,
+      ].join("\n")
+      perf = { at: now, n: 0, held: 0, peak: 0, sum: 0, read: 0, film: 0 }
+    }
     let walk = 0
     let roamPos = { x: 0, z: 0 } // dónde se está en un plano redondo
     let roamY = 0 // la altura del piso ahí (walk.roam.floor), suavizada para la cámara
@@ -573,6 +608,7 @@ export default function Ascii3D({
           // La escena nueva cuesta distinto: la calidad automática empieza a medir de cero
           cost = 0
           costAt = now
+          settled = false
           camera.reset(nextScene.camera.yaw, nextScene.camera.pitch, 0, ENTRY_ZOOM)
           walk = 0
           walkRef.current = 0
@@ -1122,7 +1158,10 @@ export default function Ascii3D({
       }
       // La foto, revelada en ASCII
       const tick = Math.floor(now / 50)
-      camera.shoot(program, film, { exposure, saturation: sc.saturation, grade: sc.grade, detail: sc.detail }, staticAmt, tick, avp ? avatarCells(crowd) : null, avp)
+      // La sala quieta se guarda solo con la calidad ya asentada y sin nada que pida todos los cuadros: una
+      // transición, el vivo en la pantalla (el logo no), un susto, una aparición o un relámpago
+      const hold = settled && phase.kind === "none" && staticAmt === 0 && !(screenOn && streamLive()) && !scare && !appOn && sky.flash <= 0 ? holdMs : 0
+      camera.shoot(program, film, { exposure, saturation: sc.saturation, grade: sc.grade, detail: sc.detail }, staticAmt, tick, avp ? avatarCells(crowd) : null, avp, hold)
       // Lluvia por delante, solo en los espacios abiertos
       if (sc.outdoor && wea.rain > 0.02 && staticAmt < 0.5) {
         const { ctx, W, H, lh } = film
@@ -1240,16 +1279,23 @@ export default function Ascii3D({
         hitch = false
         draw(now)
         const ms = performance.now() - t0
-        // Los cuadros que terminaron un shader son lentos una sola vez: no deben bajar la calidad
-        if (!hitch) cost = cost ? cost * 0.9 + ms * 0.1 : ms
+        // Los cuadros que terminaron un shader son lentos una sola vez: no deben bajar la calidad. Los de
+        // la sala guardada son baratos y tampoco cuentan: la calidad se decide con la sala calculada entera
+        if (!hitch && !camera.held) cost = cost ? cost * 0.9 + ms * 0.1 : ms
+        if (camera.held) costAt = now
         // Durante una transición no se cambia el tamaño de letra (se vería un salto)
-        if (phase.kind === "none" && cost && now - costAt > 2000) {
+        else if (phase.kind === "none" && cost && now - costAt > 2000) {
           costAt = now
+          settled = false
           // En la compu: si cada cuadro sale rápido se dibuja a 60 por segundo; si a 60 ya no alcanza, se
           // vuelve a 30 antes de bajar la calidad. En el celular siempre 30 (cuida la batería y el calor)
           if (fpsCap === FPS_HI && cost > 11) fpsCap = FPS
-          else if (!film.adapt(cost) && !phone && fpsCap === FPS && cost < 6) fpsCap = FPS_HI
+          else if (!film.adapt(cost)) {
+            if (!phone && fpsCap === FPS && cost < 6) fpsCap = FPS_HI
+            else settled = true
+          }
         }
+        perfTick(now, ms)
         last = now
       }
     }
@@ -1387,6 +1433,7 @@ export default function Ascii3D({
         <canvas ref={glowRef} className="absolute inset-0 h-full w-full opacity-45 mix-blend-screen blur-md" />
       </div>
       <div ref={layerRef} aria-hidden="true" className="absolute inset-0 cursor-grab touch-none select-none active:cursor-grabbing" />
+      <pre ref={perfRef} hidden aria-hidden="true" className="pointer-events-none absolute left-2 top-1/3 z-20 bg-black/75 px-2 py-1 font-mono text-[10px] leading-tight text-white" />
       <p ref={failRef} hidden className="absolute inset-x-0 top-1/2 text-center font-mono text-xs text-white/60">
         {t("este navegador no puede dibujar en 3d", "this browser can't draw in 3d")}
       </p>
