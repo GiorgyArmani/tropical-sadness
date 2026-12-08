@@ -23,6 +23,7 @@ uniform float uAvMark; // 1: los avatares llevan marca en el bit bajo de la prof
 uniform float uAvOnly; // 1: solo importan los avatares (la capa fina redibujada): el resto se corta temprano
 uniform sampler2D uPrev; // la sala ya dibujada, sin avatares (la cámara quieta: ver Camera.shoot)
 uniform float uHold; // 1: lo que no es avatar se copia de uPrev en vez de calcularse
+uniform float uCell; // píxeles de esta imagen por celda de texto (por lado)
 // La escena la declara más abajo; los módulos de antes (luces) ya la pueden usar
 vec2 map(vec3 p);
 `
@@ -110,6 +111,7 @@ void main() {
   // Si el corte de maqueta cae adentro de algo sólido, primero sale de ahí (lo mira el primer paso)
   bool outside = true;
   float avK = -1.0;
+  float nrgOn = 0.0; // este píxel es energía que sube de un avatar (ver abajo)
 #ifdef AVATARS
   // Los avatares los dibuja su propio pase (engine/avatars.ts, un programa para todas las salas) a la
   // imagen uAvTex: acá solo se lee qué hay en este píxel (avK, ver GLSL_AVATAR_PASS) y a qué distancia.
@@ -117,8 +119,13 @@ void main() {
   vec4 avc = vec4(0.0);
   float tav = -1.0;
   float avQ = 0.0;
+  // La energía que sube de un avatar: su color, si este píxel queda justo encima de su silueta, y desde
+  // qué distancia el mundo ya la taparía (0: no se sabe)
+  vec3 nrg = vec3(0.0);
+  float nrgT = 0.0;
   if (uAvOn > 0.5) {
-    avc = texture2D(uAvTex, gl_FragCoord.xy / uRes);
+    vec2 au = gl_FragCoord.xy / uRes;
+    avc = texture2D(uAvTex, au);
     float a = floor(avc.a * 255.0 + 0.5);
     if (a > 0.5) {
       avK = floor(a / 64.0);
@@ -126,14 +133,43 @@ void main() {
       vec2 rg = avRange(rd);
       tav = mix(rg.x, rg.y, avK > 1.5 ? avQ : 0.0); // el contorno no trae distancia: va al frente de la esfera
     }
+    if (avK < 1.5) {
+      // Llamas de hasta 3 celdas sobre el borde de arriba de la silueta (a los costados queda solo el
+      // contorno): se baja de a media celda (el píxel más fino de uAvTex) hasta dar con algo; si es un
+      // contorno, trae el color del brillo. Cada columna sube y baja con dos ondas que se cruzan y la llama
+      // se deshace hacia la punta en chispas que suben. Se mide en pantalla y no con la distancia al
+      // avatar: las alas la miden muy de menos y salía una nube alrededor de todo el cuerpo
+      vec2 dn = vec2(0.0, -0.5 * uCell / uRes.y);
+      vec4 src = vec4(0.0);
+      float k = 0.0;
+      for (int j = 1; j <= 6; j++) {
+        src = texture2D(uAvTex, au + dn * float(j));
+        if (src.a > 0.2) {
+          k = float(j) * 0.5;
+          break;
+        }
+      }
+      if (k > 0.0 && src.a < 0.5) {
+        float cx = floor(gl_FragCoord.x / uCell);
+        float wv = 0.5 + 0.25 * sin(cx * 0.7 + uTime * 2.7) + 0.25 * sin(cx * 0.31 - uTime * 1.9 + 1.3);
+        float top = 0.5 + 2.5 * wv;
+        float hs = fract(sin(dot(vec2(cx, floor(gl_FragCoord.y / uCell - uTime * 3.0)), vec2(12.9898, 78.233))) * 43758.5453);
+        if (k <= top && hs > 0.9 * (k - 0.5) / top) {
+          nrgOn = 1.0;
+          nrg = src.rgb;
+          vec2 rg = avRange(rd);
+          nrgT = rg.y > rg.x ? rg.x : 0.0;
+        }
+      }
+    }
   }
-  if (uAvOnly > 0.5 && avK < 0.5) {
+  if (uAvOnly > 0.5 && avK < 0.5 && nrgOn < 0.5) {
     gl_FragColor = vec4(0.0, 0.0, 0.0, 253.0 / 255.0);
     return;
   }
 #endif
-  // Con la cámara quieta la sala ya está dibujada: solo se calcula donde hay un avatar (tapa, contorno, ojos)
-  if (uHold > 0.5 && avK < -0.5) {
+  // Con la cámara quieta la sala ya está dibujada: solo se calcula donde hay un avatar (tapa, contorno, ojos, energía)
+  if (uHold > 0.5 && avK < -0.5 && nrgOn < 0.5) {
     gl_FragColor = texture2D(uPrev, gl_FragCoord.xy / uRes);
     return;
   }
@@ -152,6 +188,7 @@ void main() {
 #ifdef AVATARS
   // El mundo tapa al avatar que quedó detrás
   if (avK > -0.5 && m >= 0.0 && t < tav) avK = -1.0;
+  if (m >= 0.0 && t < nrgT) nrgOn = 0.0;
   bool av = avK > 1.5;
   if (av) {
     t = tav;
@@ -213,9 +250,9 @@ void main() {
   // borde (profundidad 248 + trazo, ver edges.ts). Antes era una celda llena, y como las alas miden su
   // distancia de menos, salía una costra de varias celdas que tapaba alas, cuernos y cara. Lo que es más
   // fino que un píxel (la aureola de lejos) no tiene cuerpo al lado: sigue como un punto de color puro.
-  // Alrededor, el halo: chispas del mismo color que ralean hasta las 2,5 celdas (avQ va de 0 a 1 en ese
-  // tramo) y titilan cada una a su ritmo, con la marca 252 para que la película no las pase por la paleta
-  // de la sala. Mezclar el color con el del fondo lo ensuciaba (verde sobre un piso rojo salía gris)
+  // Encima de la silueta, la energía (ver arriba), con la marca 252: la película la pinta con su color
+  // sin pasarla por la paleta de la sala y no le pone trazo
+  bool lined = false;
   if (avK > 0.5 && avK < 1.5) {
     vec2 au = gl_FragCoord.xy / uRes;
     float be = step(0.5, texture2D(uAvTex, au + vec2(1.0 / uRes.x, 0.0)).a);
@@ -226,16 +263,16 @@ void main() {
     if (be + bw + bn + bs > 0.5) {
       col = mix(col, avc.rgb, 0.7);
       depth = (248.0 + (bn + bs < 0.5 ? 2.0 : (be + bw < 0.5 ? 0.0 : (dg > 0.5 ? 3.0 : (dg < -0.5 ? 1.0 : 2.0))))) / 255.0;
-    } else if (avQ < 0.2) {
+      lined = true;
+    } else if (avQ < 0.5) {
       col = mix(col, avc.rgb, 0.7);
       depth = 254.0 / 255.0; // como lo que brilla: el ASCII lo pinta con su color, sin la paleta
-    } else {
-      vec2 hs = fract(sin(vec2(dot(gl_FragCoord.xy, vec2(12.9898, 78.233)), dot(gl_FragCoord.xy, vec2(39.346, 11.135)))) * 43758.5453);
-      if (fract(hs.x + uTime * (0.15 + 0.3 * hs.y)) < 0.8 * (1.0 - avQ)) {
-        col = mix(col, avc.rgb, 0.7);
-        depth = 252.0 / 255.0;
-      }
+      lined = true;
     }
+  }
+  if (nrgOn > 0.5 && avK < 1.5 && !lined) {
+    col = mix(col, nrg, 0.7);
+    depth = 252.0 / 255.0;
   }
 #endif
 #ifdef HAS_GLOW

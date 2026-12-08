@@ -82,6 +82,10 @@ const STATIC_TONES = [0.45, 0.7, 0.95]
 const STATIC_RGB = [200, 205, 215]
 const STATIC_PAD = 8
 
+// Lo que decide la calidad automática (adapt), para guardarlo por sala y volver a ello (Ascii3D.tsx).
+// floor: la letra no se achica por debajo de ese agrandado; no*: ya se probó en esa sala y no alcanzó
+export type Quality = { coarse: number; floor: number; sub: number; fine: boolean; creases: boolean; noSub: boolean; noFine: boolean; noCreases: boolean }
+
 export class AsciiFilm {
   W = 0 // tamaño en px de CSS
   H = 0
@@ -103,6 +107,7 @@ export class AsciiFilm {
   private edge = new Int8Array(0) // borde ya votado
   private held = new Uint8Array(0) // el escalón de la rampa que mostró cada celda en el cuadro anterior (255: ninguno)
   private coarse = 0 // calidad automática: cuántos puntos se agrandó la letra
+  private floor = 0 // y lo mínimo que queda agrandada: se agrandó porque la GPU no llegaba (ver adapt)
   // Los extras. En el celular las esquinas arrancan apagadas y las prende la calidad automática si sobra
   // tiempo; el 2x2 no se usa nunca: cuadruplica el trabajo de la GPU (los celulares se caían al pasar puertas)
   creases: boolean // buscar esquinas en el shader
@@ -220,15 +225,39 @@ export class AsciiFilm {
     return this.canvas.clientWidth !== this.W || this.canvas.clientHeight !== this.H
   }
 
-  // Calidad automática según cuánto tardan los cuadros (ms promedio):
+  get quality(): Quality {
+    const { coarse, floor, sub, fineOn: fine, creases, subFailed: noSub, fineFailed: noFine, creasesFailed: noCreases } = this
+    return { coarse, floor, sub, fine, creases, noSub, noFine, noCreases }
+  }
+
+  // Pone una calidad (la recordada de una sala, o la de antes de una prueba que no sirvió). Viene del
+  // disco: se acomoda a lo que este dispositivo puede (en el celular nunca hay 2x2)
+  setQuality(q: Quality) {
+    const step = (v: unknown) => clamp(Math.round(Number(v) || 0), 0, MAX_COARSE)
+    const coarse = Math.max(step(q.coarse), step(q.floor))
+    const size = coarse !== this.coarse
+    this.coarse = coarse
+    this.floor = step(q.floor)
+    this.sub = !this.phone && q.sub === 2 ? 2 : 1
+    this.fineOn = !!q.fine
+    this.creases = !!q.creases
+    this.subFailed = this.phone || !!q.noSub
+    this.fineFailed = !!q.noFine
+    this.creasesFailed = !!q.noCreases
+    if (size && this.cols) this.resize()
+  }
+
+  // Calidad automática según cuánto tardan los cuadros (ms promedio de CPU):
   //   - si tarda: se apaga el 2x2, después las esquinas (cada uno no se vuelve a probar) y recién
   //     después la letra crece un punto (menos celdas)
   //   - si sobra mucho tiempo: la letra se achica (más celdas)
   //   - si sobra algo: se prenden el 2x2 (en el celular nunca: ver arriba), la capa fina y las esquinas
+  // late: los cuadros llegan tarde aunque la CPU vaya sobrada (la que no da es la GPU, que ms no mide):
+  // se baja igual, y la letra que crezca por eso no vuelve a achicarse en esta sala.
   // Devuelve true si cambió.
-  adapt(ms: number) {
-    const room = ms < (this.phone ? 14 : 20)
-    if (ms > 24) {
+  adapt(ms: number, late = false) {
+    const room = !late && ms < (this.phone ? 14 : 20)
+    if (ms > 24 || late) {
       if (this.sub > 1) {
         this.sub = 1
         this.subFailed = true
@@ -246,7 +275,8 @@ export class AsciiFilm {
       }
       if (this.coarse >= MAX_COARSE) return false
       this.coarse++
-    } else if (ms < (this.phone ? 12 : 9) && this.coarse > 0) this.coarse--
+      if (late) this.floor = this.coarse
+    } else if (ms < (this.phone ? 12 : 9) && this.coarse > this.floor) this.coarse--
     else if (room && this.sub === 1 && !this.subFailed) {
       this.sub = 2
       return true

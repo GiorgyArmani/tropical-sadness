@@ -15,7 +15,7 @@ import { useEffect, useImperativeHandle, useRef, useState, type PointerEvent as 
 import { clamp, hash, rgb } from "../ascii/math"
 import PixelIcon, { type PixelIconName } from "../PixelIcon"
 import { createLiveSky } from "./live"
-import { AsciiFilm } from "./engine/ascii"
+import { AsciiFilm, type Quality } from "./engine/ascii"
 import { Camera, dolly, sub, type V3 } from "./engine/camera"
 import type { CellRect } from "./engine/edges"
 import { LightRig } from "./engine/lighting"
@@ -39,6 +39,23 @@ const FPS_HI = 60 // en la compu, si la escena va holgada, se dibuja al doble pa
 // Con la cámara quieta la sala se vuelve a calcular cada tanto (ms) en vez de en cada cuadro: los avatares
 // siguen a todo ritmo y lo que se mueve en la sala va a 10 por segundo (Camera.shoot). ?quieta=0 lo apaga
 const HOLD_MS = 100
+// Los cuadros llegan tarde si entre uno y otro pasa más de esto (unos 27 por segundo o menos). Con la CPU
+// sobrada, la que no llega es la GPU, que no se puede medir: se prueba bajar la calidad y, si no ayuda, se deshace
+const LATE_MS = (1000 / FPS) * 1.12
+// La calidad a la que llegó cada sala en este dispositivo: la próxima vez arranca ahí en vez de probar de
+// nuevo. Vale una semana (después se le da otra oportunidad a lo que no alcanzó) y para una ventana de
+// tamaño parecido (girar el teléfono cambia cuánto cuesta)
+const QUALITY_KEY = "ts-calidad"
+const QUALITY_MS = 7 * 864e5
+type SavedQuality = { q: Quality; noLate: boolean; area: number; at: number }
+const readQualities = (): Record<string, SavedQuality> => {
+  try {
+    const v = JSON.parse(localStorage.getItem(QUALITY_KEY) ?? "{}")
+    return v && typeof v === "object" ? v : {}
+  } catch {
+    return {}
+  }
+}
 // Cuánto avanza al caminar cada empujón (metros por unidad de rueda): 6 se sentía como correr, 3.2 muy lento
 const STEP_M = 4.5
 const ZOOM_MAX = 1.8 // de 1 a 1.8 la cámara ya no abre el lente: avanza hacia adentro
@@ -359,6 +376,11 @@ export default function Ascii3D({
     let cost = 0
     let costAt = performance.now()
     let settled = false // la calidad automática ya no tiene nada que ajustar en esta sala: recién ahí se guarda la sala quieta
+    let pace = 0 // ms reales entre un cuadro y el siguiente (promedio): ver LATE_MS
+    let noLate = false // en esta sala bajar la calidad no arregló el atraso: no se insiste
+    // Lo último que se bajó por llegar tarde: la calidad de antes y cómo venía, para deshacerlo si no mejoró
+    let trial: { q: Quality; pace: number; held: boolean; waits: number } | null = null
+    let seen = { n: 0, held: 0 } // cuadros desde la última revisión, y cuántos con la sala quieta
     const query = new URLSearchParams(window.location.search)
     const holdMs = query.get("quieta") === "0" ? 0 : HOLD_MS
     // ?perf=1: un panel con lo que cuesta cada cuadro y qué extras están prendidos, para medir en un teléfono de verdad
@@ -384,6 +406,7 @@ export default function Ascii3D({
         `letra ${film.px} px · ${film.cols}x${film.rows}`,
         `esquinas ${yes(film.creases)} · capa fina ${yes(film.fineActive)} · 2x2 ${yes(film.sub > 1)}`,
         `sala quieta ${Math.round((perf.held * 100) / perf.n)}%${holdMs ? "" : " (apagada)"} · calidad medida con ${cost.toFixed(1)} ms`,
+        `entre cuadros ${pace.toFixed(1)} ms${trial ? " · probando si bajar ayuda" : noLate ? " · bajar no ayudó" : pace > LATE_MS && fpsCap === FPS ? " · tarde" : ""}`,
         `${sceneRef.current.id} compiló en ${secs(shaders.took(sceneRef.current.id))} · avatares en ${secs(avShaders.took(AVATAR_PASS.id))}`,
         gpuName,
       ].join("\n")
@@ -545,6 +568,32 @@ export default function Ascii3D({
     if (sceneRef.current.camera.doors) appNext = appForced !== null ? 12 : APP_FIRST[0] + Math.random() * APP_FIRST[1]
 
     const resize = () => film.resize()
+    const qualities = readQualities()
+    let qualityOld = true // lo guardado de esta sala falta o venció: se vuelve a escribir aunque quede igual
+    const enterQuality = (id: string) => {
+      const s = qualities[id] as SavedQuality | undefined
+      const fits = !!s?.q && Math.abs(s.area / (window.innerWidth * window.innerHeight) - 1) < 0.2
+      qualityOld = !s || !fits || Date.now() - s.at > QUALITY_MS
+      // Del recuerdo valen los niveles, no los "no alcanzó": un tropiezo pasajero (la sala compilando, otra
+      // pestaña usando la GPU) no debe dejar un extra apagado por días; con tiempo de sobra se vuelve a probar
+      const base = fits ? s!.q : film.quality
+      film.setQuality({ ...base, floor: qualityOld ? 0 : base.floor, noSub: false, noFine: false, noCreases: false })
+      noLate = !qualityOld && !!s!.noLate
+      pace = 0
+      trial = null
+    }
+    const rememberQuality = () => {
+      const id = sceneRef.current.id
+      const prev = qualities[id]
+      const next: SavedQuality = { q: film.quality, noLate, area: window.innerWidth * window.innerHeight, at: Date.now() }
+      if (!qualityOld && prev && JSON.stringify([prev.q, prev.noLate]) === JSON.stringify([next.q, next.noLate])) return
+      qualities[id] = next
+      qualityOld = false
+      try {
+        localStorage.setItem(QUALITY_KEY, JSON.stringify(qualities))
+      } catch {} // modo privado: vale por esta visita
+    }
+    enterQuality(sceneRef.current.id)
 
     // El recuadro de celdas que ocupan los avatares en pantalla (para la capa fina de ascii.ts): una caja
     // que los envuelve con alas, aureola y lo que tengan en la mano. null si no hay ninguno a la vista,
@@ -605,10 +654,12 @@ export default function Ascii3D({
         if (p >= 1 && !traveling) phase = { kind: "in", at: now } // se arrepintió: vuelve
         else if (p >= 1 && ready(nextScene, now - phase.at > HOLD_MAX || !parallel)) {
           sceneRef.current = nextScene
-          // La escena nueva cuesta distinto: la calidad automática empieza a medir de cero
+          // La escena nueva cuesta distinto: la calidad automática empieza a medir de cero, desde la calidad
+          // que se recuerda de esa sala (el cambio de letra queda tapado por la estática)
           cost = 0
           costAt = now
           settled = false
+          enterQuality(nextScene.id)
           camera.reset(nextScene.camera.yaw, nextScene.camera.pitch, 0, ENTRY_ZOOM)
           walk = 0
           walkRef.current = 0
@@ -1270,6 +1321,7 @@ export default function Ascii3D({
         phase = { kind: "in", at: now }
         cost = 0
         costAt = now
+        pace = 0
       }
       // Con margen: a 60 o 120 Hz los refrescos llegan cada 33,33 ms y a veces una milésima antes del
       // límite exacto; sin margen ese cuadro se salteaba y la animación caía a ~20 por segundo
@@ -1282,17 +1334,49 @@ export default function Ascii3D({
         // Los cuadros que terminaron un shader son lentos una sola vez: no deben bajar la calidad. Los de
         // la sala guardada son baratos y tampoco cuentan: la calidad se decide con la sala calculada entera
         if (!hitch && !camera.held) cost = cost ? cost * 0.9 + ms * 0.1 : ms
-        if (camera.held) costAt = now
+        // Lo que de verdad pasa entre cuadros (sin los que terminaron un shader ni las pausas de la pestaña)
+        if (!hitch && now - last < 250) pace = pace ? pace * 0.9 + (now - last) * 0.1 : now - last
+        seen.n++
+        if (camera.held) seen.held++
         // Durante una transición no se cambia el tamaño de letra (se vería un salto)
-        else if (phase.kind === "none" && cost && now - costAt > 2000) {
+        if (phase.kind === "none" && cost && now - costAt > 2000) {
           costAt = now
-          settled = false
+          const held = seen.held * 2 > seen.n
+          seen = { n: 0, held: 0 }
+          const late = fpsCap === FPS && !noLate && pace > LATE_MS
+          if (trial) {
+            // Se bajó algo porque los cuadros llegaban tarde: si siguen igual de tarde no era eso, se deshace
+            // y en esta sala no se insiste. Con la sala quieta antes y ahora no (o al revés) las dos medidas
+            // no se comparan: se espera un par de vueltas y, si sigue así, también se deshace
+            if (held === trial.held || trial.waits++ >= 2) {
+              if (held !== trial.held || (late && pace > trial.pace * 0.93)) {
+                film.setQuality(trial.q)
+                noLate = true
+                pace = 0
+                rememberQuality()
+              }
+              trial = null
+            }
+          }
           // En la compu: si cada cuadro sale rápido se dibuja a 60 por segundo; si a 60 ya no alcanza, se
           // vuelve a 30 antes de bajar la calidad. En el celular siempre 30 (cuida la batería y el calor)
-          if (fpsCap === FPS_HI && cost > 11) fpsCap = FPS
-          else if (!film.adapt(cost)) {
-            if (!phone && fpsCap === FPS && cost < 6) fpsCap = FPS_HI
-            else settled = true
+          else if (fpsCap === FPS_HI && cost > 11) {
+            fpsCap = FPS
+            settled = false
+          } else {
+            const q = film.quality
+            if (film.adapt(cost, late)) {
+              // Por atraso la sala quieta sigue como estaba: así el antes y el después se miden igual
+              if (late && cost <= 24) trial = { q, pace, held, waits: 0 }
+              else settled = false
+              pace = 0
+            } else if (!phone && fpsCap === FPS && cost < 6 && !late) {
+              fpsCap = FPS_HI
+              settled = false
+            } else {
+              settled = true
+              rememberQuality()
+            }
           }
         }
         perfTick(now, ms)

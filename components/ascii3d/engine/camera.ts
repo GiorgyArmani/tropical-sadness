@@ -160,7 +160,7 @@ export class Camera {
       avp.use()
       avp.f2("uRes", cols * s, rows * s)
       avp.f1("uAspect", film.cw / film.lh)
-      avp.f1("uAura", 2.5 * s) // el halo mide lo mismo en celdas de texto con o sin la capa fina
+
       avp.i1("uLoops", 99)
       this.upload(avp)
       gl.drawArrays(gl.TRIANGLES, 0, 3)
@@ -179,6 +179,7 @@ export class Camera {
     p.f1("uCrease", film.creases ? 1 : 0)
     p.f1("uAvMark", mark ? 1 : 0)
     p.f1("uAvOnly", 0)
+    p.f1("uCell", sub)
     p.i1("uLoops", 99)
     this.upload(p)
     // Con la cámara quieta la sala no se calcula en cada cuadro: cada holdMs se dibuja sin avatares a una
@@ -226,6 +227,7 @@ export class Camera {
         p.use()
         p.f2("uRes", C, R)
         p.f1("uAvOnly", 1)
+        p.f1("uCell", 2)
         gl.drawArrays(gl.TRIANGLES, 0, 3)
         fp.render(C, R, 1, true, r)
       }
