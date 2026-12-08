@@ -197,7 +197,7 @@ void main() {
     // La esquina no se traza donde no hay luz
     if (max(dot(col, vec3(0.299, 0.587, 0.114)), 0.6 * max(col.r, max(col.g, col.b))) <= 0.06) crease = 0.0;
     // La profundidad va en los bits altos (0..244, par) y la esquina en el bit más bajo.
-    // 248..251 son el contorno de un avatar (con su trazo), 254 queda para el brillo y 255 para el cielo.
+    // 248..251 son el contorno de un avatar (con su trazo), 252 su halo, 254 queda para el brillo y 255 para el cielo.
     depth = (floor(clamp(fd / MAXD, 0.0, 0.98) * 125.0) * 2.0 + crease) / 255.0;
     // En un avatar nunca hay esquina: ese bit queda libre para marcarlo
     if (av && uAvMark > 0.5) depth += 1.0 / 255.0;
@@ -212,7 +212,10 @@ void main() {
   // Pegado al cuerpo es una línea fina: se mira de qué lado está el cuerpo y el trazo va a lo largo del
   // borde (profundidad 248 + trazo, ver edges.ts). Antes era una celda llena, y como las alas miden su
   // distancia de menos, salía una costra de varias celdas que tapaba alas, cuernos y cara. Lo que es más
-  // fino que un píxel (la aureola de lejos) no tiene cuerpo al lado: sigue como un punto de color puro
+  // fino que un píxel (la aureola de lejos) no tiene cuerpo al lado: sigue como un punto de color puro.
+  // Alrededor, el halo: chispas del mismo color que ralean hasta las 2,5 celdas (avQ va de 0 a 1 en ese
+  // tramo) y titilan cada una a su ritmo, con la marca 252 para que la película no las pase por la paleta
+  // de la sala. Mezclar el color con el del fondo lo ensuciaba (verde sobre un piso rojo salía gris)
   if (avK > 0.5 && avK < 1.5) {
     vec2 au = gl_FragCoord.xy / uRes;
     float be = step(0.5, texture2D(uAvTex, au + vec2(1.0 / uRes.x, 0.0)).a);
@@ -223,9 +226,15 @@ void main() {
     if (be + bw + bn + bs > 0.5) {
       col = mix(col, avc.rgb, 0.7);
       depth = (248.0 + (bn + bs < 0.5 ? 2.0 : (be + bw < 0.5 ? 0.0 : (dg > 0.5 ? 3.0 : (dg < -0.5 ? 1.0 : 2.0))))) / 255.0;
-    } else if (avQ < 0.5) {
+    } else if (avQ < 0.2) {
       col = mix(col, avc.rgb, 0.7);
       depth = 254.0 / 255.0; // como lo que brilla: el ASCII lo pinta con su color, sin la paleta
+    } else {
+      vec2 hs = fract(sin(vec2(dot(gl_FragCoord.xy, vec2(12.9898, 78.233)), dot(gl_FragCoord.xy, vec2(39.346, 11.135)))) * 43758.5453);
+      if (fract(hs.x + uTime * (0.15 + 0.3 * hs.y)) < 0.8 * (1.0 - avQ)) {
+        col = mix(col, avc.rgb, 0.7);
+        depth = 252.0 / 255.0;
+      }
     }
   }
 #endif

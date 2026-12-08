@@ -17,7 +17,7 @@
 // veces más letras que el resto de la escena. Es un extra de calidad: en el celular arranca apagado.
 
 import { clamp, dirChar, hash, ramp, rgb } from "../../ascii/math"
-import { AV_BIT, EDGE_MASK, EDGE_NONE, EMPTY_BIT, GLOW_BIT, type CellRect } from "./edges"
+import { AV_BIT, EDGE_MASK, EDGE_NONE, EMPTY_BIT, GLOW_BIT, RIM_BIT, type CellRect } from "./edges"
 import { GlyphGL } from "./glyphs"
 
 export type AsciiDetail = "classic" | "fine"
@@ -483,6 +483,12 @@ export class AsciiFilm {
           cR = R
           cG = G * 0.7
           cB = B * 0.7
+        } else if (pixels[i + 3] & RIM_BIT) {
+          // El aura de un avatar (el trazo del contorno y las chispas del halo): el color de su brillo a
+          // pleno, sin la paleta de la sala (por ella salía casi gris)
+          cR = (R * 255) / m
+          cG = (G * 255) / m
+          cB = (B * 255) / m
         }
         // Si un canal se pasa de 255 se divide por el más fuerte en vez de recortar (no cambia el tono)
         const mx = Math.max(cR, cG, cB)

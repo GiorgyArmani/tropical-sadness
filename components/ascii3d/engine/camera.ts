@@ -160,6 +160,7 @@ export class Camera {
       avp.use()
       avp.f2("uRes", cols * s, rows * s)
       avp.f1("uAspect", film.cw / film.lh)
+      avp.f1("uAura", 2.5 * s) // el halo mide lo mismo en celdas de texto con o sin la capa fina
       avp.i1("uLoops", 99)
       this.upload(avp)
       gl.drawArrays(gl.TRIANGLES, 0, 3)

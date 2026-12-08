@@ -722,14 +722,17 @@ vec2 avatarsMap(vec2 r, vec3 p) {
 // ninguna y no cuesta nada), después unos pasos dentro de ese tramo. Al chocar, el mismo bucle da
 // cuatro vueltas más para la normal: así la figura aparece una sola vez en el shader (cada copia
 // sumaba unos 2,5 s de compilación). Devuelve la distancia (o -1), el material en am y la normal en an
-// El contorno: si el rayo pasó rozando un avatar sin tocarlo (a menos de una celda), de qué avatar
-// (material) era. main pinta esa celda del color de su brillo: así se despegan del fondo oscuro
+// El contorno y su halo: si el rayo pasó cerca de un avatar sin tocarlo (a menos de uAura píxeles: 2,5
+// celdas de texto, ver Camera.shoot), de qué avatar (material) era. main pinta ese píxel del color de su
+// brillo: así se despegan del fondo oscuro
+uniform float uAura;
 float gAvRim = -1.0;
-float gAvRimK = 1.0; // a cuántos píxeles pasó (0..1)
+float gAvRimK = 1.0; // a qué distancia pasó, de 0 (rozando) a 1 (el borde del halo)
 float avatarsTrace(vec3 rd, float tmax, float pxA, out float am, out vec3 an) {
   am = -1.0;
   gAvRim = -1.0;
-  float rimBest = 1.0;
+  float aura = max(uAura, 2.5); // sin el uniform (la vista previa del creador), 2,5 píxeles
+  float rimBest = aura;
   an = vec3(0.0, 1.0, 0.0);
   vec2 range = avRange(rd);
   float t0 = range.x;
@@ -766,7 +769,7 @@ float avatarsTrace(vec3 rd, float tmax, float pxA, out float am, out vec3 an) {
     }
   }
   if (k > 0) an = normalize(n);
-  gAvRimK = rimBest;
+  gAvRimK = rimBest / aura;
   if (hit > 0.0) gAvRim = -1.0;
   return hit;
 }

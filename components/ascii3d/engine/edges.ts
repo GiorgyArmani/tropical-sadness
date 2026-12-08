@@ -13,6 +13,7 @@
 //          y en el bit 3 (GLOW_BIT) si la celda tiene un brillo marcado (los ojos)
 //          y en el bit 4 (AV_BIT) si toca un avatar (solo con la marca prendida: ver la capa fina en ascii.ts)
 //          y en el bit 5 (EMPTY_BIT) si el píxel se descartó por no tener avatar cerca (marca 253, uAvOnly)
+//          y en el bit 6 (RIM_BIT) si es el contorno de un avatar o su halo: va con su color puro (el aura)
 //
 // La capa fina de los avatares usa una segunda pasada (finePass) que resume solo el recuadro donde
 // están, a celdas de la mitad de tamaño, en una imagen aparte que se lee por pedazos.
@@ -24,6 +25,7 @@ export const EDGE_MASK = 7
 export const GLOW_BIT = 8
 export const AV_BIT = 16
 export const EMPTY_BIT = 32
+export const RIM_BIT = 64
 
 // Un recuadro de celdas: columnas c0..c1 y filas r0..r1 (sin incluir c1 ni r1), las filas desde arriba
 export type CellRect = { c0: number; r0: number; c1: number; r1: number }
@@ -46,7 +48,7 @@ float byteA(vec4 c) { return floor(c.a * 255.0 + 0.5); }
 // de un avatar, que ya trae su trazo: para sus vecinos está a su misma profundidad d (no les marca borde)
 float dep(vec2 q, float d) {
   float a = byteA(px(q));
-  return a >= 252.0 ? a : (a >= 248.0 ? d : a - mod(a, 2.0));
+  return a > 252.5 ? a : (a >= 248.0 ? d : a - mod(a, 2.0));
 }
 float lightOf(vec3 c) { return max(dot(c, vec3(0.299, 0.587, 0.114)), 0.6 * max(c.r, max(c.g, c.b))); }
 
@@ -58,6 +60,8 @@ void main() {
   vec4 votes = vec4(0.0);
   float crease = 0.0;
   float avAny = 0.0;
+  vec3 rim = vec3(0.0);
+  float rimAny = 0.0;
   float n = 0.0;
   for (int j = 0; j < 2; j++) {
     for (int i = 0; i < 2; i++) {
@@ -80,8 +84,11 @@ void main() {
       if (uMark > 0.5 && (a == 254.0 || (a < 252.0 && (a >= 248.0 || mod(a, 2.0) == 1.0)))) avAny = 1.0;
       if (lightOf(c.rgb) <= 0.06) continue;
       // El contorno de un avatar: el trazo ya viene decidido (shader.ts) y pesa doble
-      if (a >= 248.0 && a < 252.0) {
-        votes += 2.0 * vec4(equal(vec4(a - 248.0), vec4(0.0, 1.0, 2.0, 3.0)));
+      // (252 es su halo: el mismo color, sin trazo)
+      if (a >= 248.0 && a < 252.5) {
+        if (a < 252.0) votes += 2.0 * vec4(equal(vec4(a - 248.0), vec4(0.0, 1.0, 2.0, 3.0)));
+        rimAny = 1.0;
+        if (dot(c.rgb, vec3(1.0)) > dot(rim, vec3(1.0))) rim = c.rgb;
         continue;
       }
       float d = a >= 252.0 ? a : a - mod(a, 2.0);
@@ -113,7 +120,7 @@ void main() {
   if (votes.z > best) { best = votes.z; code = 2.0; }
   if (votes.w > best) { best = votes.w; code = 3.0; }
   if (best == 0.0 && crease > 0.0) code = 4.0;
-  gl_FragColor = vec4(glowAny > 0.0 ? glow : sum / n, (code + glowAny * ${GLOW_BIT}.0 + avAny * ${AV_BIT}.0) / 255.0);
+  gl_FragColor = vec4(glowAny > 0.0 ? glow : (rimAny > 0.0 ? rim : sum / n), (code + glowAny * ${GLOW_BIT}.0 + avAny * ${AV_BIT}.0 + rimAny * ${RIM_BIT}.0) / 255.0);
 }
 `
 
