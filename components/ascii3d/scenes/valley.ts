@@ -163,6 +163,11 @@ vec3 shade(vec3 p, vec3 n, vec3 rd, float m, float ao) {
     // El pedregal de la derecha, salpicado de frailejones plateados
     slope = mix(slope, vec3(0.72, 0.72, 0.62), step(0.93, hash2(floor(p.xz * 1.5))) * step(0.0, p.x - cX(p.z)) * (1.0 - smoothstep(20.0, 45.0, up)));
     c = mix(c, slope, smoothstep(0.5, 3.0, up));
+    // Piedras sueltas en la playa y matas en el pajonal; en las laderas, las vetas de la roca
+    float cell = cellAt(p, n, rd);
+    float peb = max(speck(p.xz, 0.4, cell, 0.45), speck(p.xz + 3.7, 1.3, cell, 0.3));
+    float vein = max(stroke(p.y / 3.0 + v * 1.5, 3.0, cell), stroke(p.y / 13.0 + v * 0.8, 13.0, cell));
+    c *= 1.0 - 0.4 * mix(peb, vein, smoothstep(0.5, 3.0, up));
     return c * lit * (0.55 + 0.45 * ao);
   }
   if (m < 2.5) {

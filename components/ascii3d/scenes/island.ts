@@ -202,12 +202,15 @@ vec3 shade(vec3 p, vec3 n, vec3 rd, float m, float ao) {
     return c + uLightCol * pow(max(dot(reflect(rd, n), L), 0.0), 60.0) * 1.5;
   }
   if (m < 2.5) {
-    float dunes = 0.85 + 0.15 * sin(p.x * 3.0 + fbm2(p.xz * 2.0) * 4.0);
+    // Surcos de viento en la arena y, sueltos, caracoles y pedazos de coco
+    float cell = cellAt(p, n, rd);
+    float furrow = max(stroke(dot(p.xz, vec2(1.9, 0.6)) + noise2(p.xz * 0.8) * 0.7, 0.5, cell), stroke(dot(p.xz, vec2(0.52, 0.2)) + noise2(p.xz * 0.3) * 0.8, 1.8, cell));
+    float dunes = (0.85 + 0.15 * sin(p.x * 3.0 + fbm2(p.xz * 2.0) * 4.0)) * (1.0 - 0.35 * furrow) * (1.0 - 0.5 * speck(p.xz, 0.8, cell, 0.15));
     // Con lluvia la arena se oscurece
     vec3 sand = mix(vec3(0.9, 0.72, 0.5), vec3(0.5, 0.42, 0.34), uRain * 0.7);
     return sand * dunes * lit * (0.5 + 0.5 * ao) + glow;
   }
-  if (m < 3.5) return vec3(0.55, 0.36, 0.25) * lit + glow * 0.8;
+  if (m < 3.5) return vec3(0.55, 0.36, 0.25) * (1.0 - 0.4 * stroke(p.y / 0.3, 0.3, cellAt(p, n, rd))) * lit + glow * 0.8; // el tronco, con sus anillos
   if (m < 4.5) return vec3(0.18, 0.62, 0.42) * lit + glow;
   if (m < 5.5) {
     // La tele: la pantalla mira hacia adelante y muestra estática

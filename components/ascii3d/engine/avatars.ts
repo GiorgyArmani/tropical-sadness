@@ -526,11 +526,23 @@ vec2 avatarSdf(vec3 q, vec4 a, vec4 b) {
     float ch = 0.21 * isDress + 0.46 * isRobe + 0.42 * ghost + 0.16 * skirt + 0.1 * pants;
     float r1 = 0.27 * isDress + 0.22 * isRobe + (0.04 + 0.16 * sit + 0.06 * crouch) * ghost + 0.2 * skirt + 0.1 * pants;
     float r2 = 0.1 + 0.03 * ghost + 0.005 * skirt;
+    float reach = 0.88 - cy + ch; // el largo de la ropa, de la cadera al ruedo
+    // Agachado o sentado el piso queda más arriba (drop): la ropa termina ahí en vez de atravesarlo. El
+    // espectro no: su bruma ya baja con él y se abre
+    float hem = mix(max(cy - ch, drop + 0.02), cy - ch, ghost);
+    ch = 0.5 * (cy + ch - hem);
+    cy = hem + ch;
     vec3 dq = q - vec3(sin(uTime * 2.0 + q.y * 5.0 + a.w) * 0.06 * clamp(1.0 - q.y, 0.0, 1.0) * ghost, cy, 0.0);
     float fold = sin(atan(q.z, q.x) * mix(9.0, 16.0, skirt) + uTime * mix(1.5, 0.4, skirt) + a.w) * mix(0.01, 0.008, skirt) * clamp((1.0 - q.y) * mix(2.0, 4.0, skirt), 0.0, 1.0);
     float cone = avCone(dq, ch, r1, r2) + fold + pants * 10.0;
     cloth = avSmin(cloth, cone * 0.9 + skirt * 10.0, 0.04);
     float dark = cone + (1.0 - skirt) * 10.0;
+    // La tela cae sobre las piernas hasta donde llega la ropa (medido desde la cadera, así vale en cualquier
+    // pose). El cono solo no alcanza: es más angosto que la cadera, y al caminar, agacharse o sentarse las
+    // piernas se salen de él y quedaban al aire a través de la ropa
+    float drape = max(legs - 0.03, length(m - vec3(0.07, 0.88, 0.0)) - reach);
+    cloth = avSmin(cloth, drape + (skirt + pants) * 10.0, 0.04);
+    dark = min(dark, drape + (1.0 - skirt) * 10.0);
 
     // Piernas: al aire con vestido o falda; pantalón ancho oscuro; con falda, medias largas oscuras
     skin = min(skin, legs + pants * 10.0);

@@ -103,7 +103,7 @@ const flightGlsl = (f: Flight) => {
 }
 
 const stairs = /* glsl */ `
-#define FOG 0.018
+#define FOG 0.012
 #define MAXD 90.0
 
 vec2 map(vec3 p) {
@@ -133,27 +133,37 @@ ${LANDINGS.map(landingGlsl).join("")}${FLIGHTS.map(flightGlsl).join("")}  }
   return r;
 }
 
-// Un cielo pastel que igual sigue la hora y el clima reales
+// Un cielo hondo: casi negro arriba, violeta hacia las nubes y con estrellas, a cualquier hora (de la hora
+// y el clima reales queda apenas un tinte). Lo claro de la sala son las escaleras: con el cielo pastel de
+// antes, cielo, nubes y mármol salían del mismo tono y no se distinguían
 vec3 sky(vec3 rd) {
   float y = clamp(rd.y * 1.6 + 0.2, 0.0, 1.0);
-  vec3 pastel = mix(vec3(0.78, 0.6, 0.66), vec3(0.22, 0.28, 0.5), y);
-  vec3 c = mix(pastel, mix(uSkyHor, uSkyTop, y), 0.55);
+  vec3 deep = mix(vec3(0.2, 0.11, 0.36), vec3(0.015, 0.015, 0.06), y);
+  vec3 c = mix(deep, mix(uSkyHor, uSkyTop, y) * 0.3, 0.25);
   float s = max(dot(rd, uSunDir), 0.0);
-  return c + uLightCol * (pow(s, 40.0) * 0.8 + pow(s, 4.0) * 0.15) + uFlash * 0.4;
+  c += uLightCol * (pow(s, 40.0) * 0.8 + pow(s, 4.0) * 0.08) + uFlash * 0.4;
+  vec2 sp = floor(rd.xy * 160.0) + floor(rd.zx * 160.0);
+  return c + step(0.997, hash2(sp)) * smoothstep(0.05, 0.3, rd.y) * vec3(0.8, 0.85, 1.0) * 0.6;
 }
 
 vec3 shade(vec3 p, vec3 n, vec3 rd, float m, float ao) {
   vec3 L = uSunDir;
   vec3 dif = uLightCol * max(dot(n, L), 0.0) * (0.6 + 0.5 * uLight);
   vec3 amb = mix(vec3(0.5), uSkyTop + 0.2, 0.5) * (0.45 + 0.35 * n.y);
-  // Mármol: aunque la luz venga de atrás, el frente de cada escalón brilla un poco, y la huella más
-  if (m < 1.5) return vec3(0.96, 0.94, 0.92) * (dif * 0.75 + amb * 0.55 + 0.3 + 0.25 * max(n.y, 0.0)) * (0.5 + 0.5 * ao);
-  if (m < 2.5) return vec3(0.92, 0.9, 0.95) * (dif * 0.7 + amb * 0.5);
+  // Mármol que casi brilla solo, a cualquier hora: la huella blanca azulada, el frente y los lados en
+  // violeta, así cada escalón se lee contra el cielo oscuro
+  if (m < 1.5) return mix(vec3(0.5, 0.46, 0.95), vec3(0.94, 0.97, 1.0), smoothstep(0.2, 0.8, n.y)) * (0.8 + dif * 0.4 + amb * 0.3) * (0.5 + 0.5 * ao);
+  if (m < 2.5) return vec3(0.92, 0.9, 0.95) * (0.3 + dif * 0.5 + amb * 0.4);
   if (m < 3.5) return vec3(1.4, 1.32, 1.15);
-  if (m < 4.5) return mix(vec3(1.0, 0.82, 0.86) * 0.7, uSkyCloud + 0.35, 0.5) * (0.55 + 0.45 * max(dot(n, L), 0.0)) * (0.6 + 0.4 * ao);
-  if (m < 5.5) return vec3(0.75, 0.82, 1.0) * (dif * 0.7 + amb * 0.45);
+  // El mar de nubes, más oscuro que el mármol: violeta, con las crestas tocadas por la luz
+  if (m < 4.5) return mix(vec3(0.8, 0.42, 0.8), uSkyCloud, 0.2) * (0.36 + 0.45 * max(dot(n, L), 0.0)) * (0.6 + 0.4 * ao);
+  // Los cubos, de colores vivos (uno por cubo): no se confunden con el mármol
+  if (m < 5.5) {
+    float h = hash2(floor(p.xz / 11.0));
+    return (h < 0.7 ? vec3(1.0, 0.22, 0.55) : h < 0.85 ? vec3(0.3, 1.0, 0.45) : vec3(0.3, 0.4, 1.0)) * (0.3 + dif * 0.5 + amb * 0.3);
+  }
   // Las puertas que no abren: madera oscura
-  return vec3(0.32, 0.26, 0.3) * (dif * 0.6 + amb * 0.5);
+  return vec3(0.32, 0.26, 0.3) * (0.25 + dif * 0.6 + amb * 0.5);
 }
 `
 
@@ -166,6 +176,9 @@ export const STAIRS: Scene3D = {
   glsl: stairs,
   avatars: true,
   exposure: 1.5,
+  // Sus propios colores: con el tinte de la isla que viene por defecto todo lo claro salía color arena
+  saturation: 0.95,
+  grade: 0,
   outdoor: true,
   // Se camina libre por los descansos y las escaleras (el piso lo dice stairsFloor). Al entrar por la
   // puerta encendida de arriba se vuelve al pasillo

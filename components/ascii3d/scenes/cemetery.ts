@@ -154,7 +154,10 @@ vec3 shade(vec3 p, vec3 n, vec3 rd, float m, float ao) {
     float grass = smoothstep(0.45, 0.7, fbm2(p.xz * 3.0));
     vec3 c = mix(vec3(0.38, 0.22, 0.16), vec3(0.42, 0.36, 0.18), grass);
     float ember = step(0.985, hash2(floor(p.xz * 14.0))) * (0.5 + 0.5 * sin(uTime * 3.0 + hash2(floor(p.xz * 14.0)) * 20.0));
-    return c * lit + vec3(1.0, 0.4, 0.1) * ember * 0.8;
+    // Grietas de la tierra reseca: finas cerca, las grandes más lejos
+    float cell = cellAt(p, n, rd);
+    float crack = max(stroke(noise2(p.xz * 1.1) * 3.0, 0.3, cell), stroke(noise2(p.xz * 0.3 + 9.0) * 3.0, 1.1, cell));
+    return c * (1.0 - 0.45 * crack) * lit + vec3(1.0, 0.4, 0.1) * ember * 0.8;
   }
   if (m < 3.5) {
     // Piedra de la cripta, con bloques y musgo abajo

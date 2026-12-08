@@ -112,12 +112,18 @@ vec3 shade(vec3 p, vec3 n, vec3 rd, float m, float ao) {
   lit *= 0.5 + 0.5 * ao;
   if (m < 1.5) {
     vec3 c = mix(vec3(0.42, 0.37, 0.28), vec3(0.28, 0.4, 0.2), smoothstep(0.4, 0.7, fbm2(p.xz * 0.7)));
+    // Matas de pasto, chicas cerca y manchones más lejos
+    float cell = cellAt(p, n, rd);
+    c *= 1.0 - 0.35 * max(speck(p.xz, 0.5, cell, 0.4), speck(p.xz + 5.3, 1.7, cell, 0.35));
     return mix(c, vec3(0.62, 0.58, 0.5), step(length(p.xz), 5.0) * step(-0.5, p.z) * 0.7) * lit; // la orquesta, de tierra apisonada
   }
   if (m < 2.5) {
     // Piedra de las gradas, gastada; el borde de cada fila más claro
     float edge = smoothstep(0.7, 0.78, fract((length(p.xz) - 5.0) / 0.8));
-    return vec3(0.78, 0.74, 0.66) * (0.85 + 0.15 * noise2(p.xz * 3.0) + edge * 0.2) * lit;
+    // Las juntas entre los bloques de cada fila, trabadas de una fila a la otra
+    float r = length(p.xz);
+    float joint = stroke(atan(p.x, p.z) * 3.82 + floor((r - 5.0) / 0.8) * 0.5, r * 0.262, cellAt(p, n, rd));
+    return vec3(0.78, 0.74, 0.66) * (0.85 + 0.15 * noise2(p.xz * 3.0) + edge * 0.2) * (1.0 - 0.35 * joint) * lit;
   }
   if (m < 3.5) return vec3(0.6, 0.52, 0.42) * lit;
   if (m < 4.5) return vec3(0.7, 0.66, 0.6) * lit;

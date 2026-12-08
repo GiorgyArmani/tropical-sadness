@@ -37,7 +37,8 @@ import { NOTE_NEAR, NOTES } from "../notes"
 const FPS = 30 // cuadros por segundo base (las cuentas por cuadro están pensadas a este ritmo)
 const FPS_HI = 60 // en la compu, si la escena va holgada, se dibuja al doble para que el movimiento sea más fluido
 // Con la cámara quieta la sala se vuelve a calcular cada tanto (ms) en vez de en cada cuadro: los avatares
-// siguen a todo ritmo y lo que se mueve en la sala va a 10 por segundo (Camera.shoot). ?quieta=0 lo apaga
+// siguen a todo ritmo y lo que se mueve en la sala va a 10 por segundo (Camera.shoot). Apagado: los
+// delfines, las ballenas, el agua y las camionetas se veían a saltos. Solo se prende con ?quieta=1
 const HOLD_MS = 100
 // Los cuadros llegan tarde si entre uno y otro pasa más de esto (unos 27 por segundo o menos). Con la CPU
 // sobrada, la que no llega es la GPU, que no se puede medir: se prueba bajar la calidad y, si no ayuda, se deshace
@@ -382,7 +383,7 @@ export default function Ascii3D({
     let trial: { q: Quality; pace: number; held: boolean; waits: number } | null = null
     let seen = { n: 0, held: 0 } // cuadros desde la última revisión, y cuántos con la sala quieta
     const query = new URLSearchParams(window.location.search)
-    const holdMs = query.get("quieta") === "0" ? 0 : HOLD_MS
+    const holdMs = query.get("quieta") === "1" ? HOLD_MS : 0
     // ?perf=1: un panel con lo que cuesta cada cuadro y qué extras están prendidos, para medir en un teléfono de verdad
     const perfBox = query.get("perf") === "1" ? perfRef.current : null
     if (perfBox) perfBox.hidden = false

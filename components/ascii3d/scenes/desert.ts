@@ -173,8 +173,12 @@ vec3 shade(vec3 p, vec3 n, vec3 rd, float m, float ao) {
   // De día la arena encandilada rebota la luz: lo que queda a la sombra se ve tibio, nunca negro
   lit += vec3(1.0, 0.72, 0.42) * day * (0.35 + 0.25 * (1.0 - n.y));
   if (m < 1.5) {
-    // Arena con ondas de viento, más clara en las crestas
-    float rip = 0.9 + 0.1 * sin(dot(p.xz, vec2(3.1, 1.3)) + noise2(p.xz * 0.7) * 4.0);
+    // Arena con ondas de viento: surcos cada medio metro cerca, cada dos más allá y médanos a lo lejos
+    float cell = cellAt(p, n, rd);
+    float furrow = stroke(dot(p.xz, vec2(1.7, 0.72)) + noise2(p.xz * 0.7) * 0.7, 0.54, cell);
+    furrow = max(furrow, stroke(dot(p.xz, vec2(0.5, 0.26)) + noise2(p.xz * 0.25) * 0.8, 1.8, cell));
+    furrow = max(furrow, stroke(dot(p.xz, vec2(0.13, 0.085)) + noise2(p.xz * 0.08) * 0.9, 6.5, cell));
+    float rip = 1.0 - 0.4 * furrow;
     vec3 sand = mix(vec3(0.85, 0.58, 0.34), vec3(1.0, 0.8, 0.52), noise2(p.xz * 0.15));
     vec3 c = sand * rip * lit * (0.6 + 0.4 * ao);
     // Espejismo: de día, la arena lejana refleja el cielo y tiembla

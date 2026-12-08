@@ -54,6 +54,27 @@ float sdEllipsoid(vec3 p, vec3 r) {
   return k0 * (k0 - 1.0) / k1;
 }
 vec2 opU(vec2 a, vec2 b) { return a.x < b.x ? a : b; }
+// Para el detalle pintado en shade(). cellAt: cuántos metros de la superficie tapa una celda de texto en
+// p (mirando al ras tapa más). seen: cuánto se ve un dibujo que se repite cada size metros: entero si
+// ocupa 3 celdas o más, nada si no llega a 1,5 (de lejos se apaga en vez de hacer ruido). A pleno sol
+// solo cambia de letra lo marcado y angosto (surcos, juntas, piedras): lo ancho y suave lo aplana la película
+float cellAt(vec3 p, vec3 n, vec3 rd) {
+  return max(length(p - uRo) * 2.0 * uTan * uCell / (uRes.y * max(abs(dot(rd, n)), 0.2)), 1e-4);
+}
+float seen(float size, float cell) { return smoothstep(1.5, 3.0, size / cell); }
+// Una raya por cada vuelta de ph (una cada size metros), siempre de una celda y media de ancho: de lejos
+// engorda en vez de perderse, y se apaga cuando ya no entran dos rayas separadas. 1 en la raya
+float stroke(float ph, float size, float cell) {
+  return (1.0 - smoothstep(0.5, 1.0, abs(fract(ph) - 0.5) * size / cell)) * seen(size, cell);
+}
+// Motas sueltas (piedras, matas): una por casilla de size metros en las casillas que tocan (chance, de 0
+// a 1), siempre de al menos una celda. 1 en la mota
+float speck(vec2 q, float size, float cell, float chance) {
+  vec2 g = q / size;
+  vec2 id = floor(g);
+  float d = length(fract(g) - 0.5 - (vec2(hash2(id), hash2(id + 7.3)) - 0.5) * 0.5) * size;
+  return step(1.0 - chance, hash2(id + 3.1)) * (1.0 - smoothstep(0.5, 1.0, d / max(cell, size * 0.12))) * seen(size, cell);
+}
 `
 
 // El rayo por píxel. Necesita la cámara (uRo, uFw, uRt, uUp, uTan: ver camera.ts)
