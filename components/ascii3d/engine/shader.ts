@@ -18,7 +18,7 @@ uniform float uStart; // desde dónde empieza a mirar el rayo (corte tipo maquet
 uniform float uFogRef; // la niebla cuenta desde acá
 uniform float uFogW; // niebla extra del clima (0 nada)
 uniform int uLoops; // siempre 99: el tope de los bucles que consultan el mundo (ver GLSL_RAYMARCH)
-uniform float uCrease; // 1 busca esquinas (la calidad automática la apaga si no alcanza: AsciiFilm.adapt)
+uniform float uCrease; // 1 busca esquinas (la calidad automática la prende si sobra tiempo y la apaga si no alcanza: AsciiFilm.adapt)
 uniform float uAvMark; // 1: los avatares llevan marca en el bit bajo de la profundidad (la capa fina, ascii.ts)
 uniform float uAvOnly; // 1: solo importan los avatares (la capa fina redibujada): el resto se corta temprano
 // La escena la declara más abajo; los módulos de antes (luces) ya la pueden usar
@@ -59,14 +59,30 @@ export const GLSL_RAYMARCH = /* glsl */ `
 // compilador no puede desenrollarlos, así que el mundo entero (map) se copia una vez por bucle y no
 // una vez por consulta. Con eso las escenas grandes compilan en la mitad de tiempo (medido: la cresta
 // pasó de 9.6 s a 4.7 s, la orilla de 8 s a 3.9 s) y dibujan igual de rápido.
-// Normal con 4 muestras (tetraedro)
-vec3 calcNormal(vec3 p, float h) {
+// Normal con 4 muestras (tetraedro). Con cell > 0, el mismo bucle busca además la esquina (idea de
+// AcerolaFX: bordes por normales). Donde dos paredes se juntan la profundidad casi no salta, así que el
+// borde de profundidad no la ve. Se da un paso de una celda de costado, a los cuatro lados, pegado a la
+// superficie: en una pared lisa el paso sigue sobre ella (distancia ~0); si hay una esquina cerca, se
+// mete en la otra pared o sale al aire. Va en el bucle de la normal para no copiar el mundo otra vez en
+// el shader: así también entra en el del celular (con su propio bucle hacía caer la página)
+vec3 calcNormal(vec3 p, float h, float cell, out float crease) {
   vec3 n = vec3(0.0);
-  for (int i = 0; i < 4; i++) {
-    if (i >= uLoops) break;
+  vec3 ta = vec3(0.0);
+  vec3 tb = vec3(0.0);
+  float off = 0.0;
+  for (int i = 0; i < 8; i++) {
+    if (i >= uLoops || (i > 3 && cell <= 0.0)) break;
     vec3 e = i == 0 ? vec3(1.0, -1.0, -1.0) : (i == 1 ? vec3(-1.0, -1.0, 1.0) : (i == 2 ? vec3(-1.0, 1.0, -1.0) : vec3(1.0)));
-    n += e * map(p + e * h).x;
+    if (i == 4) {
+      n = normalize(n);
+      ta = normalize(uRt - n * dot(uRt, n) + 1e-4) * cell;
+      tb = normalize(uUp - n * dot(uUp, n) + 1e-4) * cell;
+    }
+    float d = map(p + (i < 4 ? e * h : (i == 4 ? ta : (i == 5 ? -ta : (i == 6 ? tb : -tb))))).x;
+    if (i < 4) n += e * d;
+    else off = max(off, abs(d));
   }
+  crease = off > 0.45 * cell ? 1.0 : 0.0;
   return normalize(n);
 }
 float calcAO(vec3 p, vec3 n) {
@@ -98,13 +114,15 @@ void main() {
   vec4 avc = vec4(0.0);
   float avK = -1.0;
   float tav = -1.0;
+  float avQ = 0.0;
   if (uAvOn > 0.5) {
     avc = texture2D(uAvTex, gl_FragCoord.xy / uRes);
     float a = floor(avc.a * 255.0 + 0.5);
     if (a > 0.5) {
       avK = floor(a / 64.0);
+      avQ = (a - avK * 64.0 - 1.0) / 62.0;
       vec2 rg = avRange(rd);
-      tav = mix(rg.x, rg.y, (a - avK * 64.0 - 1.0) / 62.0);
+      tav = mix(rg.x, rg.y, avK > 1.5 ? avQ : 0.0); // el contorno no trae distancia: va al frente de la esfera
     }
   }
   if (uAvOnly > 0.5 && avK < 0.5) {
@@ -143,8 +161,11 @@ void main() {
   if (m >= 0.0) {
     vec3 p = uRo + rd * t;
     float fd = max(t - uFogRef, 0.0);
-    float fogK = 1.0 - exp(-FOG * (1.0 + uFogW * 2.5) * fd);
+    // La niebla del clima espesa la de la escena, pero por sí sola nunca tapa más de la mitad: antes un
+    // día de niebla dejaba la sala entera del color del cielo
+    float fogK = 1.0 - exp(-FOG * fd) * max(exp(-FOG * 2.5 * uFogW * fd), 1.0 - 0.5 * uFogW);
     vec3 n = vec3(0.0, 1.0, 0.0);
+    float crease = 0.0;
     // Si la niebla ya lo tapa todo, ni se calcula la superficie
     if (fogK < 0.985) {
 #ifdef AVATARS
@@ -152,9 +173,11 @@ void main() {
       else
 #endif
       {
-        n = calcNormal(p, max(0.002, t * pxA * 0.25)); // de lejos, una normal más suave (menos ruido)
+        // De lejos, una normal más suave (menos ruido). La esquina, solo de cerca y fuera de la niebla
+        float cell = t * pxA;
+        n = calcNormal(p, max(0.002, cell * 0.25), uCrease > 0.5 && cell < 0.5 && fogK < 0.9 ? cell : 0.0, crease);
         // La sombra de los rincones mide menos de un metro: si una celda cubre más de 25 cm no se ve
-        float ao = t * pxA < 0.25 ? calcAO(p, n) : 1.0;
+        float ao = cell < 0.25 ? calcAO(p, n) : 1.0;
         gAO = ao;
         vec3 sc = shade(p, n, rd, m, ao);
 #ifdef AVATARS
@@ -164,40 +187,39 @@ void main() {
         col = mix(sc, sk, fogK);
       }
     }
-    // Esquina (idea de AcerolaFX: bordes por normales). Donde dos paredes se juntan la profundidad
-    // casi no salta, así que el borde de profundidad no la ve. Se da un paso de un píxel de costado,
-    // a los cuatro lados, pegado a la superficie: en una pared lisa el paso sigue sobre ella
-    // (distancia ~0); si hay una esquina cerca, se mete en la otra pared o sale al aire.
-    // Solo cerca, donde hay luz y en la compu (CREASES): en el celular un shader así de grande hacía
-    // caer la página
-    float crease = 0.0;
-#ifdef CREASES
-    if (!av && uCrease > 0.5 && t * pxA < 0.5 && fogK < 0.9 && max(dot(col, vec3(0.299, 0.587, 0.114)), 0.6 * max(col.r, max(col.g, col.b))) > 0.06) {
-      float cell = t * pxA;
-      vec3 ta = normalize(uRt - n * dot(uRt, n) + 1e-4) * cell;
-      vec3 tb = normalize(uUp - n * dot(uUp, n) + 1e-4) * cell;
-      float off = 0.0;
-      for (int i = 0; i < 4; i++) {
-        if (i >= uLoops) break;
-        vec3 o = i == 0 ? ta : (i == 1 ? -ta : (i == 2 ? tb : -tb));
-        off = max(off, abs(map(p + o).x));
-      }
-      if (off > 0.45 * cell) crease = 1.0;
-    }
-#endif
+    // La esquina no se traza donde no hay luz
+    if (max(dot(col, vec3(0.299, 0.587, 0.114)), 0.6 * max(col.r, max(col.g, col.b))) <= 0.06) crease = 0.0;
     // La profundidad va en los bits altos (0..244, par) y la esquina en el bit más bajo.
-    // 254 queda para el brillo y 255 para el cielo.
+    // 248..251 son el contorno de un avatar (con su trazo), 254 queda para el brillo y 255 para el cielo.
     depth = (floor(clamp(fd / MAXD, 0.0, 0.98) * 125.0) * 2.0 + crease) / 255.0;
     // En un avatar nunca hay esquina: ese bit queda libre para marcarlo
     if (av && uAvMark > 0.5) depth += 1.0 / 255.0;
   }
   // Los rayos de luz de los focos (solo en la compu)
   col += shafts(uRo, rd, m >= 0.0 ? t : 14.0, fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5));
+  // Lo muy claro se comprime hacia el blanco en vez de recortarse en 1: una pared a pleno sol conserva su
+  // textura y sus sombras. Por debajo de 0.7 no cambia nada. Lo que brilla (más abajo) queda puro
+  col = min(col, 0.7) + 0.3 * (1.0 - exp(-max(col - 0.7, 0.0) / 0.3));
 #ifdef AVATARS
-  // El contorno de los avatares, del color de su brillo: así se despegan del fondo aun en lo más oscuro
+  // El contorno de los avatares, del color de su brillo: así se despegan del fondo aun en lo más oscuro.
+  // Pegado al cuerpo es una línea fina: se mira de qué lado está el cuerpo y el trazo va a lo largo del
+  // borde (profundidad 248 + trazo, ver edges.ts). Antes era una celda llena, y como las alas miden su
+  // distancia de menos, salía una costra de varias celdas que tapaba alas, cuernos y cara. Lo que es más
+  // fino que un píxel (la aureola de lejos) no tiene cuerpo al lado: sigue como un punto de color puro
   if (avK > 0.5 && avK < 1.5) {
-    col = mix(col, avc.rgb, 0.7);
-    depth = 254.0 / 255.0; // como lo que brilla: el ASCII lo pinta con su color, sin la paleta
+    vec2 au = gl_FragCoord.xy / uRes;
+    float be = step(0.5, texture2D(uAvTex, au + vec2(1.0 / uRes.x, 0.0)).a);
+    float bw = step(0.5, texture2D(uAvTex, au - vec2(1.0 / uRes.x, 0.0)).a);
+    float bn = step(0.5, texture2D(uAvTex, au + vec2(0.0, 1.0 / uRes.y)).a);
+    float bs = step(0.5, texture2D(uAvTex, au - vec2(0.0, 1.0 / uRes.y)).a);
+    float dg = (be - bw) * (bn - bs);
+    if (be + bw + bn + bs > 0.5) {
+      col = mix(col, avc.rgb, 0.7);
+      depth = (248.0 + (bn + bs < 0.5 ? 2.0 : (be + bw < 0.5 ? 0.0 : (dg > 0.5 ? 3.0 : (dg < -0.5 ? 1.0 : 2.0))))) / 255.0;
+    } else if (avQ < 0.5) {
+      col = mix(col, avc.rgb, 0.7);
+      depth = 254.0 / 255.0; // como lo que brilla: el ASCII lo pinta con su color, sin la paleta
+    }
   }
 #endif
 #ifdef HAS_GLOW

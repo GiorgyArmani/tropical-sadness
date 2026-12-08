@@ -42,10 +42,11 @@ vec4 px(vec2 q) {
   return texture2D(uScene, (q + 0.5) / uSrc);
 }
 float byteA(vec4 c) { return floor(c.a * 255.0 + 0.5); }
-// Profundidad sin la marca de esquina (bit más bajo). 254 es brillo y 255 cielo
-float dep(vec2 q) {
+// Profundidad sin la marca de esquina (bit más bajo). 254 es brillo y 255 cielo. 248..251 es el contorno
+// de un avatar, que ya trae su trazo: para sus vecinos está a su misma profundidad d (no les marca borde)
+float dep(vec2 q, float d) {
   float a = byteA(px(q));
-  return a >= 252.0 ? a : a - mod(a, 2.0);
+  return a >= 252.0 ? a : (a >= 248.0 ? d : a - mod(a, 2.0));
 }
 float lightOf(vec3 c) { return max(dot(c, vec3(0.299, 0.587, 0.114)), 0.6 * max(c.r, max(c.g, c.b))); }
 
@@ -76,20 +77,25 @@ void main() {
         if (dot(c.rgb, vec3(1.0)) > dot(glow, vec3(1.0))) glow = c.rgb;
       }
       // Con la marca, el avatar (y lo que brilla, como su contorno y sus ojos) va a la capa fina
-      if (uMark > 0.5 && (a == 254.0 || (a < 252.0 && mod(a, 2.0) == 1.0))) avAny = 1.0;
+      if (uMark > 0.5 && (a == 254.0 || (a < 252.0 && (a >= 248.0 || mod(a, 2.0) == 1.0)))) avAny = 1.0;
       if (lightOf(c.rgb) <= 0.06) continue;
+      // El contorno de un avatar: el trazo ya viene decidido (shader.ts) y pesa doble
+      if (a >= 248.0 && a < 252.0) {
+        votes += 2.0 * vec4(equal(vec4(a - 248.0), vec4(0.0, 1.0, 2.0, 3.0)));
+        continue;
+      }
       float d = a >= 252.0 ? a : a - mod(a, 2.0);
-      float e = dep(q + vec2(1.0, 0.0));
-      float w = dep(q - vec2(1.0, 0.0));
-      float up = dep(q + vec2(0.0, 1.0)); // la imagen de WebGL va de abajo hacia arriba
-      float dn = dep(q - vec2(0.0, 1.0));
+      float e = dep(q + vec2(1.0, 0.0), d);
+      float w = dep(q - vec2(1.0, 0.0), d);
+      float up = dep(q + vec2(0.0, 1.0), d); // la imagen de WebGL va de abajo hacia arriba
+      float dn = dep(q - vec2(0.0, 1.0), d);
       // Salto de profundidad, solo del lado cercano (la línea queda sobre el contorno de la cosa)
       if (abs(e - w) + abs(dn - up) > 6.0 + d * 0.12 && d - min(min(e, w), min(up, dn)) <= 2.0) {
         // Sobel 3x3, en coordenadas de pantalla (y hacia abajo)
-        float ne = dep(q + vec2(1.0, 1.0));
-        float se = dep(q + vec2(1.0, -1.0));
-        float nw = dep(q + vec2(-1.0, 1.0));
-        float sw = dep(q + vec2(-1.0, -1.0));
+        float ne = dep(q + vec2(1.0, 1.0), d);
+        float se = dep(q + vec2(1.0, -1.0), d);
+        float nw = dep(q + vec2(-1.0, 1.0), d);
+        float sw = dep(q + vec2(-1.0, -1.0), d);
         float gx = ne + 2.0 * e + se - nw - 2.0 * w - sw;
         float gy = sw + 2.0 * dn + se - nw - 2.0 * up - ne;
         // El trazo va perpendicular al salto: (dx, dy) = (-gy, gx), como dirChar en math.ts

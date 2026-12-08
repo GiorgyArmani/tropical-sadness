@@ -42,6 +42,7 @@ const strokeOf = (dx: number, dy: number) => STROKES.indexOf(dirChar(dx, dy))
 const NONE = -1
 const CREASE = 4 // esquina sin dirección todavía: la decide la votación
 const HOLD = 0.85 // cuánto (en escalones de la rampa) tiene que moverse la luz para cambiar de letra
+const KNEE = 0.6 // desde qué luz lo claro se comprime en vez de recortarse (ver reveal)
 
 const FONT_PX = 8 // letra chica: más celdas, más detalle
 const FONT_PX_SMALL = 7 // en pantallas angostas
@@ -97,14 +98,15 @@ export class AsciiFilm {
   private fineFailed = false
   private lastRect: CellRect | null = null // en la hija: lo que dibujó en el cuadro anterior
   private lum = new Float32Array(0)
+  private expo = new Float32Array(0) // la luz de cada celda ya expuesta y sin recortar (puede pasarse de 1)
   private raw = new Int8Array(0) // borde de cada celda antes de votar
   private edge = new Int8Array(0) // borde ya votado
   private held = new Uint8Array(0) // el escalón de la rampa que mostró cada celda en el cuadro anterior (255: ninguno)
   private coarse = 0 // calidad automática: cuántos puntos se agrandó la letra
-  // Los extras de la compu. En el celular no se usan nunca: las esquinas ni siquiera están en su
-  // shader, y el 2x2 cuadruplica el trabajo de la GPU (los celulares se caían al pasar puertas)
+  // Los extras. En el celular las esquinas arrancan apagadas y las prende la calidad automática si sobra
+  // tiempo; el 2x2 no se usa nunca: cuadruplica el trabajo de la GPU (los celulares se caían al pasar puertas)
   creases: boolean // buscar esquinas en el shader
-  private creasesFailed: boolean // ya se probó y fue lento (o es un celular): no se vuelve a intentar
+  private creasesFailed = false // ya se probó y fue lento: no se vuelve a intentar
   private subFailed: boolean // lo mismo para el 2x2
   private cells = new Uint8Array(0) // lo que se dibuja: por celda RGB y número de letra (filas desde arriba)
   private glyphs: GlyphGL
@@ -128,7 +130,6 @@ export class AsciiFilm {
     if (fineCanvas) this.fine = new AsciiFilm(canvas, fineCanvas, null, phone, null, this)
     this.fineOn = !phone
     this.creases = !phone
-    this.creasesFailed = phone
     this.subFailed = phone
     this.coarse = phone ? 1 : 0 // el celular arranca en 6 px y baja a 5 si sobra tiempo
     this.gctx = glowCanvas?.getContext("2d") ?? null
@@ -180,6 +181,7 @@ export class AsciiFilm {
     const n = this.cols * this.rows
     this.pixels = new Uint8Array(n * 4)
     this.lum = new Float32Array(n)
+    this.expo = new Float32Array(n)
     this.raw = new Int8Array(n)
     this.edge = new Int8Array(n)
     this.held = new Uint8Array(n).fill(255)
@@ -222,7 +224,7 @@ export class AsciiFilm {
   //   - si tarda: se apaga el 2x2, después las esquinas (cada uno no se vuelve a probar) y recién
   //     después la letra crece un punto (menos celdas)
   //   - si sobra mucho tiempo: la letra se achica (más celdas)
-  //   - si sobra algo: se prenden las esquinas y después el 2x2 (en el celular nunca: ver arriba)
+  //   - si sobra algo: se prenden el 2x2 (en el celular nunca: ver arriba), la capa fina y las esquinas
   // Devuelve true si cambió.
   adapt(ms: number) {
     const room = ms < (this.phone ? 14 : 20)
@@ -245,14 +247,15 @@ export class AsciiFilm {
       if (this.coarse >= MAX_COARSE) return false
       this.coarse++
     } else if (ms < (this.phone ? 12 : 9) && this.coarse > 0) this.coarse--
-    else if (room && !this.creases && !this.creasesFailed) {
-      this.creases = true
-      return true
-    } else if (room && this.sub === 1 && !this.subFailed) {
+    else if (room && this.sub === 1 && !this.subFailed) {
       this.sub = 2
       return true
     } else if (room && this.fine && !this.fineOn && !this.fineFailed) {
       this.fineOn = true
+      return true
+    } else if (room && !this.creases && !this.creasesFailed) {
+      // Al final: en el celular, lo que sobre va primero a la capa fina de los avatares
+      this.creases = true
       return true
     } else return false
     this.resize()
@@ -393,7 +396,7 @@ export class AsciiFilm {
 
   // Revela el recuadro rect. skip: celdas que quedan vacías (las tapa la otra capa)
   private reveal(look: AsciiLook, staticAmt: number, tick: number, rect: CellRect, skip: ((c: number, r: number) => boolean) | null) {
-    const { pixels, lum, edge, cols, rows } = this
+    const { pixels, lum, expo, edge, cols, rows } = this
     const { c0, r0, c1, r1 } = rect
     const exposure = look.exposure
     const sat = look.saturation ?? 0.5
@@ -407,10 +410,23 @@ export class AsciiFilm {
     for (let r = r0; r < r1; r++) {
       for (let c = c0; c < c1; c++) {
         const i = at(c, r)
-        const l = lightOf(pixels[i], pixels[i + 1], pixels[i + 2])
+        expo[r * cols + c] = lightOf(pixels[i], pixels[i + 1], pixels[i + 2]) * exposure
+      }
+    }
+    // Lo que se pasa de claro no se recorta en 1 (una pared a pleno sol, o con la exposición del celular,
+    // quedaba como una mancha de un solo carácter): la base (el promedio con las vecinas a dos celdas) se
+    // comprime hacia el blanco y el detalle de la celda se le suma entero. Por debajo de KNEE no cambia nada
+    for (let r = r0; r < r1; r++) {
+      const up = Math.max(r - 2, r0) * cols
+      const dn = Math.min(r + 2, r1 - 1) * cols
+      for (let c = c0; c < c1; c++) {
+        const k = r * cols + c
+        const x = expo[k]
+        const m = (x + expo[r * cols + Math.max(c - 2, c0)] + expo[r * cols + Math.min(c + 2, c1 - 1)] + expo[up + c] + expo[dn + c]) / 5
+        const v = m > KNEE ? KNEE + (1 - KNEE) * (1 - Math.exp((KNEE - m) / (1 - KNEE))) + x - m : x
         // La curva levanta los medios tonos: lo iluminado llega a los caracteres llenos y la
         // penumbra se sigue leyendo
-        lum[r * cols + c] = Math.pow(Math.min(l * exposure, 1), 0.85)
+        lum[k] = Math.pow(clamp(v, 0, 1), 0.85)
       }
     }
     this.findEdges(fine, rect)

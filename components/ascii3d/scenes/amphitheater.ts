@@ -98,9 +98,11 @@ vec3 shade(vec3 p, vec3 n, vec3 rd, float m, float ao) {
   float dif = max(dot(n, L), 0.0);
   // Oscuro pero legible: siempre queda un piso de luz fría
   vec3 lit = uLightCol * dif * (0.5 + 0.6 * uLight) + mix(uSkyTop, uSkyHor, 0.5) * 0.45 + vec3(0.3, 0.3, 0.36) * (1.0 - uLight * 0.6);
-  // La pantalla alumbra las gradas con el color de lo que pasa (su centro)
+  // La pantalla alumbra las gradas con lo que pasa (su centro), casi sin color y sin tapar la luz del lugar:
+  // a pleno color, el verde del logo teñía todas las gradas y se comía la piedra
   vec3 sd = SCREEN + vec3(0.0, 0.0, 1.0) - p;
-  lit += screenAt(vec2(0.5)) * 3.0 * max(dot(n, normalize(sd)), 0.0) / (1.0 + dot(sd, sd) * 0.015);
+  vec3 sl = screenAt(vec2(0.5));
+  lit += mix(vec3(dot(sl, vec3(0.299, 0.587, 0.114))), sl, 0.35) * 1.2 * max(dot(n, normalize(sd)), 0.0) / (1.0 + dot(sd, sd) * 0.015);
   // Las antorchas: luz casi blanca, que tiembla
   for (int i = 0; i < 2; i++) {
     vec3 td = vec3(float(i) * 18.0 - 9.0, 2.5, -4.8) - p;

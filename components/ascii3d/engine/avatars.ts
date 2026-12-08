@@ -203,8 +203,9 @@ uniform vec4 uAvH[MAX_AV]; // rgb el pelo, w la piel (g)
 uniform vec4 uAvG[MAX_AV]; // rgb el brillo, w la piel (b)
 uniform vec4 uAvB[MAX_AV]; // x agachado, y sentado (0..1), z el gesto (3 saluda, 4 baila, 5 celebra), w cuánto
 uniform vec4 uAvSun; // el sol fijo de la escena (xyz), si lo tiene (w = 1)
-// Material: AV_MAT + número de avatar + parte / 10
-// partes: 0 piel, 1 ropa, 2 pelo, 3 alas, 4 brillo (aureola, alas de luz), 5 cuernos y cola
+// Material: AV_MAT + número de avatar + parte / 20
+// partes: 0 piel, 1 ropa, 2 pelo, 3 alas, 4 brillo (aureola, llamas), 5 cuernos y cola, 6 blanco, 7 rojo,
+// 8 astas, 9 hoja, 10 el borde y las vetas encendidas de las alas
 
 // Un dígito del código de partes (con medio de margen: la división en la GPU no es exacta)
 float avDigit(float code, float base, float n) {
@@ -682,7 +683,9 @@ vec2 avatarSdf(vec3 q, vec4 a, vec4 b) {
       float rim = abs(d2 + 0.012) - 0.006;
       float vein = abs(sin(ang * (5.0 + 3.0 * isFeather))) * length(uv + vec2(0.0, 0.1)) - 0.005 - 0.004 * isDragon;
       rim = min(rim, max(vein, d2 + 0.02));
-      avU(r, max(rim, abs(wl.z) - th - 0.002) * 0.8, 4.0);
+      // Parte propia (no la 4): encendido pero sin la marca de brillo, que lo pintaba en letras llenas de
+      // color puro y tapaba las plumas
+      avU(r, max(rim, abs(wl.z) - th - 0.002) * 0.8, 10.0);
 
       // Capa: tela que cae de los hombros hasta las pantorrillas, se abre abajo y flamea al caminar
       float drape = clamp(1.36 - q.y, 0.0, 1.0);
@@ -710,7 +713,7 @@ vec2 avatarsMap(vec2 r, vec3 p) {
     float c = cos(P.w);
     float s = sin(P.w);
     vec2 k = avatarSdf(vec3(d.x * c - d.z * s, d.y, d.x * s + d.z * c), uAvA[i], uAvB[i]);
-    if (k.x < r.x) r = vec2(k.x, AV_MAT + float(i) + k.y * 0.1);
+    if (k.x < r.x) r = vec2(k.x, AV_MAT + float(i) + k.y * 0.05);
   }
   return r;
 }
@@ -722,6 +725,7 @@ vec2 avatarsMap(vec2 r, vec3 p) {
 // El contorno: si el rayo pasó rozando un avatar sin tocarlo (a menos de una celda), de qué avatar
 // (material) era. main pinta esa celda del color de su brillo: así se despegan del fondo oscuro
 float gAvRim = -1.0;
+float gAvRimK = 1.0; // a cuántos píxeles pasó (0..1)
 float avatarsTrace(vec3 rd, float tmax, float pxA, out float am, out vec3 an) {
   am = -1.0;
   gAvRim = -1.0;
@@ -762,6 +766,7 @@ float avatarsTrace(vec3 rd, float tmax, float pxA, out float am, out vec3 an) {
     }
   }
   if (k > 0) an = normalize(n);
+  gAvRimK = rimBest;
   if (hit > 0.0) gAvRim = -1.0;
   return hit;
 }
@@ -805,13 +810,13 @@ vec3 avatarLight(vec3 p, vec3 n) {
   return sum;
 }
 
-float avatarPart(float m) { return floor(fract(m - AV_MAT + 0.01) * 10.0); }
+float avatarPart(float m) { return floor(fract(m - AV_MAT + 0.005) * 20.0); }
 
 // Su color: la luz de la escena, el sol o la luna, el cielo, y un borde del color de su brillo
 // (lo etéreo) para que nunca se pierda en la penumbra. Encima, lo que no hace falta modelar y se
 // pinta: cejas y boca, mechones, pliegues y ribetes de la ropa. Se calcula una vez por píxel (la
 // figura, en cambio, decenas de veces por rayo): el detalle sale casi gratis
-vec3 avatarShade(vec3 p, vec3 n, vec3 rd, float m) {
+vec3 avatarShade(vec3 p, vec3 n, vec3 rd, float m, float cell) {
   float idx = floor(m - AV_MAT + 0.01);
   float part = avatarPart(m);
   vec4 C = vec4(0.8);
@@ -834,6 +839,7 @@ vec3 avatarShade(vec3 p, vec3 n, vec3 rd, float m) {
   float code = A.z;
   float footY = P.y;
   if (part > 3.5 && part < 4.5) return G.rgb * 1.6;
+  if (part > 9.5) return mix(G.rgb, vec3(1.0), 0.25) * 1.1;
   vec3 base = vec3(C.w, H.w, G.w); // piel
   if (part > 0.5) base = C.rgb;
   // El pelo en dos tonos, como los modelos: las puntas toman el color del brillo
@@ -846,7 +852,7 @@ vec3 avatarShade(vec3 p, vec3 n, vec3 rd, float m) {
     if (abs(wt - 3.0) < 0.5) base = mix(G.rgb, vec3(1.0), 0.3) * 0.8; // de luz
     if (abs(wt - 4.0) < 0.5) base = mix(G.rgb, G.gbr, smoothstep(1.1, 1.8, p.y - footY)) * 0.9; // hada: iridiscentes
   }
-  if (part > 4.5) base = vec3(0.1, 0.08, 0.09);
+  if (part > 4.5) base = vec3(0.1, 0.08, 0.09) + G.rgb * 0.1; // cuernos y cola: oscuros, pero no un hueco negro
   if (part > 5.5) base = vec3(0.9, 0.9, 0.93);
   if (part > 6.5) base = vec3(0.85, 0.07, 0.09); // rojo navidad
   if (part > 7.5) base = vec3(0.45, 0.29, 0.16); // astas
@@ -861,16 +867,32 @@ vec3 avatarShade(vec3 p, vec3 n, vec3 rd, float m) {
   float ghost = avIs(dress, 2.0);
   lq = avPose(lq, A, B);
   vec2 f = vec2(abs(lq.x), lq.y);
-  // La cara, solo de frente: cejas, pestañas y boca del color del pelo, bien oscuro, y algo de rubor
+  // El cuello queda a la sombra de la cabeza: así la cara se despega de los hombros
+  if (part < 0.5 && lq.y > 1.36 && lq.y < 1.47 && length(lq.xz) < 0.06) base *= 0.7;
+  // La cara, solo de frente: cejas, pestañas y boca del color del pelo, bien oscuro, y algo de rubor.
+  // Ningún rasgo mide menos de una letra (cell: lo que mide un píxel ahí, una letra de la capa fina): más
+  // finos caían entre letras y la cara quedaba lisa. De lejos las cejas se apagan (se pegarían a las pestañas)
+  // y después todo. La cara lleva además su propia luz (face, abajo): en la penumbra era una mancha
+  float face = 0.0;
   if (part < 0.5 && lq.y > 1.44) {
     float front = smoothstep(-0.03, -0.075, lq.z);
-    float brow = length((f - vec2(0.043, 1.602 - 2.5 * (f.x - 0.043) * (f.x - 0.043))) / vec2(0.026, 0.0075));
-    float lash = length((f - vec2(0.04, 1.569)) / vec2(0.022, 0.0065));
-    float mouth = length((lq.xy - vec2(0.0, 1.503)) / vec2(0.017, 0.0055));
-    float ink = front * (1.0 - smoothstep(0.75, 1.15, min(min(brow, lash), mouth)));
+    face = front;
+    vec2 thin = vec2(0.5 * cell);
+    float brow = length((f - vec2(0.043, 1.602 - 2.5 * (f.x - 0.043) * (f.x - 0.043))) / max(vec2(0.026, 0.0075), thin)) + smoothstep(0.0075, 0.013, cell);
+    float lash = length((f - vec2(0.04, 1.569)) / max(vec2(0.022, 0.0065), thin));
+    float mouth = length((lq.xy - vec2(0.0, 1.503)) / max(vec2(0.017, 0.0055), thin));
+    float ink = front * (1.0 - smoothstep(0.75, 1.15, min(min(brow, lash), mouth))) * (1.0 - smoothstep(0.035, 0.06, cell));
     float blush = front * (1.0 - smoothstep(0.4, 1.0, length((f - vec2(0.058, 1.527)) / vec2(0.022, 0.012))));
     base = mix(base, vec3(0.95, 0.5, 0.55), blush * 0.3);
-    base = mix(base, H.rgb * 0.2, ink * 0.85);
+    // De lejos la tinta va suave: negra, el borde de luz (ascii.ts) la rodeaba de trazos y la cara eran rayas
+    base = mix(base, H.rgb * 0.2, ink * mix(0.85, 0.3, smoothstep(0.006, 0.02, cell)));
+  }
+  // Las alas: plumas (o tela) pintadas en abanico desde la raíz y en hileras. Lisas, con la luz de la
+  // sala quedaban de una sola letra. De lejos se apagan: más finas que una celda solo hacen ruido
+  if (part > 2.5 && part < 3.5) {
+    vec2 w = vec2(f.x - 0.05, lq.y - 1.19);
+    float fan = smoothstep(0.0, 0.5, 0.5 + 0.5 * sin(atan(w.y, w.x) * 22.0));
+    base *= mix(1.0, (0.55 + 0.45 * fan) * (0.7 + 0.3 * fract(length(w) * 3.3)), 1.0 - smoothstep(0.04, 0.09, cell));
   }
   // La máscara: hojas de marihuana en la frente y los cachetes, los ojos rasgados y seis agujeros
   if (part > 5.5 && part < 6.5 && avDigit(code, 524288.0, 4.0) > 0.5 && lq.y > 1.42 && lq.z < -0.04) {
@@ -925,7 +947,7 @@ vec3 avatarShade(vec3 p, vec3 n, vec3 rd, float m) {
   // Lo oscuro (la tela negra del demonio) se dibuja sobre todo por el borde: ahí el brillo pesa más
   float dark = 1.0 - clamp(dot(base, vec3(0.3, 0.55, 0.15)) * 2.5, 0.0, 1.0);
   // Un piso de luz: en la penumbra no se pierde; con luz fuerte manda la luz y se ve el volumen
-  vec3 col = base * max(L + 0.1, vec3(0.4 + 0.25 * dark)) + mix(base, G.rgb, 0.7 + 0.3 * dark) * rim * (1.4 + 1.0 * dark);
+  vec3 col = base * max(L + 0.1, vec3(0.4 + 0.25 * dark + 0.3 * face)) + mix(base, G.rgb, 0.7 + 0.3 * dark) * rim * (1.4 + 1.0 * dark);
   // Más color del que hace falta: las escenas grises (la niebla deja pasar 40%) lo apagan después
   float lum = dot(col, vec3(0.3, 0.55, 0.15));
   // La luz de contorno, casi blanca y fina: la silueta se recorta sobre cualquier fondo
@@ -970,7 +992,8 @@ vec3 avatarAura(vec3 rd, float tHit, float pxA) {
 // una imagen aparte, del tamaño de la escena, lo que los avatares ponen en cada píxel:
 //   RGB -> el color (el cuerpo con su luz y sus ojos, el contorno o el brillo de los ojos)
 //   A   -> 0 nada; si no, qué es en los bits altos (avK: 0 brillo de los ojos, 1 contorno, 2 cuerpo,
-//          3 cuerpo que brilla) y en los bajos (1..63) dónde chocó dentro de avRange
+//          3 cuerpo que brilla) y en los bajos (1..63) dónde chocó dentro de avRange (en el contorno,
+//          a cuántos píxeles pasó el rayo, de 0 a 1)
 // El mundo no se consulta acá: la escena lo compara con su propia distancia (lo de adelante tapa)
 export const GLSL_AVATAR_PASS = /* glsl */ `
 vec2 map(vec3 p) { return vec2(1e5, -1.0); } // el mundo no está en este programa
@@ -988,8 +1011,8 @@ void main() {
     vec2 rg = avRange(rd);
     float q = clamp((hit - rg.x) / max(rg.y - rg.x, 1e-3), 0.0, 1.0);
     float k = abs(avatarPart(am) - 4.0) < 0.5 || max(aura.r, max(aura.g, aura.b)) > 0.5 ? 3.0 : 2.0;
-    o = vec4(clamp(avatarShade(uRo + rd * hit, an, rd, am) + aura, 0.0, 1.0), (k * 64.0 + 1.0 + floor(q * 62.0 + 0.5)) / 255.0);
-  } else if (gAvRim >= 0.0) o = vec4(avatarGlow(gAvRim) * 0.9, 65.0 / 255.0);
+    o = vec4(clamp(avatarShade(uRo + rd * hit, an, rd, am, hit * pxA) + aura, 0.0, 1.0), (k * 64.0 + 1.0 + floor(q * 62.0 + 0.5)) / 255.0);
+  } else if (gAvRim >= 0.0) o = vec4(avatarGlow(gAvRim) * 0.9, (65.0 + floor(gAvRimK * 62.0 + 0.5)) / 255.0);
   else if (max(aura.r, max(aura.g, aura.b)) > 0.004) o = vec4(clamp(aura, 0.0, 1.0), 1.0 / 255.0);
   gl_FragColor = o;
 }

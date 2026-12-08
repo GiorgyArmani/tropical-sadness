@@ -54,7 +54,7 @@ export default function AvatarPreview({ look, className = "", onShot }: { look: 
     if (!gl) return
     fullscreenTriangle(gl)
     const phone = window.matchMedia("(pointer: coarse)").matches || /Android/i.test(navigator.userAgent)
-    const shaders = createShaderCache<ShaderSource>(gl, (s) => (phone ? "" : "#define CREASES\n") + buildShader(withAvatars(s.glsl)))
+    const shaders = createShaderCache<ShaderSource>(gl, (s) => buildShader(withAvatars(s.glsl)))
     const avShaders = createShaderCache(gl, buildAvatarShader)
     const film = new AsciiFilm(canvas, text, null, phone, fineRef.current)
     film.fineOn = true // la figura llena el cuadro y el cuadro es chico: alcanza también en el celular

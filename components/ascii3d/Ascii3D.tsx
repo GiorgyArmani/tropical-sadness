@@ -291,14 +291,7 @@ export default function Ascii3D({
     // En el celular (sobre todo Android) la pantalla muestra más oscuro: se abre más la luz
     const phone = window.matchMedia("(pointer: coarse)").matches || /Android/i.test(navigator.userAgent)
     let hitch = false // este cuadro terminó un shader: no cuenta para la calidad automática
-    // En el celular los shaders se arman sin la búsqueda de esquinas: son 4 copias más del mundo
-    // adentro del shader, y en la GPU del celular un shader así de grande hacía caer la página
-    // al entrar a una escena (Safari y Chrome lo compilan recién ahí)
-    const shaders = createShaderCache<Scene3D>(
-      gl,
-      (s) => (phone ? "" : "#define CREASES\n") + buildShader(s.avatars ? withAvatars(s.glsl) : s.glsl),
-      () => (hitch = true),
-    )
+    const shaders = createShaderCache<Scene3D>(gl, (s) => buildShader(s.avatars ? withAvatars(s.glsl) : s.glsl), () => (hitch = true))
     const { request, ready, parallel } = shaders
     // Los avatares son un programa aparte, uno solo para todas las salas: tarda en compilar, pero una vez
     // por visita (antes cada sala compilaba el suyo y uno tardaba hasta un minuto en verse)
