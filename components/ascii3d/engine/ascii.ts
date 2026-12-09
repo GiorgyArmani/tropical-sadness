@@ -75,6 +75,15 @@ const lightOf = (R: number, G: number, B: number) => Math.max(0.299 * R + 0.587 
 // Todas las letras que se usan, en el atlas de la GPU. La 0 es la celda vacía
 const GLYPHS = [...new Set(" " + RAMPS.fine + RAMPS.classic + STROKES + "@o")].join("")
 const GLYPH_OF = new Map([...GLYPHS].map((ch, i) => [ch, i]))
+// El número de letra de cada escalón y de cada trazo, ya resuelto: buscarlo por celda (cadena + Map) era
+// una parte grande del revelado, que en un teléfono es lo que más cuesta de cada cuadro
+const glyphsOf = (s: string) => [...s].map((ch) => GLYPH_OF.get(ch) ?? 0)
+const RAMP_GLYPHS = { fine: glyphsOf(RAMPS.fine), classic: glyphsOf(RAMPS.classic) }
+const STROKE_GLYPHS = glyphsOf(STROKES)
+const GLOW_GLYPHS = glyphsOf("@o")
+// x^0.85 (la curva de los medios tonos) en una tabla: entre dos entradas se interpola
+const CURVE_N = 1024
+const CURVE = Float32Array.from({ length: CURVE_N + 2 }, (_, i) => Math.pow(Math.min(i / CURVE_N, 1), 0.85))
 const FONT = (px: number) => `${px}px ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace`
 
 // La estática: letras grises en tres tonos, de una hoja fija corrida unas celdas al azar en cada cuadro
@@ -309,14 +318,16 @@ export class AsciiFilm {
   //      esquinas ya los votó la GPU (edges.ts); acá se suman los saltos de luz
   //   2. votación con las 8 vecinas: el trazo sigue la dirección que más se repite alrededor, y una
   //      celda de borde sola, sin ninguna vecina que también lo sea, vuelve a ser relleno (sin puntitos)
-  private findEdges(fine: boolean, { c0, r0, c1, r1 }: CellRect) {
+  private findEdges(fine: boolean, { c0, r0, c1, r1 }: CellRect, near: ((c: number, r: number) => boolean) | null) {
     const { pixels, lum, raw, edge, cols, rows } = this
     const at = (c: number, r: number) => ((rows - 1 - r) * cols + c) * 4
-    const li = (c: number, r: number) => clamp(r, 0, rows - 1) * cols + clamp(c, 0, cols - 1)
-    const L = (c: number, r: number) => lum[li(c, r)]
     for (let r = r0; r < r1; r++) {
       for (let c = c0; c < c1; c++) {
         const k = r * cols + c
+        if (near && !near(c, r)) {
+          raw[k] = NONE
+          continue
+        }
         const i = at(c, r)
         const gpu = pixels[i + 3] & EDGE_MASK
         raw[k] = gpu === EDGE_NONE ? NONE : gpu
@@ -325,9 +336,14 @@ export class AsciiFilm {
         // Borde de luz: donde la luz salta de un vecino al otro, el trazo lo dibuja del lado claro
         // (así queda de una celda de ancho, no doble)
         const v = lum[k]
-        const lx = L(c + 1, r) - L(c - 1, r)
-        const ly = L(c, r + 1) - L(c, r - 1)
-        const lo = Math.min(L(c + 1, r), L(c - 1, r), L(c, r + 1), L(c, r - 1))
+        // Las cuatro vecinas (en el borde de la película, la propia celda)
+        const le = lum[c < cols - 1 ? k + 1 : k]
+        const lw = lum[c > 0 ? k - 1 : k]
+        const ls = lum[r < rows - 1 ? k + cols : k]
+        const ln = lum[r > 0 ? k - cols : k]
+        const lx = le - lw
+        const ly = ls - ln
+        const lo = Math.min(le, lw, ls, ln)
         if (Math.abs(lx) + Math.abs(ly) > LIGHT_EDGE && v > 0.3 && v - lo > LIGHT_EDGE * 0.6) raw[k] = strokeOf(-ly, lx)
       }
     }
@@ -390,10 +406,26 @@ export class AsciiFilm {
     const pp = this.parent!.pixels
     const prows = this.parent!.rows
     for (let r = rect.r0; r < rect.r1; r++) {
+      for (let c = rect.c0; c < rect.c1; c++) if (pixels[((rows - 1 - r) * cols + c) * 4 + 3] & AV_BIT) cover[(r >> 1) * pcols + (c >> 1)] = 1
+    }
+    // El recuadro abarca a todos los avatares: con la sala llena es casi toda la pantalla, y revelarlo
+    // entero costaba el triple que la sala. Solo se revela junto a un avatar: sus celdas (1) y las que
+    // quedan a dos gruesas o menos (2), que es hasta donde miran la luz de base y los bordes
+    for (let r = rect.r0 >> 1; r < (rect.r1 + 1) >> 1; r++) {
+      for (let c = rect.c0 >> 1; c < (rect.c1 + 1) >> 1; c++) {
+        if (cover[r * pcols + c] !== 1) continue
+        for (let y = Math.max(r - 2, 0); y <= Math.min(r + 2, prows - 1); y++) {
+          for (let x = Math.max(c - 2, 0); x <= Math.min(c + 2, pcols - 1); x++) if (!cover[y * pcols + x]) cover[y * pcols + x] = 2
+        }
+      }
+    }
+    const near = (c: number, r: number) => cover[(r >> 1) * pcols + (c >> 1)] !== 0
+    for (let r = rect.r0; r < rect.r1; r++) {
       for (let c = rect.c0; c < rect.c1; c++) {
+        if (!near(c, r)) continue
         const i = ((rows - 1 - r) * cols + c) * 4
-        if (pixels[i + 3] & AV_BIT) cover[(r >> 1) * pcols + (c >> 1)] = 1
-        else if (pixels[i + 3] & EMPTY_BIT) {
+        if (pixels[i + 3] & AV_BIT) continue
+        if (pixels[i + 3] & EMPTY_BIT) {
           // Sin dibujar (lejos de los avatares): el color de su celda gruesa, sin trazo
           const j = ((prows - 1 - (r >> 1)) * pcols + (c >> 1)) * 4
           pixels[i] = pp[j]
@@ -404,7 +436,7 @@ export class AsciiFilm {
       }
     }
     this.wipe()
-    this.reveal(look, staticAmt, tick, rect, (c, r) => cover[(r >> 1) * pcols + (c >> 1)] !== 1)
+    this.reveal(look, staticAmt, tick, rect, (c, r) => cover[(r >> 1) * pcols + (c >> 1)] !== 1, near)
     this.lastRect = rect
     this.present()
   }
@@ -424,8 +456,9 @@ export class AsciiFilm {
     this.glyphs.clear()
   }
 
-  // Revela el recuadro rect. skip: celdas que quedan vacías (las tapa la otra capa)
-  private reveal(look: AsciiLook, staticAmt: number, tick: number, rect: CellRect, skip: ((c: number, r: number) => boolean) | null) {
+  // Revela el recuadro rect. skip: celdas que quedan vacías (las tapa la otra capa). near: si viene, lo
+  // único que hace falta calcular (las celdas que se revelan y sus vecinas); el resto ni se mira
+  private reveal(look: AsciiLook, staticAmt: number, tick: number, rect: CellRect, skip: ((c: number, r: number) => boolean) | null, near: ((c: number, r: number) => boolean) | null = null) {
     const { pixels, lum, expo, edge, cols, rows } = this
     const { c0, r0, c1, r1 } = rect
     const exposure = look.exposure
@@ -439,6 +472,7 @@ export class AsciiFilm {
     // Primero la luz de cada celda ya expuesta (los bordes de luz miran a los vecinos)
     for (let r = r0; r < r1; r++) {
       for (let c = c0; c < c1; c++) {
+        if (near && !near(c, r)) continue
         const i = at(c, r)
         expo[r * cols + c] = lightOf(pixels[i], pixels[i + 1], pixels[i + 2]) * exposure
       }
@@ -450,17 +484,22 @@ export class AsciiFilm {
       const up = Math.max(r - 2, r0) * cols
       const dn = Math.min(r + 2, r1 - 1) * cols
       for (let c = c0; c < c1; c++) {
+        if (near && !near(c, r)) continue
         const k = r * cols + c
         const x = expo[k]
         const m = (x + expo[r * cols + Math.max(c - 2, c0)] + expo[r * cols + Math.min(c + 2, c1 - 1)] + expo[up + c] + expo[dn + c]) / 5
         const v = m > KNEE ? KNEE + (1 - KNEE) * (1 - Math.exp((KNEE - m) / (1 - KNEE))) + x - m : x
         // La curva levanta los medios tonos: lo iluminado llega a los caracteres llenos y la
         // penumbra se sigue leyendo
-        lum[k] = Math.pow(clamp(v, 0, 1), 0.85)
+        const t = clamp(v, 0, 1) * CURVE_N
+        const j = t | 0
+        lum[k] = CURVE[j] + (CURVE[j + 1] - CURVE[j]) * (t - j)
       }
     }
-    this.findEdges(fine, rect)
+    this.findEdges(fine, rect, near)
     const cells = this.cells
+    const held = this.held
+    const RAMP_G = RAMP_GLYPHS[fine ? "fine" : "classic"]
     const st = this.staticAt(staticAmt, tick)
     for (let r = r0; r < r1; r++) {
       for (let c = c0; c < c1; c++) {
@@ -468,7 +507,7 @@ export class AsciiFilm {
         const o = k * 4
         if (skip && skip(c, r)) {
           cells[o + 3] = 0
-          this.held[k] = 255
+          held[k] = 255
           continue
         }
         // Celda tapada por la estática
@@ -487,10 +526,10 @@ export class AsciiFilm {
         // trecho. Así lo que apenas cambia (el ruido de la textura al mover la cámara) no parpadea
         const lv = Math.max(v, 0.09) * RAMP.length
         let step = Math.min(Math.floor(lv), RAMP.length - 1)
-        const was = this.held[k]
+        const was = held[k]
         if (was !== 255 && Math.abs(lv - (was + 0.5)) < HOLD) step = was
-        this.held[k] = isEdge ? 255 : step
-        let ch = isEdge ? STROKES[edge[k]] : RAMP[step]
+        held[k] = isEdge ? 255 : step
+        let ch = isEdge ? STROKE_GLYPHS[edge[k]] : RAMP_G[step]
         // Casi monocromo: el color se insinúa, la luz manda. El tono sale a brillo pleno dividiendo
         // por el canal más fuerte (sin pasar por HSB) y después se oscurece según la luz de la celda:
         // así un azul o un rojo puro no se pasan de 255 en un canal y no cambian de tono al recortarse
@@ -499,17 +538,20 @@ export class AsciiFilm {
         if (isEdge) kc *= 1.25
         kc = Math.min(kc, 1) // más allá de 1 se recortaría el canal fuerte y el tono se correría
         // Mezcla el color de la escena con la paleta de la isla según la luz
-        const g = gradeAt(v)
-        const cr = (255 + ((R * 255) / m - 255) * sat) * kc
-        const cg = (255 + ((G * 255) / m - 255) * sat) * kc
-        const cb = (255 + ((B * 255) / m - 255) * sat) * kc
-        const gk = 0.55 + 0.75 * v
-        let cR = cr + (g[0] * gk - cr) * gr
-        let cG = cg + (g[1] * gk - cg) * gr
-        let cB = cb + (g[2] * gk - cb) * gr
+        let cR = (255 + ((R * 255) / m - 255) * sat) * kc
+        let cG = (255 + ((G * 255) / m - 255) * sat) * kc
+        let cB = (255 + ((B * 255) / m - 255) * sat) * kc
+        // (las salas con grade 0 se la saltan)
+        if (gr > 0) {
+          const g = gradeAt(v)
+          const gk = 0.55 + 0.75 * v
+          cR += (g[0] * gk - cR) * gr
+          cG += (g[1] * gk - cG) * gr
+          cB += (g[2] * gk - cB) * gr
+        }
         if (pixels[i + 3] & GLOW_BIT) {
           // Brillo marcado por la escena (ojos): color puro y carácter lleno
-          ch = R + G + B > 330 ? "@" : "o"
+          ch = GLOW_GLYPHS[R + G + B > 330 ? 0 : 1]
           cR = R
           cG = G * 0.7
           cB = B * 0.7
@@ -526,7 +568,7 @@ export class AsciiFilm {
         cells[o] = cR * f
         cells[o + 1] = cG * f
         cells[o + 2] = cB * f
-        cells[o + 3] = GLYPH_OF.get(ch) ?? 0
+        cells[o + 3] = ch
       }
     }
   }

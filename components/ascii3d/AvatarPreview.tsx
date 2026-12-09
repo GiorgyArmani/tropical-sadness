@@ -141,6 +141,8 @@ export default function AvatarPreview({ look, className = "", onShot }: { look: 
     const loop = (now: number) => {
       frame = requestAnimationFrame(loop)
       if (now - last < 1000 / FPS - 3) return
+      // Escondida (pestaña logros del avatar): no se dibuja ni se redimensiona a cero
+      if (!layer.clientWidth) return
       last = now
       draw(now)
     }

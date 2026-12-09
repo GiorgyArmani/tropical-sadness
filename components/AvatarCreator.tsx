@@ -227,7 +227,8 @@ export default function AvatarCreator({
 
         <div className="flex min-h-0 flex-1 flex-col gap-[3px] pt-[3px] sm:flex-row">
           {/* La figura con su equipo a los lados, y abajo los puntos de partida */}
-          <div className="flex shrink-0 flex-col gap-[3px] sm:w-[46%]">
+          {/* En logros no se viste: la figura se esconde (sin desmontarla, para no recompilar al volver) */}
+          <div className={`flex shrink-0 flex-col gap-[3px] sm:w-[46%] ${sel === "logros" ? "hidden" : ""}`}>
             <div className="ts-well relative bg-black sm:flex-1">
               <AvatarPreview look={look} className="h-[30dvh] w-full sm:h-full sm:min-h-[400px] sm:short:min-h-[58dvh]" />
               <div className="absolute inset-y-0 left-1 flex flex-col justify-center gap-1.5">{SLOTS_LEFT.map(slot)}</div>

@@ -94,9 +94,9 @@ function playDay(tracks: Track[], newcomers: Track[], day: number, st: State): S
     st.sinceBreak++
     st.sinceTalk++
     if (t >= DAY) break
-    // Pausa cada 3 o 4 temas: publicidades y un skit o una entrevista, lo que esté disponible
+    // Pausa tras 8 temas o más: publicidades y un skit o una entrevista, lo que esté disponible
     const pause: Track[] = []
-    if (st.sinceBreak >= 3 && rng() < 0.8) {
+    if (st.sinceBreak >= 8 && rng() < 0.8) {
       const take = (k: Kind) => {
         const x = draw(k, base + t)
         if (x) pause.push(x)
@@ -104,7 +104,7 @@ function playDay(tracks: Track[], newcomers: Track[], day: number, st: State): S
       }
       take("publicidad")
       if (rng() < 0.5) take("publicidad")
-      if (st.sinceTalk >= 8 && take("entrevista")) st.sinceTalk = 0
+      if (st.sinceTalk >= 16 && take("entrevista")) st.sinceTalk = 0
       else if (!pause.length || rng() < 0.5) take("skit") // sin publicidad disponible, la tanda la llena un skit
     }
     if (pause.length) {

@@ -486,6 +486,42 @@ const ART = {
     kkkkkkkkkkkkkkkk
     ................
     ................`,
+  // el álbum de cromos: tapa vinotinto con una barajita pegada
+  album: `
+    ................
+    .kkkkkkkkkkkkkk.
+    .kimmmmmmmmmmmk.
+    .kimmmkkkkkkmmk.
+    .kimmmkcccckmmk.
+    .kimmmkcyyckmmk.
+    .kimmmkcyyckmmk.
+    .kimmmkcccckmmk.
+    .kimmmkcccckmmk.
+    .kimmmkwwwwkmmk.
+    .kimmmkkkkkkmmk.
+    .kimmmmmmmmmmmk.
+    .kimmmmmmmmmmmk.
+    .kiwwwwwwwwwwwk.
+    .kkkkkkkkkkkkkk.
+    ................`,
+  // el diario: cuaderno de espiral con renglones y margen rojo
+  diary: `
+    ................
+    ...kkkkkkkkkkkk.
+    ..kkfrffffffffk.
+    ...kfrggggggggk.
+    ..kkfrffffffffk.
+    ...kfrggggggggk.
+    ..kkfrffffffffk.
+    ...kfrgggggfffk.
+    ..kkfrffffffffk.
+    ...kfrggggggggk.
+    ..kkfrffffffffk.
+    ...kfrggggggffk.
+    ..kkfrffffffffk.
+    ...kfrffffffffk.
+    ...kkkkkkkkkkkk.
+    ................`,
 } as const
 
 export type OsIconName = keyof typeof ART
