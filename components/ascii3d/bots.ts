@@ -33,7 +33,7 @@ export const createBots = (n: number, cam: Scene3D["camera"]) => {
     bots.push({
       pos: [x, floorAt(roam, x, z), z],
       yaw: Math.random() * Math.PI * 2,
-      // Los primeros, los puntos de partida del creador, uno de complexión fina y uno ancha (para verlos
+      // Los primeros, los puntos de partida del creador, uno de complexión flaca y uno gorda (para verlos
       // en escena); después, al azar
       look: i < LOOK_PRESETS.length * 2 ? presetLook(LOOK_PRESETS[i >> 1], (i & 1) * 4) : randomLook(),
       seed: Math.random() * 10,

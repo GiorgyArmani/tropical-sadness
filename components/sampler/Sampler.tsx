@@ -22,7 +22,7 @@ const BARS = [1, 2, 4]
 const LOOPS = [1, 2, 4, 8]
 
 type Mode = "pads" | "pasos"
-type Dialog = null | "sample" | "export" | "sala"
+type Dialog = null | "sample" | "export" | "sala" | "borrar"
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
 const padLabel = (i: number) => `${LETTER[Math.floor(i / PADS)]}${String((i % PADS) + 1).padStart(2, "0")}`
@@ -203,18 +203,17 @@ export default function Sampler({ onMinimize, onLeave, nick }: { onMinimize: () 
     }
   }
 
-  // BORRAR: el pad elegido; dos veces seguidas, todo el patrón
+  // BORRAR: el pad elegido; dos veces seguidas pregunta antes de borrar todo el patrón (un doble toque lo borraba sin querer)
   const eraseArm = useRef(0)
   const erase = () => {
     if (performance.now() - eraseArm.current < 2000) {
-      engine.clearAll()
       eraseArm.current = 0
-      say("patrón borrado")
+      setDialog("borrar")
       return
     }
     engine.clearPad(sel)
     eraseArm.current = performance.now()
-    say(`borrado ${padLabel(sel)} · otra vez: todo`)
+    say(`borrado ${padLabel(sel)} · otra vez: borrar todo`)
   }
 
   // --- Cargar arrastrando un archivo sobre un pad ---
@@ -465,6 +464,16 @@ export default function Sampler({ onMinimize, onLeave, nick }: { onMinimize: () 
         {dialog === "sample" && <SampleDialog engine={engine} pad={sel} onClose={() => setDialog(null)} onLoad={loadFile} say={say} />}
         {dialog === "export" && <ExportDialog engine={engine} onClose={() => setDialog(null)} />}
         {dialog === "sala" && <RoomDialog engine={engine} nick={nick} say={say} onClose={() => setDialog(null)} />}
+        {dialog === "borrar" && (
+          <ClearDialog
+            onClose={() => setDialog(null)}
+            onClear={() => {
+              engine.clearAll()
+              setDialog(null)
+              say("patrón borrado")
+            }}
+          />
+        )}
       </div>
     </div>
   )
@@ -843,6 +852,31 @@ function RoomDialog({ engine, nick, say, onClose }: { engine: Engine; nick: stri
         </div>
       )}
     </Sheet>
+  )
+}
+
+function ClearDialog({ onClose, onClear }: { onClose: () => void; onClear: () => void }) {
+  // Los toques que siguen al doble toque no cuentan: la ventana puede abrirse justo debajo del dedo
+  const [opened] = useState(() => performance.now())
+  // Fija a la pantalla, no al aparato: en el celular el aparato es más alto que la pantalla y quedaba fuera de vista
+  return (
+    <div className="fixed inset-0 z-[60]">
+    <Sheet title="borrar todo" onClose={onClose}>
+      <p className="mb-3 text-[11px] leading-relaxed text-white/75">¿borrar todo el patrón? se pierden los pasos de todos los pads y no se puede deshacer.</p>
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" autoFocus onClick={onClose} className="ts-px-btn ts-px-btn--primary h-8 text-[11px] uppercase tracking-[0.15em]">
+          cancelar
+        </button>
+        <button
+          type="button"
+          onClick={() => performance.now() - opened > 600 && onClear()}
+          className="ts-px-btn h-8 text-[11px] uppercase tracking-[0.15em] text-[#ff6b6b]"
+        >
+          borrar todo
+        </button>
+      </div>
+    </Sheet>
+    </div>
   )
 }
 

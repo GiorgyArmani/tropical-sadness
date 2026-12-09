@@ -42,7 +42,7 @@ export type Look = {
 }
 
 export const LOOK_PARTS = {
-  body: ["fina", "ligera", "media", "fuerte", "ancha"], // la complexión: las medidas se mezclan entre los extremos
+  body: ["flaca", "delgada", "promedio", "fuerte", "gorda"], // la complexión: las medidas crecen de flaca a gorda; fuerte y gorda suman su forma
   hair: ["largo", "corto", "moño", "velo", "coletas", "melena", "rizos", "afro", "trenzas", "rapado"],
   dress: ["vestido", "túnica", "espectro", "pantalón", "falda", "túnica 革命"], // la última es el regalo del inmail (inmailData.ts)
   wings: ["sin alas", "plumas", "dragón", "de luz", "hada", "espinas", "capa", "bufanda"],
@@ -388,7 +388,11 @@ vec2 avatarSdf(vec3 q, vec4 a, vec4 b) {
   float wings = avDigit(code, 128.0, 8.0);
   float crown = avDigit(code, 1024.0, 16.0);
   float tail = avDigit(code, 16384.0, 2.0);
-  float body = avDigit(code, 32768.0, 8.0) / 4.0; // la complexión, de fina (0) a ancha (1): las medidas se mezclan con ella
+  float bi = avDigit(code, 32768.0, 8.0);
+  float body = bi / 4.0; // la complexión, de flaca (0) a gorda (1): las medidas se mezclan con ella
+  float strong = avIs(bi, 3.0); // fuerte: espalda y brazos anchos, cintura angosta
+  float fat = avIs(bi, 4.0); // gorda: barriga, cadera y extremidades gruesas
+  float bulk = 0.022 * strong + 0.018 * fat; // lo que engordan brazos y piernas
   float item = avDigit(code, 262144.0, 8.0); // lo que lleva en la mano derecha (ver LOOK_PARTS.hand)
   float face = avDigit(code, 2097152.0, 4.0); // la máscara (y las hojas en los hombros)
   float ghost = avIs(dress, 2.0); // el espectro no camina: flota y se deshace en bruma
@@ -431,20 +435,21 @@ vec2 avatarSdf(vec3 q, vec4 a, vec4 b) {
   if (hull > 0.1) r = vec2(hull, 0.0);
   else {
     // Cabeza grande con la barbilla en punta, y cuello fino
-    float skin = sdEllipsoid(q - vec3(0.0, 1.565, 0.0), vec3(0.094, 0.104, 0.1) * mix(1.0, 0.95, body));
+    float skin = sdEllipsoid(q - vec3(0.0, 1.565, 0.0), vec3(0.094 * (1.0 + 0.1 * fat), 0.104, 0.1 * (1.0 + 0.06 * fat)));
     skin = avSmin(skin, sdEllipsoid(q - vec3(0.0, 1.49, -0.025), vec3(0.05, 0.045, 0.055)), 0.04);
-    skin = avSmin(skin, sdCapsule(q, vec3(0.0, 1.36, 0.005), vec3(0.0, 1.48, 0.01), mix(0.026, 0.034, body)), 0.02);
+    skin = avSmin(skin, sdCapsule(q, vec3(0.0, 1.36, 0.005), vec3(0.0, 1.48, 0.01), mix(0.026, 0.042, body) + 0.012 * (strong + fat)), 0.02);
 
     // Torso: pecho, cintura y cadera
-    float torso = sdEllipsoid(q - vec3(0.0, 1.25, 0.0), vec3(mix(0.105, 0.135, body), 0.11, mix(0.075, 0.08, body)));
-    torso = avSmin(torso, sdEllipsoid(q - vec3(0.0, 1.07, 0.005), vec3(mix(0.078, 0.105, body), 0.1, 0.062)), 0.06);
-    torso = avSmin(torso, sdEllipsoid(q - vec3(0.0, 0.91, 0.01), vec3(mix(0.122, 0.11, body), 0.09, mix(0.085, 0.075, body))), 0.06);
+    float torso = sdEllipsoid(q - vec3(0.0, 1.25, 0.0), vec3(mix(0.105, 0.17, body) + 0.045 * strong, 0.11 + 0.015 * strong, mix(0.075, 0.105, body) + 0.025 * strong));
+    torso = avSmin(torso, sdEllipsoid(q - vec3(0.0, 1.07, 0.005), vec3(mix(0.078, 0.145, body) - 0.02 * strong, 0.1, mix(0.062, 0.095, body))), 0.06);
+    torso = avSmin(torso, sdEllipsoid(q - vec3(0.0, 0.91, 0.01), vec3(mix(0.122, 0.155, body) + 0.04 * fat - 0.015 * strong, 0.09, mix(0.085, 0.1, body) + 0.03 * fat)), 0.06);
+    torso = avSmin(torso, sdEllipsoid(q - vec3(0.0, 1.03, -0.05), vec3(0.18, 0.18, 0.18)) + (1.0 - fat) * 10.0, 0.06); // la barriga
     torso = avSmin(torso, length(m - vec3(0.048, 1.235, -0.045)) - 0.052 * (1.0 - body), 0.03);
 
     // Brazos finos: hombro, codo, muñeca y mano; se mecen al caminar, corriendo el codo se dobla más
-    vec3 sh = vec3(mix(0.13, 0.16, body), 1.33, 0.0);
-    vec3 elb = vec3(mix(0.175, 0.205, body) + 0.04 * ghost, 1.08, 0.07 * ms);
-    vec3 wr = vec3(mix(0.195, 0.225, body) + 0.07 * ghost, 0.85 + 0.07 * ghost + 0.04 * w + 0.13 * run, 0.16 * ms - 0.05 * w - 0.07 * run);
+    vec3 sh = vec3(mix(0.13, 0.185, body) + 0.04 * strong + 0.01 * fat, 1.33, 0.0);
+    vec3 elb = vec3(mix(0.175, 0.235, body) + 0.04 * strong + 0.08 * fat + 0.04 * ghost, 1.08, 0.07 * ms);
+    vec3 wr = vec3(mix(0.195, 0.255, body) + 0.04 * strong + 0.08 * fat + 0.07 * ghost, 0.85 + 0.07 * ghost + 0.04 * w + 0.13 * run, 0.16 * ms - 0.05 * w - 0.07 * run);
     // Agachado, las manos van a las rodillas; sentado, descansan sobre ellas
     elb = mix(mix(elb, vec3(0.18, 1.05, -0.08), crouch), vec3(0.18, 1.17, -0.12), sit);
     wr = mix(mix(wr, vec3(0.13, 0.84, -0.2), crouch), vec3(0.12, 1.1, -0.28), sit);
@@ -467,7 +472,7 @@ vec2 avatarSdf(vec3 q, vec4 a, vec4 b) {
     float carry = clamp(avIs(item, 1.0) + avIs(item, 2.0) + avIs(item, 3.0) + avIs(item, 4.0) + avIs(item, 6.0), 0.0, 1.0) * step(side, 0.0) * (1.0 - clamp(wave + dance + cheer, 0.0, 1.0));
     elb = mix(elb, vec3(0.2, 1.07, 0.02), carry);
     wr = mix(wr, vec3(0.19, 1.0, -0.2), carry);
-    float arms = min(avTaper(m, sh, elb, mix(0.034, 0.04, body), mix(0.026, 0.031, body)), avTaper(m, elb, wr, mix(0.025, 0.03, body), mix(0.018, 0.022, body)));
+    float arms = min(avTaper(m, sh, elb, mix(0.034, 0.05, body) + bulk, mix(0.026, 0.038, body) + bulk), avTaper(m, elb, wr, mix(0.025, 0.038, body) + bulk, mix(0.018, 0.026, body) + 0.5 * bulk));
     skin = min(skin, sdEllipsoid(m - wr - vec3(0.004, -0.045, 0.0), vec3(0.018, 0.045, 0.03)));
     // Lo que lleva en la mano derecha (x > 0). La hallaca: hoja verde amarrada en cruz con pabilo
     float rh = step(side, 0.0);
@@ -510,20 +515,20 @@ vec2 avatarSdf(vec3 q, vec4 a, vec4 b) {
     avU(r, avTaper(sm, ptop + vec3(0.0, 0.03, 0.0), ptop + vec3(0.0, 0.55, 0.04), 0.022, 0.006) * 0.6 + pOff, 6.0); // gris en avatarShade
 
     // Piernas largas: muslo, rodilla, pantorrilla y tobillo (el espectro no tiene)
-    vec3 knee = vec3(mix(0.07, 0.08, body), 0.48 + 0.05 * lift, -0.11 * ms - 0.06 * lift);
-    vec3 ank = vec3(mix(0.068, 0.08, body), 0.08 + 0.08 * lift, -0.2 * ms);
+    vec3 knee = vec3(mix(0.07, 0.095, body) + 0.025 * fat, 0.48 + 0.05 * lift, -0.11 * ms - 0.06 * lift);
+    vec3 ank = vec3(mix(0.068, 0.085, body) + 0.01 * fat, 0.08 + 0.08 * lift, -0.2 * ms);
     // Agachado: rodillas adelante y talones bajo la cadera. Sentado en el piso: rodillas arriba y pies
     // adelante (las alturas son del piso; drop las lleva al cuerpo que bajó)
     knee = mix(mix(knee, vec3(0.09, 0.45 + drop, -0.22), crouch), vec3(0.11, 0.36 + drop, -0.3), sit);
     ank = mix(mix(ank, vec3(0.08, 0.08 + drop, -0.05), crouch), vec3(0.09, 0.07 + drop, -0.5), sit);
-    float calf = avTaper(m, knee, ank, mix(0.041, 0.045, body), mix(0.024, 0.028, body));
+    float calf = avTaper(m, knee, ank, mix(0.041, 0.055, body) + bulk, mix(0.024, 0.032, body) + 0.5 * bulk);
     calf = avSmin(calf, sdEllipsoid(m - mix(knee, ank, 0.3) - vec3(0.0, 0.0, 0.012), vec3(0.04, 0.09, 0.043)), 0.03);
-    float legs = avSmin(avTaper(m, vec3(mix(0.068, 0.072, body), 0.88, 0.0), knee, mix(0.068, 0.07, body), mix(0.04, 0.044, body)), calf, 0.02) + ghost * 10.0;
+    float legs = avSmin(avTaper(m, vec3(mix(0.068, 0.09, body) + 0.035 * fat, 0.88, 0.0), knee, mix(0.068, 0.085, body) + 2.0 * bulk, mix(0.04, 0.052, body) + bulk), calf, 0.02) + ghost * 10.0;
 
     // Ropa arriba: el torso un poco más grande. Mangas: cortas (franela) o largas que se abren en el puño
     float cloth = max(torso - 0.012, 0.9 + 0.03 * street - q.y);
-    cloth = avSmin(cloth, avTaper(m, sh - vec3(0.02 * street, 0.0, 0.0), mix(elb, mix(sh, elb, 0.55), street), mix(mix(0.05, 0.042, body), 0.05, street), mix(0.036, 0.043, street)), 0.03);
-    cloth = min(cloth, avTaper(m, elb, wr + vec3(0.0, 0.035, 0.0), 0.034, mix(0.056, 0.036, body)) + street * 10.0);
+    cloth = avSmin(cloth, avTaper(m, sh - vec3(0.02 * street, 0.0, 0.0), mix(elb, mix(sh, elb, 0.55), street), mix(mix(0.05, 0.042, body), 0.05, street) + 0.015 * body + bulk, mix(0.036, 0.043, street) + 0.012 * body + bulk), 0.03);
+    cloth = min(cloth, avTaper(m, elb, wr + vec3(0.0, 0.035, 0.0), 0.034 + 0.012 * body + bulk, mix(0.056, 0.04, body) + bulk) + street * 10.0);
     cloth = avSmin(cloth, length(m - sh - vec3(0.01, -0.03, 0.0)) - 0.042 * (1.0 - body) + (1.0 - gown) * 10.0, 0.025); // hombros abullonados
     skin = min(skin, arms + gown * 10.0); // con franela los brazos van al aire
 
@@ -563,9 +568,9 @@ vec2 avatarSdf(vec3 q, vec4 a, vec4 b) {
 
     // Armadura (MU): hombreras oscuras con el borde encendido, y un cinturón de luz en la cintura
     vec3 pc = m - sh - vec3(0.02, 0.03, 0.0);
-    float pauld = sdEllipsoid(pc, vec3(0.078, 0.048, 0.072) * mix(1.0, 1.15, body)) + (1.0 - armor) * 10.0;
-    float glow = length(vec2(length(pc.xz * vec2(0.93, 1.0)) - 0.07 * mix(1.0, 1.15, body), pc.y + 0.012)) - 0.007 + (1.0 - armor) * 10.0;
-    glow = min(glow, length(vec2(length(q.xz * vec2(1.0, 1.22)) - mix(0.092, 0.118, body), q.y - 0.985)) - 0.008 + ghost * 10.0);
+    float pauld = sdEllipsoid(pc, vec3(0.078, 0.048, 0.072) * (mix(1.0, 1.15, body) + 0.15 * strong)) + (1.0 - armor) * 10.0;
+    float glow = length(vec2(length(pc.xz * vec2(0.93, 1.0)) - 0.07 * (mix(1.0, 1.15, body) + 0.15 * strong), pc.y + 0.012)) - 0.007 + (1.0 - armor) * 10.0;
+    glow = min(glow, length(vec2(length(q.xz * vec2(1.0, 1.22)) - (mix(0.092, 0.15, body) + 0.05 * fat), q.y - 0.985)) - 0.008 + ghost * 10.0);
 
     // Pelo: casquete corrido hacia atrás (la cara queda al aire) con flequillo en puntas, como los
     // cuatro modelos; atrás, según el peinado

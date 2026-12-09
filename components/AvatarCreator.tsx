@@ -306,7 +306,7 @@ export default function AvatarCreator({
                           ))}
                         </div>
                       )}
-                      {/* El cuerpo no es una pieza: es la complexión, de fina a ancha, y lo demás lo ponen los accesorios */}
+                      {/* El cuerpo no es una pieza: es la complexión, de flaca a gorda, y lo demás lo ponen los accesorios */}
                       {k === "body" && (
                         <label className="grid gap-1">
                           <span className="text-[11px]">complexión</span>

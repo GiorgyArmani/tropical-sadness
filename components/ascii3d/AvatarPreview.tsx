@@ -1,7 +1,7 @@
 "use client"
 
 // El avatar que se está armando, con el mismo motor ASCII que las salas: un vestidor oscuro con un
-// foco de arriba y un contraluz del color de su brillo. Gira solo; arrastrando se lo da vuelta.
+// foco de arriba y un contraluz del color de su brillo. Gira solo hasta que se lo arrastra: ahí queda donde se suelta.
 
 import { useEffect, useRef } from "react"
 import { AsciiFilm } from "./engine/ascii"
@@ -65,7 +65,7 @@ export default function AvatarPreview({ look, className = "", onShot }: { look: 
     const avatar: Avatar = { pos: [0, 0, 0], yaw: Math.PI, look: lookRef.current, walk: 0, phase: 0, seed: 1 }
     const start = performance.now()
     let yaw = 0.5
-    let spin = 0.35 // radianes por segundo; arrastrando se frena y se gira a mano
+    let spin = 0.35 // radianes por segundo; al arrastrar se frena para siempre y se gira a mano
     let last = 0
     let frame = 0
     let shown = 0 // cuadros con la figura, para la foto
@@ -83,7 +83,6 @@ export default function AvatarPreview({ look, className = "", onShot }: { look: 
     }
     const onUp = () => {
       drag = null
-      spin = 0.35
     }
     layer.addEventListener("pointerdown", onDown)
     layer.addEventListener("pointermove", onMove)
