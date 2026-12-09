@@ -3,9 +3,11 @@
 // La ventana del inmail (los mensajes de inmailData.ts) y su botón en la barra de tareas. Cuando hay algo
 // sin leer, unos segundos después de encender suena la campanita y el botón parpadea hasta que se abre
 import { useEffect, useState } from "react"
+import ItemIcon from "./ItemIcon"
 import OsIcon from "./OsIcon"
+import type { Look } from "./ascii3d/engine/avatars"
 import PixelIcon from "./PixelIcon"
-import { GIFT_ID, MESSAGES, markRead, playMailChime, useReadIds } from "./inmailData"
+import { GIFTS, MESSAGES, markRead, playMailChime, useReadIds } from "./inmailData"
 import { useLang } from "./lang"
 import { usePowered } from "./power"
 import { pushRooms } from "./profile"
@@ -52,7 +54,7 @@ export function InmailToggle({ open, onClick }: { open: boolean; onClick: () => 
   )
 }
 
-export default function Inmail({ open, onOpenChange, nick, onGift }: { open: boolean; onOpenChange: (open: boolean) => void; nick: string; onGift: () => void }) {
+export default function Inmail({ open, onOpenChange, nick, onGift }: { open: boolean; onOpenChange: (open: boolean) => void; nick: string; onGift: (look: Partial<Look>) => void }) {
   const lang = useLang()
   const t = (x: { es: string; en: string }) => (lang === "en" ? x.en : x.es)
   const read = useReadIds()
@@ -67,7 +69,8 @@ export default function Inmail({ open, onOpenChange, nick, onGift }: { open: boo
 
   if (!open) return null
   const mail = MESSAGES.find((m) => m.id === sel) ?? MESSAGES[0]
-  const claimed = visited.includes(GIFT_ID)
+  const claimed = !!mail?.gift?.every((g) => visited.includes(g))
+  const one = mail?.gift?.length === 1
   return (
     <div
       role="dialog"
@@ -107,25 +110,31 @@ export default function Inmail({ open, onOpenChange, nick, onGift }: { open: boo
           <p className="mt-2 leading-snug">{t(mail.body)}</p>
           {mail.gift && (
             <div className="mt-3 flex items-center justify-end gap-2">
-              {/* La túnica, en chico: negra, con los kanjis en amarillo y verde */}
-              <span aria-hidden="true" className="ts-inset ts-bold mr-auto bg-black px-2 py-1 text-lg leading-tight [writing-mode:vertical-rl]">
-                <span className="text-[#ffd600]">革</span>
-                <span className="text-[#5cff8a]">命</span>
+              {/* Los regalos, en chico: sus íconos del inventario */}
+              <span aria-hidden="true" className="ts-inset mr-auto flex gap-1 bg-black p-1 text-[#ffd600]">
+                {mail.gift.map((g) => (
+                  <ItemIcon key={g} part={GIFTS[g].part} index={GIFTS[g].index} className="h-7 w-7" />
+                ))}
               </span>
               {claimed ? (
-                <p>{lang === "en" ? "it's yours. change it anytime in the avatar creator." : "ya es tuya. cámbiala cuando quieras en el creador de avatar."}</p>
+                <p>
+                  {one
+                    ? lang === "en" ? "it's yours. change it anytime in the avatar creator." : "ya es tuyo. cámbialo cuando quieras en el creador de avatar."
+                    : lang === "en" ? "they're yours. change them anytime in the avatar creator." : "ya son tuyos. cámbialos cuando quieras en el creador de avatar."}
+                </p>
               ) : (
                 <button
                   type="button"
                   autoFocus
                   onClick={() => {
-                    unlockRoom(GIFT_ID)
+                    const gifts = mail.gift ?? []
+                    gifts.forEach((g) => unlockRoom(g))
                     void pushRooms()
-                    onGift()
+                    onGift(Object.fromEntries(gifts.map((g) => [GIFTS[g].part, GIFTS[g].index])))
                   }}
                   className="ts-px-btn ts-px-btn--primary h-7 px-3"
                 >
-                  {lang === "en" ? "claim my tunic" : "reclamar mi túnica"}
+                  {one ? (lang === "en" ? "claim my gift" : "reclamar mi regalo") : lang === "en" ? "claim my gifts" : "reclamar mis regalos"}
                 </button>
               )}
             </div>

@@ -17,7 +17,7 @@ import { AUTH_EVENT, HAS_SUPABASE } from "./supabase"
 import { NICK_LEN, cleanNick } from "./ChatRoom"
 import { LOOK_COLORS, LOOK_PARTS, LOOK_PRESETS, lookOf, presetLook, randomLook, type Look } from "./ascii3d/engine/avatars"
 import { useVisited } from "./useVisited"
-import { GIFT_ID } from "./inmailData"
+import { giftOf } from "./inmailData"
 import Cromos from "./Cromos"
 
 // El motor pesa y solo corre en el navegador: se baja recién al abrir el creador
@@ -89,9 +89,11 @@ export default function AvatarCreator({
   // Lo que todavía no se ganó sale como "???" en el inventario, y al tocarlo dice dónde buscarlo
   const visited = useVisited()
   const [handHint, setHandHint] = useState(0)
-  // La túnica 革命 es el regalo del inmail: se abre al reclamarlo (inmailData.ts)
-  const locked = (k: keyof typeof LOOK_PARTS, i: number) =>
-    k === "hand" ? i > 0 && !visited.includes(HAND_FROM[i].id) : k === "dress" && i === 5 && !visited.includes(GIFT_ID)
+  // Los regalos del inmail (la túnica 革命, la máscara de conejo, el sombrero) se abren al reclamarlos (inmailData.ts)
+  const locked = (k: keyof typeof LOOK_PARTS, i: number) => {
+    const gift = giftOf(k, i)
+    return k === "hand" ? i > 0 && !visited.includes(HAND_FROM[i].id) : !!gift && !visited.includes(gift)
+  }
 
   // Lo que se está editando: una casilla de equipo, la cuenta o los logros (cromos)
   const [sel, setSel] = useState<Part | "cuenta" | "logros">(toAccount ? "cuenta" : "hair")
@@ -274,7 +276,7 @@ export default function AvatarCreator({
                   const k = sel
                   const c = PART_COLOR[k]
                   const items = LOOK_PARTS[k] as readonly string[]
-                  const hint = k === "hand" && handHint ? HAND_FROM[handHint].hint : k === "dress" && handHint === 5 ? "es un regalo: búscalo en tu inmail." : null
+                  const hint = k === "hand" && handHint ? HAND_FROM[handHint].hint : k !== "hand" && giftOf(k, handHint) ? "es un regalo: búscalo en tu inmail." : null
                   return (
                     <>
                       <p className="flex items-baseline justify-between">

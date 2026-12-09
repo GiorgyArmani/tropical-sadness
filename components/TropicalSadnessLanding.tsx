@@ -29,7 +29,6 @@ import WelcomeMail from "./WelcomeMail"
 import Inmail, { InmailToggle } from "./Inmail"
 import StreamWindow from "./StreamWindow"
 import { STREAM_SOUND_EVENT, closeStream } from "./ascii3d/stream"
-import { GIFT_DRESS } from "./inmailData"
 import ConfirmLink from "./ConfirmLink"
 import ControlsHelp from "./ControlsHelp"
 import HallacaGame from "./HallacaGame"
@@ -464,7 +463,7 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
             {nick && <ChatRoom nick={nick} open={chatOpen} onOpenChange={setChatOpen} />}
 
             {/* El regalo del inmail se pone al reclamarlo (con cuenta queda guardado, sin cuenta dura la visita) */}
-            <Inmail open={inboxOpen} onOpenChange={setInboxOpen} nick={nick} onGift={() => equip({ dress: GIFT_DRESS })} />
+            <Inmail open={inboxOpen} onOpenChange={setInboxOpen} nick={nick} onGift={equip} />
 
             {powered && streamOpen && <StreamWindow onClose={() => setStreamOpen(false)} />}
             {hallacaOpen && nick && <HallacaGame nick={nick} holding={look?.hand === 1} onEquip={equipHallaca} onClose={() => setHallacaVisit(null)} />}

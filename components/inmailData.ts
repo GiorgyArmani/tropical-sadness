@@ -9,14 +9,33 @@ import { useSyncExternalStore } from "react"
 import { DUCK_EVENT } from "./MusicBar"
 import { POWER_EVENT } from "./power"
 
-export const GIFT_ID = "regalo-tunica" // queda en la lista de logros (useVisited) al reclamar la túnica 革命
-export const GIFT_DRESS = 5 // su número en LOOK_PARTS.dress
+// Los regalos: al reclamarlos su id queda en la lista de logros (useVisited) y la pieza se abre en el creador.
+// part/index es su lugar en LOOK_PARTS; randomLook no los saca al azar (van al final de su lista)
+export const GIFTS = {
+  "regalo-tunica": { part: "dress", index: 5 }, // la túnica 革命
+  "regalo-conejo": { part: "face", index: 3 }, // la máscara de conejo
+  "regalo-sombrero": { part: "crown", index: 8 }, // el sombrero vueltiao
+} as const
+export type GiftId = keyof typeof GIFTS
+// El regalo de esa pieza, si es uno
+export const giftOf = (part: string, index: number) => (Object.keys(GIFTS) as GiftId[]).find((g) => GIFTS[g].part === part && GIFTS[g].index === index)
 
 type Text = { es: string; en: string }
-export type Mail = { id: string; date: string; from: string; subject: Text; body: Text; gift?: boolean }
+export type Mail = { id: string; date: string; from: string; subject: Text; body: Text; gift?: GiftId[] }
 
 // El más nuevo primero
 export const MESSAGES: Mail[] = [
+  {
+    id: "evento-2026-12-08",
+    date: "08/12/2026",
+    from: "tropical sadness 革命",
+    subject: { es: "dos regalos más para ti", en: "two more gifts for you" },
+    body: {
+      es: "hoy te dejamos dos piezas nuevas: la máscara de conejo y el sombrero vueltiao. reclámalas y póntelas; puedes quitártelas o cambiarlas cuando quieras en el creador de avatar. y hay peinados nuevos para todos: rizos, afro, trenzas y rapado.",
+      en: "today we left you two new pieces: the rabbit mask and the vueltiao hat. claim them and wear them; you can take them off or change them anytime in the avatar creator. and there are new hairstyles for everyone: curls, afro, braids and buzz cut.",
+    },
+    gift: ["regalo-conejo", "regalo-sombrero"],
+  },
   {
     id: "evento-2026-12-06",
     date: "06/12/2026",
@@ -26,7 +45,7 @@ export const MESSAGES: Mail[] = [
       es: "gracias por ser parte del beta test, que sigue abierto hasta el domingo 13/12. para celebrarlo te dejamos una pieza única: la túnica 革命, negra, con nuestros kanjis en verde y amarillo. reclámala y póntela; luego puedes cambiarla cuando quieras en el creador de avatar.",
       en: "thanks for being part of the beta test, open until sunday 12/13. to celebrate, we left you a one-of-a-kind piece: the 革命 tunic, black, with our kanji in green and yellow. claim it and wear it; you can change it anytime in the avatar creator.",
     },
-    gift: true,
+    gift: ["regalo-tunica"],
   },
 ]
 

@@ -38,18 +38,18 @@ export type Look = {
   hairColor: number
   glow: number
   hand?: number // lo que lleva en la mano (0 nada, 1 hallaca, 2 vela, 3 coco, 4 farol, 5 porro): la hallaca se hace en la navidad, lo demás se encuentra en su sala
-  face?: number // en la cara (0 nada, 1 máscara de hockey con hojas pintadas, 2 la máscara y matas de hojas en los hombros)
+  face?: number // en la cara (0 nada, 1 máscara de hockey con hojas pintadas, 2 la máscara y matas de hojas en los hombros, 3 máscara de conejo)
 }
 
 export const LOOK_PARTS = {
   body: ["fina", "ligera", "media", "fuerte", "ancha"], // la complexión: las medidas se mezclan entre los extremos
-  hair: ["largo", "corto", "moño", "velo", "coletas", "melena"],
+  hair: ["largo", "corto", "moño", "velo", "coletas", "melena", "rizos", "afro", "trenzas", "rapado"],
   dress: ["vestido", "túnica", "espectro", "pantalón", "falda", "túnica 革命"], // la última es el regalo del inmail (inmailData.ts)
   wings: ["sin alas", "plumas", "dragón", "de luz", "hada", "espinas", "capa", "bufanda"],
-  crown: ["nada", "aureola", "cuernos", "caído", "cuernos finos", "orejas de elfo", "gorro navideño", "astas de reno"],
+  crown: ["nada", "aureola", "cuernos", "caído", "cuernos finos", "orejas de elfo", "gorro navideño", "astas de reno", "sombrero vueltiao"], // el sombrero es regalo del inmail
   tail: ["sin cola", "cola"],
   hand: ["nada", "hallaca", "vela", "coco", "farol", "porro"],
-  face: ["nada", "máscara", "máscara y hojas"],
+  face: ["nada", "máscara", "máscara y hojas", "conejo"], // el conejo es regalo del inmail
 } as const
 
 type Swatch = { name: string; rgb: V3 }
@@ -159,8 +159,8 @@ export const cleanLook = (v: unknown): Look | null => {
 
 export const randomLook = (rand: () => number = Math.random): Look => {
   const out = {} as Look
-  // La túnica 革命 (la última ropa) es un regalo: no sale al azar (así los avatares por nick quedan como estaban)
-  for (const k of KEYS) out[k] = Math.floor(rand() * (k === "dress" ? LOOK_LIMITS.dress - 1 : LOOK_LIMITS[k]))
+  // Los regalos del inmail (la última ropa, cabeza y cara) no salen al azar
+  for (const k of KEYS) out[k] = Math.floor(rand() * (k === "dress" || k === "crown" || k === "face" ? LOOK_LIMITS[k] - 1 : LOOK_LIMITS[k]))
   return out
 }
 
@@ -175,7 +175,9 @@ export const lookOf = (nick: string) => {
 }
 
 // Las partes en un solo número para el shader (avDigit lo desarma)
-const lookCode = (l: Look) => l.hair + 8 * l.dress + 64 * l.wings + 512 * l.crown + 4096 * l.tail + 8192 * l.body + 65536 * (l.hand ?? 0) + 524288 * (l.face ?? 0)
+// Pelo y cabeza con 4 bits (hasta 16 opciones), lo demás con 3 (la cola, 1). Cabe entero en un float (< 2^24)
+const lookCode = (l: Look) =>
+  l.hair + 16 * l.dress + 128 * l.wings + 1024 * l.crown + 16384 * l.tail + 32768 * l.body + 262144 * (l.hand ?? 0) + 2097152 * (l.face ?? 0)
 
 export type Avatar = {
   pos: V3 // los pies (en el piso, aunque flote)
@@ -205,7 +207,7 @@ uniform vec4 uAvB[MAX_AV]; // x agachado, y sentado (0..1), z el gesto (3 saluda
 uniform vec4 uAvSun; // el sol fijo de la escena (xyz), si lo tiene (w = 1)
 // Material: AV_MAT + número de avatar + parte / 20
 // partes: 0 piel, 1 ropa, 2 pelo, 3 alas, 4 brillo (aureola, llamas), 5 cuernos y cola, 6 blanco, 7 rojo,
-// 8 astas, 9 hoja, 10 el borde y las vetas encendidas de las alas
+// 8 astas, 9 hoja, 10 el borde y las vetas encendidas de las alas, 11 sombrero vueltiao, 12 máscara de conejo
 
 // Un dígito del código de partes (con medio de margen: la división en la GPU no es exacta)
 float avDigit(float code, float base, float n) {
@@ -225,9 +227,9 @@ float avHover(float dress, float seed) { return dress > 1.5 && dress < 2.5 ? 0.3
 // La esfera que envuelve a cada avatar: x la altura del centro sobre los pies, y el radio. Con alas llega más lejos
 // (medido: 1.05 m a cada lado, 0.68 m atrás y 1.98 m de alto); si flota, sube con él
 vec2 avBound(vec4 a) {
-  float w = avDigit(a.z, 64.0, 8.0);
+  float w = avDigit(a.z, 128.0, 8.0);
   float big = step(0.5, w) * step(w, 6.5); // la 7 (bufanda) no es un ala
-  return vec2(mix(1.05, 1.2, big) + avHover(avDigit(a.z, 8.0, 8.0), a.w), mix(1.3, 1.45, big));
+  return vec2(mix(1.05, 1.2, big) + avHover(avDigit(a.z, 16.0, 8.0), a.w), mix(1.3, 1.45, big));
 }
 
 // Dónde entra y sale el rayo de las esferas que envuelven a los avatares (t0, t1; t1 < t0 si no toca
@@ -261,7 +263,7 @@ vec4 avatarGround(vec3 p) {
     float r2 = dot(d.xz, d.xz);
     if (r2 > 0.81 || abs(d.y) > 0.4) continue;
     float rr = sqrt(r2);
-    float lift = avHover(avDigit(uAvA[i].z, 8.0, 8.0), uAvA[i].w);
+    float lift = avHover(avDigit(uAvA[i].z, 16.0, 8.0), uAvA[i].w);
     float shade = (1.0 - smoothstep(0.08, 0.42 + lift * 0.5, rr)) * (1.0 - smoothstep(0.0, 0.35, abs(d.y)));
     g.w *= 1.0 - shade * (0.55 - lift * 0.8);
     float x = (rr - 0.42) / 0.045;
@@ -334,7 +336,7 @@ float avLift(vec4 a, vec4 b) {
 // respirar y la cabeza que mira. La usan la figura y la cara pintada (avatarShade); los ojos, avUnpose:
 // con una sola cuenta la cara no se despega de la cabeza al caminar o bailar
 vec3 avPose(vec3 q, vec4 a, vec4 b) {
-  float dress = avDigit(a.z, 8.0, 8.0);
+  float dress = avDigit(a.z, 16.0, 8.0);
   float ghost = avIs(dress, 2.0); // el espectro no camina: flota
   float w = (1.0 - ghost) * min(a.y, 1.0);
   float run = (1.0 - ghost) * clamp(a.y - 1.0, 0.0, 1.0);
@@ -356,7 +358,7 @@ vec3 avPose(vec3 q, vec4 a, vec4 b) {
 }
 // Al revés, para un punto de la cabeza (ahí lo que depende de la altura ya pesa entero)
 vec3 avUnpose(vec3 e, vec4 a, vec4 b) {
-  float dress = avDigit(a.z, 8.0, 8.0);
+  float dress = avDigit(a.z, 16.0, 8.0);
   float ghost = avIs(dress, 2.0);
   float w = (1.0 - ghost) * min(a.y, 1.0);
   float run = (1.0 - ghost) * clamp(a.y - 1.0, 0.0, 1.0);
@@ -381,14 +383,14 @@ vec3 avUnpose(vec3 e, vec4 a, vec4 b) {
 // de armadura y detalles que brillan en color puro a través de la niebla
 vec2 avatarSdf(vec3 q, vec4 a, vec4 b) {
   float code = a.z;
-  float hair = avDigit(code, 1.0, 8.0);
-  float dress = avDigit(code, 8.0, 8.0);
-  float wings = avDigit(code, 64.0, 8.0);
-  float crown = avDigit(code, 512.0, 8.0);
-  float tail = avDigit(code, 4096.0, 2.0);
-  float body = avDigit(code, 8192.0, 8.0) / 4.0; // la complexión, de fina (0) a ancha (1): las medidas se mezclan con ella
-  float item = avDigit(code, 65536.0, 8.0); // lo que lleva en la mano derecha (ver LOOK_PARTS.hand)
-  float face = avDigit(code, 524288.0, 4.0); // la máscara (y las hojas en los hombros)
+  float hair = avDigit(code, 1.0, 16.0);
+  float dress = avDigit(code, 16.0, 8.0);
+  float wings = avDigit(code, 128.0, 8.0);
+  float crown = avDigit(code, 1024.0, 16.0);
+  float tail = avDigit(code, 16384.0, 2.0);
+  float body = avDigit(code, 32768.0, 8.0) / 4.0; // la complexión, de fina (0) a ancha (1): las medidas se mezclan con ella
+  float item = avDigit(code, 262144.0, 8.0); // lo que lleva en la mano derecha (ver LOOK_PARTS.hand)
+  float face = avDigit(code, 2097152.0, 4.0); // la máscara (y las hojas en los hombros)
   float ghost = avIs(dress, 2.0); // el espectro no camina: flota y se deshace en bruma
   float pants = avIs(dress, 3.0);
   float skirt = avIs(dress, 4.0);
@@ -573,16 +575,29 @@ vec2 avatarSdf(vec3 q, vec4 a, vec4 b) {
     vec3 bq = vec3(q.x, q.y, 0.075 + (q.z - 0.075) * 2.2);
     float back = avTaper(bq, vec3(0.0, 1.5, 0.075), vec3(0.0, 1.03, 0.075), 0.095, 0.035) * 0.45 + sin(q.x * 70.0) * 0.003 + (1.0 - isLong) * 10.0;
     // Corto (y la nuca de las coletas), moño
-    back = min(back, sdEllipsoid(q - vec3(0.0, 1.51, 0.05), vec3(0.098, 0.083, 0.068)) + (1.0 - avIs(hair, 1.0) - isTails) * 10.0);
+    back = min(back, sdEllipsoid(q - vec3(0.0, 1.51, 0.05), vec3(0.098, 0.083, 0.068)) + (1.0 - avIs(hair, 1.0) - isTails - avIs(hair, 8.0)) * 10.0);
     back = min(back, length(q - vec3(0.0, 1.73, 0.07)) - 0.06 + (1.0 - isBun) * 10.0);
     // Melena hasta los hombros, ondulada y en capas, que enmarca la cara (como Giorgy Armani)
     float mane = sdEllipsoid(q - vec3(0.0, 1.45, 0.035), vec3(0.128, 0.2, 0.105));
     mane += sin(q.y * 45.0 + atan(q.z, q.x) * 6.0) * 0.006;
     back = min(back, max(mane, 1.27 - q.y) + (1.0 - isMane) * 10.0);
+    // Rizos con volumen hasta los hombros y afro redondo: bultos de rulos encima (la cara queda al aire)
+    float isCurls = avIs(hair, 6.0);
+    float isAfro = avIs(hair, 7.0);
+    float isBraids = avIs(hair, 8.0);
+    float bump = sin(q.x * 70.0) * sin(q.y * 70.0) * sin(q.z * 70.0) * 0.006;
+    back = min(back, max(sdEllipsoid(q - vec3(0.0, 1.47, 0.04), vec3(0.145, 0.2, 0.115)) + bump, 1.3 - q.y) * 0.75 + (1.0 - isCurls) * 10.0);
+    back = min(back, (length(q - vec3(0.0, 1.655, 0.075)) - 0.165 + bump * 1.5) * 0.75 + (1.0 - isAfro) * 10.0);
     hd = avSmin(hd, back, 0.04);
     // Mechones adelante de los hombros (largo) y coletas onduladas a los costados (como Kardashian 666)
     hd = min(hd, avTaper(m, vec3(0.088, 1.58, -0.03), vec3(0.1, 1.22, -0.03), 0.026, 0.01) + (1.0 - isLong) * 10.0);
     hd = min(hd, avTaper(m - vec3(sin(m.y * 40.0) * 0.008, 0.0, 0.0), vec3(0.1, 1.56, 0.04), vec3(0.15 + sin(uTime * 2.0 + a.w) * 0.01, 1.3, 0.06), 0.04, 0.012) + (1.0 - isTails) * 10.0);
+    // Trenzas: dos, adelante de los hombros, con los nudos marcados y un amarre en la punta
+    float plait = avTaper(m, vec3(0.09, 1.55, -0.01), vec3(0.105, 1.12, -0.07), 0.03, 0.022) - 0.007 * abs(sin(m.y * 55.0));
+    plait = min(plait, length(m - vec3(0.106, 1.1, -0.072)) - 0.026);
+    hd = min(hd, plait * 0.9 + (1.0 - isBraids) * 10.0);
+    // Rapado: solo un casquete pegado a la cabeza, sin flequillo, con la línea del pelo más baja atrás
+    hd = mix(hd, max(sdEllipsoid(q - vec3(0.0, 1.57, 0.005), vec3(0.1, 0.112, 0.105)), 1.57 - 0.7 * q.z - q.y), avIs(hair, 9.0));
     // Velo: tela de la ropa que cae de la cabeza a los hombros, abierta en la cara
     float veil = max(sdEllipsoid(q - vec3(0.0, 1.45, 0.03), vec3(0.2, 0.33, 0.2)), -sdEllipsoid(q - vec3(0.0, 1.5, -0.12), vec3(0.085, 0.14, 0.12)));
     cloth = min(cloth, max(veil, 1.1 - q.y) + (1.0 - isVeil) * 10.0);
@@ -597,7 +612,7 @@ vec2 avatarSdf(vec3 q, vec4 a, vec4 b) {
     // La máscara de hockey: una cáscara delante de la cara (las hojas, los ojos y los agujeros se pintan en
     // avatarShade). Con la 2, matas de hojas en los hombros
     float mask = max(abs(sdEllipsoid(q - vec3(0.0, 1.56, 0.0), vec3(0.11, 0.142, 0.126))) - 0.006, q.z + 0.02);
-    avU(r, mask + (1.0 - step(0.5, face)) * 10.0, 6.0);
+    avU(r, mask + (1.0 - avIs(face, 1.0) - avIs(face, 2.0)) * 10.0, 6.0);
     vec3 lc = m - sh - vec3(0.025, 0.035, 0.0);
     float la = atan(lc.z, lc.x) * 6.0;
     float lb = atan(lc.y, length(lc.xz)) * 5.0;
@@ -638,6 +653,18 @@ vec2 avatarSdf(vec3 q, vec4 a, vec4 b) {
     vec3 e1 = vec3(0.045, 1.17, -0.11);
     avU(r, avTaper(q, vec3(0.035, 1.37, -0.07), e1, 0.028, 0.024) + scarfOff, 7.0);
     avU(r, avTaper(q, e1, e1 + vec3(0.002, -0.05, -0.003), 0.025, 0.025) + scarfOff, 6.0);
+
+    // El sombrero vueltiao: copa redonda y ala ancha que cae un poco hacia el borde (las franjas, en avatarShade)
+    vec3 vq = q - vec3(0.0, 1.69, 0.02);
+    float vr = length(vq.xz);
+    float vh = max(vr - 0.25, abs(vq.y + 0.18 * vr * vr) - 0.011) * 0.8;
+    vh = min(vh, max(sdEllipsoid(vq, vec3(0.108, 0.12, 0.112)), -vq.y));
+    avU(r, vh + (1.0 - avIs(crown, 8.0)) * 10.0, 11.0);
+    // La máscara de conejo: toda la cabeza, con hocico y dos orejas largas y planas (ojos, nariz y dientes, en avatarShade)
+    float rabbit = sdEllipsoid(q - vec3(0.0, 1.575, -0.005), vec3(0.118, 0.135, 0.122));
+    rabbit = avSmin(rabbit, sdEllipsoid(q - vec3(0.0, 1.515, -0.1), vec3(0.068, 0.05, 0.05)), 0.03);
+    rabbit = avSmin(rabbit, avTaper(vec3(m.x, m.y, m.z * 2.2), vec3(0.055, 1.66, 0.0), vec3(0.1, 1.93, 0.066), 0.028, 0.018) * 0.45, 0.02);
+    avU(r, rabbit + (1.0 - avIs(face, 3.0)) * 10.0, 12.0);
 
     // Cola de demonio con punta
     float sw = sin(uTime * 2.3 + a.w) * 0.08;
@@ -853,14 +880,14 @@ vec3 avatarShade(vec3 p, vec3 n, vec3 rd, float m, float cell) {
   float code = A.z;
   float footY = P.y;
   if (part > 3.5 && part < 4.5) return G.rgb * 1.6;
-  if (part > 9.5) return mix(G.rgb, vec3(1.0), 0.25) * 1.1;
+  if (part > 9.5 && part < 10.5) return mix(G.rgb, vec3(1.0), 0.25) * 1.1;
   vec3 base = vec3(C.w, H.w, G.w); // piel
   if (part > 0.5) base = C.rgb;
   // El pelo en dos tonos, como los modelos: las puntas toman el color del brillo
   if (part > 1.5) base = mix(H.rgb, G.rgb, 0.75 * smoothstep(1.5, 1.08, p.y - footY));
   // Alas: las de plumas claras y teñidas del brillo (como las de MU); las de murciélago, oscuras
   if (part > 2.5) {
-    float wt = avDigit(code, 64.0, 8.0);
+    float wt = avDigit(code, 128.0, 8.0);
     base = mix(mix(C.rgb, vec3(1.0), 0.45), G.rgb, 0.35); // plumas: claras, teñidas del brillo
     if (abs(wt - 2.0) < 0.5 || abs(wt - 5.0) < 0.5) base = C.rgb * 0.3 + vec3(0.06, 0.0, 0.02); // dragón, espinas: oscuras
     if (abs(wt - 3.0) < 0.5) base = mix(G.rgb, vec3(1.0), 0.3) * 0.8; // de luz
@@ -871,13 +898,14 @@ vec3 avatarShade(vec3 p, vec3 n, vec3 rd, float m, float cell) {
   if (part > 6.5) base = vec3(0.85, 0.07, 0.09); // rojo navidad
   if (part > 7.5) base = vec3(0.45, 0.29, 0.16); // astas
   if (part > 8.5) base = vec3(0.12, 0.42, 0.15); // la hoja de la hallaca
+  if (part > 10.5) base = vec3(0.93, 0.9, 0.82); // sombrero y conejo: crudo, no blanco puro
 
   // El punto en el cuerpo (pies en el origen, el frente hacia -z), en la misma pose que la figura (avPose)
   vec3 d = p - P.xyz;
   float yc = cos(P.w);
   float ys = sin(P.w);
   vec3 lq = vec3(d.x * yc - d.z * ys, d.y, d.x * ys + d.z * yc);
-  float dress = avDigit(code, 8.0, 8.0);
+  float dress = avDigit(code, 16.0, 8.0);
   float ghost = avIs(dress, 2.0);
   lq = avPose(lq, A, B);
   vec2 f = vec2(abs(lq.x), lq.y);
@@ -909,7 +937,7 @@ vec3 avatarShade(vec3 p, vec3 n, vec3 rd, float m, float cell) {
     base *= mix(1.0, (0.55 + 0.45 * fan) * (0.7 + 0.3 * fract(length(w) * 3.3)), 1.0 - smoothstep(0.04, 0.09, cell));
   }
   // La máscara: hojas de marihuana en la frente y los cachetes, los ojos rasgados y seis agujeros
-  if (part > 5.5 && part < 6.5 && avDigit(code, 524288.0, 4.0) > 0.5 && lq.y > 1.42 && lq.z < -0.04) {
+  if (part > 5.5 && part < 6.5 && abs(avDigit(code, 2097152.0, 4.0) - 1.5) < 1.0 && lq.y > 1.42 && lq.z < -0.04) {
     float ink = 0.0;
     for (int k = 0; k < 3; k++) {
       if (k >= uLoops) break;
@@ -925,8 +953,26 @@ vec3 avatarShade(vec3 p, vec3 n, vec3 rd, float m, float cell) {
     ink = max(ink, step(length(hole), 0.0042) * step(lq.y, 1.504) * step(1.46, lq.y));
     base = mix(vec3(0.92, 0.9, 0.84), vec3(0.06, 0.06, 0.05), ink);
   }
+  // El sombrero vueltiao: franjas negras que dan la vuelta, en zigzag, por el ala y subiendo por la copa.
+  // De lejos, más finas que una letra, se funden en un gris
+  if (part > 10.5 && part < 11.5) {
+    vec3 vq = lq - vec3(0.0, 1.69, 0.02);
+    float band = fract((length(vq.xz) + max(vq.y, 0.0) * 1.5) * 28.0 + 0.15 * abs(sin(atan(vq.z, vq.x) * 12.0)));
+    base = mix(base, vec3(0.05, 0.04, 0.04), mix(step(0.5, band), 0.45, smoothstep(0.012, 0.035, cell)));
+  }
+  // La máscara de conejo: ojos grandes y negros con un brillo, nariz y boca, los dientes y el rosado de las orejas
+  if (part > 11.5) {
+    float eye = length((f - vec2(0.05, 1.585)) / vec2(0.024, 0.018));
+    float ink = step(eye, 1.0) * (1.0 - step(length(f - vec2(0.044, 1.591)), 0.005));
+    ink = max(ink, step(length((lq.xy - vec2(0.0, 1.535)) / vec2(0.016, 0.01)), 1.0)); // la nariz
+    ink = max(ink, step(length((lq.xy - vec2(0.0, 1.507)) / vec2(0.024, 0.0045)), 1.0) * step(0.012, f.x)); // la boca, con los dientes al medio
+    ink *= step(lq.z, -0.04);
+    float ear = step(1.7, lq.y) * step(lq.z, 0.012) * step(abs(f.x - mix(0.055, 0.1, (lq.y - 1.66) / 0.27)), 0.01);
+    base = mix(base, vec3(0.95, 0.6, 0.65), ear * 0.7);
+    base = mix(base, vec3(0.05, 0.04, 0.04), ink);
+  }
   // El humo del porro (blanco como el papel en avatarSdf): gris, arriba de la brasa (el papel queda debajo de 1.36)
-  if (part > 5.5 && part < 6.5 && avIs(avDigit(code, 65536.0, 8.0), 5.0) > 0.5 && lq.y > 1.36 && f.x > 0.13) base = vec3(0.5, 0.5, 0.52);
+  if (part > 5.5 && part < 6.5 && avIs(avDigit(code, 262144.0, 8.0), 5.0) > 0.5 && lq.y > 1.36 && f.x > 0.13) base = vec3(0.5, 0.5, 0.52);
   // El pelo: mechones a lo largo y el aro de brillo del anime en la coronilla
   if (part > 1.5 && part < 2.5) {
     float strand = 0.5 + 0.5 * sin(atan(lq.x, lq.z) * 26.0 + sin(lq.y * 9.0) * 1.5);

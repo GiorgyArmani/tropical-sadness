@@ -158,7 +158,8 @@ test("limpieza de datos", () => {
   assert.equal(cleanLook({ ...ok, hand: 4 })?.hand, 4) // el farol de la orilla
   assert.equal(cleanLook({ ...ok, hand: 5, face: 2 })?.face, 2) // el porro y la máscara con hojas
   assert.equal(cleanLook({ ...ok, hand: 6 }), null)
-  assert.equal(cleanLook({ ...ok, face: 3 }), null)
+  assert.equal(cleanLook({ ...ok, face: 3 })?.face, 3) // la máscara de conejo
+  assert.equal(cleanLook({ ...ok, face: 4 }), null)
   assert.equal(cleanLook({ ...ok, wings: 8 }), null)
   assert.equal(cleanLook({ ...ok, body: 4 })?.body, 4) // complexión ancha
   assert.equal(cleanLook({ ...ok, body: 5 }), null)
