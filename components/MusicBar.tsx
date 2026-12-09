@@ -170,7 +170,7 @@ export default function MusicBar({ ref, silenced = false }: { ref?: Ref<RadioHan
       const t0 = performance.now()
       cancelAnimationFrame(raf)
       const step = (now: number) => {
-        const t = now - t0
+        const t = Math.max(now - t0, 0) // el tiempo del cuadro puede ser anterior a t0: negativo, el volumen pasaría de 1
         // Baja en 60 ms, se queda abajo y vuelve en el último tercio
         const back = Math.min(Math.max((t - ms * 0.6) / (ms * 0.4), 0), 1)
         duck.current = t < 60 ? 1 - (t / 60) * (1 - to) : to + (1 - to) * back

@@ -121,6 +121,41 @@ test("salas", async (t) => {
     for (const x of [a, b, c, d]) x.ws.close()
   })
 
+  await t.test("dos personas juegan dominó en la misma mesa del bodegón", async () => {
+    const a = await client()
+    const b = await client()
+    for (const [c, nick] of [[a, "ana"], [b, "beto"]]) {
+      c.send({ t: "hi", scene: "bodegon", nick })
+      await c.next((m) => m.t === "welcome")
+      c.send({ t: "p", x: 2, y: 0, z: -1, yaw: 0, walk: 0, pose: 0 })
+    }
+    a.send({ t: "dom", a: "sit", table: 9 }) // no existe: se descarta
+    a.send({ t: "dom", a: "sit", table: 0 })
+    const va = await a.next((m) => m.t === "dom" && m.view)
+    assert.equal(va.view.you, 0)
+    assert.equal(va.view.hand.mine.length, 7) // se reparte al sentarse el primero
+    b.send({ t: "dom", a: "sit", table: 0 })
+    const vb = await b.next((m) => m.t === "dom" && m.view?.seats[1] === "beto")
+    assert.deepEqual(vb.view.seats, ["ana", "beto", null, null])
+    assert.equal(vb.view.hand.all, null) // las fichas de los demás no se ven
+    assert.equal(new Set([...va.view.hand.mine, ...vb.view.hand.mine].map((t) => t.join())).size, 14)
+    // Quien tiene el turno juega una ficha que casa (la mesa está vacía o le toca al bot): a los dos les llega la jugada
+    const g = vb.view.hand
+    const who = g.turn === 0 ? a : g.turn === 1 ? b : null
+    if (who && !g.line.length) {
+      const mine = g.turn === 0 ? va.view.hand.mine : g.mine
+      who.send({ t: "dom", a: "play", tile: mine[0], side: 1 })
+      const seen = await (who === a ? b : a).next((m) => m.t === "dom" && m.view.hand.line.length === 1)
+      assert.deepEqual(seen.view.hand.last.tile, mine[0])
+    } else await b.next((m) => m.t === "dom" && m.view.hand.line.length >= 1) // jugó un bot
+    // Al irse uno, su puesto queda para un bot y al otro le llega la mesa sin él
+    b.ws.close()
+    await a.next((m) => m.t === "dom" && m.view.seats[1] === null)
+    a.send({ t: "dom", a: "stand" })
+    await a.next((m) => m.t === "dom" && m.table === null)
+    a.ws.close()
+  })
+
   await t.test("una sala llena abre otra", async () => {
     const clients = []
     const rooms = []
@@ -157,7 +192,8 @@ test("limpieza de datos", () => {
   assert.equal(cleanLook({ ...ok, hand: 1 })?.hand, 1) // con la hallaca en la mano
   assert.equal(cleanLook({ ...ok, hand: 4 })?.hand, 4) // el farol de la orilla
   assert.equal(cleanLook({ ...ok, hand: 5, face: 2 })?.face, 2) // el porro y la máscara con hojas
-  assert.equal(cleanLook({ ...ok, hand: 6 }), null)
+  assert.equal(cleanLook({ ...ok, hand: 6 })?.hand, 6) // la cerveza del bodegón
+  assert.equal(cleanLook({ ...ok, hand: 7 }), null)
   assert.equal(cleanLook({ ...ok, face: 3 })?.face, 3) // la máscara de conejo
   assert.equal(cleanLook({ ...ok, face: 4 }), null)
   assert.equal(cleanLook({ ...ok, wings: 8 }), null)

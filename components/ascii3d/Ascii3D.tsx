@@ -25,6 +25,7 @@ import { SAY_EVENT, SAY_MAX, drawBubble, sayAlpha, sayLife, type Said } from "./
 import { createRoomLink } from "./net"
 import { PLAY_LOOP_EVENT, SHARE_LOOP_EVENT, type Loop } from "../sampler/shared"
 import { HALLACA_EVENT, HALLACA_MAKE_EVENT, unlockFeat } from "../useVisited"
+import { DOMINO_SEND_EVENT, type DomSend } from "../domino/store"
 import { useLang } from "../lang"
 import { createShaderCache, fullscreenTriangle } from "./engine/shader"
 import { AVATAR_PASS, buildAvatarShader, buildShader } from "./world"
@@ -94,7 +95,7 @@ type Props = {
   onNear?: (door: NearDoor | null) => void
   onEnter?: (kind: number, from: Entry) => void // se cruzó una puerta del pasillo
   onLeave?: () => void // se llegó al final de una escena que sale (la puerta de arriba de la escalera)
-  onAction?: () => void // se tocó el botón de la cosa que se usa en la escena (camera.action)
+  onAction?: (machine?: string) => void // se tocó el botón de la cosa que se usa en la escena (camera.action, o el id de camera.machines)
   onNote?: (scene: string) => void // se leyó la nota escondida de la sala (notes.ts)
   nick?: string // con qué nombre se entra a las salas en vivo (sin nick no se conecta)
   look?: Look | null // el avatar que se armó (sin él, los demás ven uno al azar según el nick)
@@ -182,6 +183,8 @@ export default function Ascii3D({
   const doorBtnRef = useRef<HTMLButtonElement>(null) // "abrir puerta", que el motor pone encima de la puerta
   const exitBtnRef = useRef<HTMLButtonElement>(null) // "volver al pasillo", sobre la puerta de cada escena
   const actionBtnRef = useRef<HTMLButtonElement>(null) // "tocar el sampler", sobre lo que se usa (camera.action)
+  const machineRef = useRef<{ id: string; label: string; en: string } | null>(null) // la máquina más cercana (camera.machines)
+  const actionTextRef = useRef<HTMLSpanElement>(null)
   const eatBtnRef = useRef<HTMLButtonElement>(null) // "echar a la olla" o "comer hallaca", sobre la olla de la navidad (camera.cook)
   const eatRef = useRef<() => void>(() => {})
   const noteBtnRef = useRef<HTMLButtonElement>(null) // "leer nota", sobre la nota escondida de la sala (notes.ts)
@@ -455,6 +458,7 @@ export default function Ascii3D({
     }
     const onShareLoop = (e: Event) => link?.shareLoop((e as CustomEvent<Loop>).detail)
     const onPlayLoop = (e: Event) => link?.play((e as CustomEvent<string | null>).detail)
+    const onDomino = (e: Event) => link?.domino((e as CustomEvent<DomSend>).detail) // una jugada en las mesas del bodegón
     // Una hallaca terminada: se cuenta en la mesa de la sala (sin sala, solo acá) y te la llevas en la mano
     // hasta la olla de la fogata. Ahí la echas a hervir (con guiso crudo tarda el doble); cuando está lista
     // suena y se come de cerca
@@ -1068,6 +1072,20 @@ export default function Ascii3D({
         const d = sub(act.at, here)
         if (Math.hypot(d[0], d[1], d[2]) <= act.near) actAt = act.at
       }
+      // Con varias máquinas (el arcade), el botón va sobre la más cercana y dice cuál es
+      if (cam.machines && phase.kind === "none" && !exited) {
+        let best = Infinity
+        let near: (typeof cam.machines)[number] | null = null
+        for (const m of cam.machines) {
+          const d = sub(m.at, here)
+          const len = Math.hypot(d[0], d[1], d[2])
+          if (len <= m.near && len < best) [best, near] = [len, m]
+        }
+        actAt = near?.at ?? null
+        const label = near && tr(near.label, near.en)
+        if (label && actionTextRef.current && actionTextRef.current.textContent !== label) actionTextRef.current.textContent = label
+        machineRef.current = near
+      }
       actionShown = pin(actionBtnRef.current, actAt, actionShown)
       // La hallaca en la olla: avisa una vez cuando está lista; de cerca de la olla, el botón para comerla
       if (pot?.stage === "boil" && performance.now() >= pot.readyAt) {
@@ -1452,7 +1470,7 @@ export default function Ascii3D({
         if (cam.doors) openReq.current = true
         else if (k === "e" && noteShown) calls.current.onNote?.(sceneRef.current.id)
         else if (cam.cook && k === "e" && eatShown) eatRef.current() // de cerca de la olla: se echa la hallaca que se lleva, o se come la que está lista
-        else if (cam.action && k === "e" && actionShown) calls.current.onAction?.() // de cerca, se usa
+        else if ((cam.action || cam.machines) && k === "e" && actionShown) calls.current.onAction?.(machineRef.current?.id) // de cerca, se usa
         else if (cam.exitDoor && k === "e" && exitShown) calls.current.onLeave?.() // solo frente a la puerta
       }
     }
@@ -1473,6 +1491,7 @@ export default function Ascii3D({
     window.addEventListener("blur", onBlur)
     window.addEventListener(SAY_EVENT, onSay)
     window.addEventListener(SHARE_LOOP_EVENT, onShareLoop)
+    window.addEventListener(DOMINO_SEND_EVENT, onDomino)
     window.addEventListener(PLAY_LOOP_EVENT, onPlayLoop)
     window.addEventListener(HALLACA_EVENT, onHallaca)
     window.addEventListener(HALLACA_MAKE_EVENT, onMake)
@@ -1492,6 +1511,7 @@ export default function Ascii3D({
       window.removeEventListener("blur", onBlur)
       window.removeEventListener(SAY_EVENT, onSay)
       window.removeEventListener(SHARE_LOOP_EVENT, onShareLoop)
+      window.removeEventListener(DOMINO_SEND_EVENT, onDomino)
       window.removeEventListener(PLAY_LOOP_EVENT, onPlayLoop)
       window.removeEventListener(HALLACA_EVENT, onHallaca)
       window.removeEventListener(HALLACA_MAKE_EVENT, onMake)
@@ -1565,11 +1585,11 @@ export default function Ascii3D({
       <button
         ref={actionBtnRef}
         type="button"
-        onClick={() => calls.current.onAction?.()}
+        onClick={() => calls.current.onAction?.(machineRef.current?.id)}
         style={{ position: "absolute", left: 0, top: 0, visibility: "hidden" }}
         className="ts-px-btn ts-px-btn--primary ts-os pointer-events-auto z-20 h-7 gap-1.5 px-2.5 lowercase will-change-transform"
       >
-        {(en ? scene.en.action : scene.camera.action?.label) ?? t("usar", "use")}
+        <span ref={actionTextRef}>{(en ? scene.en.action : scene.camera.action?.label) ?? t("usar", "use")}</span>
       </button>
       <button
         ref={eatBtnRef}

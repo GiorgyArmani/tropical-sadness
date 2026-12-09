@@ -82,6 +82,9 @@ export type Scene3D = {
     // aparece un botón con label encima de at; tocarlo (o la E) llama a onAction
     // view: mientras se usa (la hallaca), se para en at (x, z) mirando look en primera persona, con fov si se da
     action?: { at: [number, number, number]; near: number; label: string; view?: { at: [number, number]; look: [number, number, number]; fov?: number } }
+    // Varias cosas que se usan (las máquinas del arcade): el botón aparece sobre la más cercana a menos de near
+    // metros, con su label (en, en inglés), y onAction recibe su id
+    machines?: { id: string; at: [number, number, number]; near: number; label: string; en: string }[]
     // La olla de la navidad: la hallaca que uno puso a hervir se come de cerca cuando está lista (Ascii3D)
     cook?: { at: [number, number, number]; near: number }
     yawRange?: [number, number]

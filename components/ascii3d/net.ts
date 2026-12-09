@@ -9,6 +9,7 @@ import { STRIDE, cleanLook, lookOf, type Avatar, type Look } from "./engine/avat
 import type { V3 } from "./engine/camera"
 import { SAY_MAX, type Said } from "./bubbles"
 import { addRoomLoop, cleanLoop, setOnAir, setRoomLoops, type Loop, type OnAir, type RoomLoop } from "../sampler/shared"
+import { setDominoOnline, setDominoView, type DomSend } from "../domino/store"
 
 const SEND_MS = 200
 const FOLLOW = 10 // qué tan rápido el avatar alcanza la última posición recibida (por segundo)
@@ -42,6 +43,7 @@ export const createRoomLink = (url: string) => {
     others.clear()
     hallacas = 0
     setRoomLoops(false) // los loops compartidos son de cada sala: llegan con la bienvenida
+    setDominoOnline(false) // las mesas de dominó también: se puede jugar cuando llega la bienvenida
   }
   // Lo que suena en los parlantes de la sala: qué loop y quién lo puso
   const onAirOf = (v: { key?: unknown; nick?: unknown } | null | undefined): OnAir =>
@@ -78,6 +80,7 @@ export const createRoomLink = (url: string) => {
       others.clear()
       for (const p of m.players ?? []) upsert(p)
       hallacas = typeof m.hallacas === "number" ? m.hallacas : 0
+      setDominoOnline(true)
       setRoomLoops(true, (Array.isArray(m.loops) ? m.loops : []).map(sharedOf).filter((l: RoomLoop | null): l is RoomLoop => !!l), onAirOf(m.playing))
     } else if (m.t === "join") upsert(m)
     else if (m.t === "leave") others.delete(m.id)
@@ -97,6 +100,8 @@ export const createRoomLink = (url: string) => {
     } else if (m.t === "loop") {
       const l = sharedOf(m)
       if (l) addRoomLoop(l)
+    } else if (m.t === "dom") {
+      setDominoView(m) // la mesa de dominó donde uno está sentado (components/domino)
     } else if (m.t === "say") {
       // Alguien de la sala escribió en el chat: se ve un rato sobre su avatar
       const o = others.get(m.id)
@@ -116,6 +121,7 @@ export const createRoomLink = (url: string) => {
       joined = ""
       others.clear()
       setRoomLoops(false)
+      setDominoOnline(false)
       if (closed || !scene || document.hidden) return
       clearTimeout(retryTimer)
       retryTimer = setTimeout(connect, RETRY_MS[Math.min(retry++, RETRY_MS.length - 1)])
@@ -129,6 +135,7 @@ export const createRoomLink = (url: string) => {
     joined = ""
     others.clear()
     setRoomLoops(false)
+    setDominoOnline(false)
     sock?.close()
   }
 
@@ -187,6 +194,10 @@ export const createRoomLink = (url: string) => {
     },
     // Cuántas hay en la mesa
     hallacas: () => hallacas,
+    // Una jugada en las mesas de dominó del bodegón
+    domino(m: DomSend) {
+      if (ws?.readyState === WebSocket.OPEN && joined) ws.send(JSON.stringify({ t: "dom", ...m }))
+    },
     // Pone un loop de la sala en los parlantes, para todos (null: los apaga)
     play(key: string | null) {
       if (ws?.readyState !== WebSocket.OPEN || !joined) return

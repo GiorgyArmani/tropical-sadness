@@ -130,6 +130,23 @@ const ART: Record<string, Art> = {
   . .  |=|#|#|  . .
  :.:.: |#|#|=| :.:.:
 .:.:.:.|#|#|#|.:.:.:.` },
+  // dos máquinas encendidas, frente a frente
+  arcade: { ink: "#e0d0ff", tint: { "#": "#b8ff3a", "*": "#ff6fc4", "~": "#7fd8ff" }, art: raw`
+ .------.    .------.
+ |*  * |    | ~ ~  |
+ | ## *|    |~  ~ ~|
+ |  #  |    | ~  ~ |
+ |o==o |    | o==o |
+ |     |    |      |
+ '-----'    '------'` },
+  // la mesa de dominó con sus frías, y la cava
+  bodegon: { ink: "#e8e0cc", tint: { i: "#ffb340", o: "#fff6d8", "#": "#9fd8ff" }, art: raw`
+  i   i         ______
+ _|___|_       |#i#i#|
+|[o][oo]|      |#i#i#|
+|_______|      |#i#i#|
+  |   |        |#####|
+  |   |        |_____|` },
   // las gradas de piedra frente a la pantalla grande
   anfiteatro: { ink: "#d6d0c4", tint: { "~": "#7fd8ff", o: "#ffffff", "*": "#ff6b6b" }, art: raw`
   .----------------.

@@ -71,6 +71,13 @@ export const NOTES: Record<string, Note> = {
     es: "tres pirámides y ninguna tiene puerta. de noche caben tantas estrellas que el cielo pesa. la arena borra las huellas en segundos, como si nadie hubiera caminado nunca por aquí.",
     en: "three pyramids and none of them has a door. at night there are so many stars the sky gets heavy. the sand erases footprints in seconds, as if nobody had ever walked here.",
   },
+  bodegon: {
+    at: [1.5, 0.5, -10.5],
+    hint: "junto a la mesa del fondo, donde está la partida.",
+    hintEn: "by the back table, where the game is.",
+    es: "la partida lleva años trancada y nadie se levanta de la mesa, aunque las sillas siempre están vacías. la cava nunca se queda sin frías. si oyes una ficha golpear la mesa, alguien acaba de pasar.",
+    en: "the game has been locked for years and nobody leaves the table, though the chairs are always empty. the fridge never runs out of cold ones. if you hear a tile slap the table, someone just passed.",
+  },
   valle: {
     at: [29.3, 0.7, -40],
     hint: "en la orilla derecha de la laguna, entre los frailejones.",

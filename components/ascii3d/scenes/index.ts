@@ -15,8 +15,10 @@ import { VALLEY } from "./valley"
 import { RANCHO } from "./rancho"
 import { TORRE } from "./torre"
 import { AMPHITHEATER } from "./amphitheater"
+import { ARCADE } from "./arcade"
+import { BODEGON } from "./bodegon"
 
 export type { LightCtx, Scene3D } from "./types"
 
 // El orden importa: la primera es la de entrada si la dirección no pide otra
-export const SCENES_3D = [HALLWAY, STAIRS, ISLAND, CEMETERY, FOG, SHORE, CREST_SCENE, STUDIO, XMAS, DESERT, VALLEY, RANCHO, TORRE, AMPHITHEATER]
+export const SCENES_3D = [HALLWAY, STAIRS, ISLAND, CEMETERY, FOG, SHORE, CREST_SCENE, STUDIO, XMAS, DESERT, VALLEY, RANCHO, TORRE, AMPHITHEATER, ARCADE, BODEGON]

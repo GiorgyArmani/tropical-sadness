@@ -37,7 +37,7 @@ export type Look = {
   cloth: number
   hairColor: number
   glow: number
-  hand?: number // lo que lleva en la mano (0 nada, 1 hallaca, 2 vela, 3 coco, 4 farol, 5 porro): la hallaca se hace en la navidad, lo demás se encuentra en su sala
+  hand?: number // lo que lleva en la mano (0 nada, 1 hallaca, 2 vela, 3 coco, 4 farol, 5 porro, 6 cerveza): la hallaca se hace en la navidad, la cerveza se saca de la cava del bodegón, lo demás se encuentra en su sala
   face?: number // en la cara (0 nada, 1 máscara de hockey con hojas pintadas, 2 la máscara y matas de hojas en los hombros, 3 máscara de conejo)
 }
 
@@ -48,7 +48,7 @@ export const LOOK_PARTS = {
   wings: ["sin alas", "plumas", "dragón", "de luz", "hada", "espinas", "capa", "bufanda"],
   crown: ["nada", "aureola", "cuernos", "caído", "cuernos finos", "orejas de elfo", "gorro navideño", "astas de reno", "sombrero vueltiao"], // el sombrero es regalo del inmail
   tail: ["sin cola", "cola"],
-  hand: ["nada", "hallaca", "vela", "coco", "farol", "porro"],
+  hand: ["nada", "hallaca", "vela", "coco", "farol", "porro", "cerveza"],
   face: ["nada", "máscara", "máscara y hojas", "conejo"], // el conejo es regalo del inmail
 } as const
 
@@ -462,9 +462,9 @@ vec2 avatarSdf(vec3 q, vec4 a, vec4 b) {
     float torch = avIs(item, 5.0) * step(side, 0.0) * (1.0 - clamp(wave + dance + cheer, 0.0, 1.0));
     elb = mix(elb, vec3(0.2, 1.06, -0.03), torch);
     wr = mix(wr, vec3(0.19, 1.28, -0.15), torch);
-    // Con lo demás (hallaca, vela, coco, farol) el codo se dobla y la mano lo lleva adelante, a la altura
+    // Con lo demás (hallaca, vela, coco, farol, cerveza) el codo se dobla y la mano lo lleva adelante, a la altura
     // de la cintura, sin mecerse al caminar: así se ve sostenido y no colgando del brazo estirado
-    float carry = clamp(avIs(item, 1.0) + avIs(item, 2.0) + avIs(item, 3.0) + avIs(item, 4.0), 0.0, 1.0) * step(side, 0.0) * (1.0 - clamp(wave + dance + cheer, 0.0, 1.0));
+    float carry = clamp(avIs(item, 1.0) + avIs(item, 2.0) + avIs(item, 3.0) + avIs(item, 4.0) + avIs(item, 6.0), 0.0, 1.0) * step(side, 0.0) * (1.0 - clamp(wave + dance + cheer, 0.0, 1.0));
     elb = mix(elb, vec3(0.2, 1.07, 0.02), carry);
     wr = mix(wr, vec3(0.19, 1.0, -0.2), carry);
     float arms = min(avTaper(m, sh, elb, mix(0.034, 0.04, body), mix(0.026, 0.031, body)), avTaper(m, elb, wr, mix(0.025, 0.03, body), mix(0.018, 0.022, body)));
@@ -490,6 +490,13 @@ vec2 avatarSdf(vec3 q, vec4 a, vec4 b) {
     frame = min(frame, sdCapsule(m, wr, wr + vec3(0.0, -0.085, -0.04), 0.01));
     avU(r, frame + fOff, 5.0);
     avU(r, length(fc) - 0.05 + fOff, 4.0);
+    // La cerveza del bodegón: botella marrón parada en el puño, con la etiqueta clara y el cuello fino. Más
+    // gruesa que una de verdad para que llene celdas del ASCII
+    float bOff = (1.0 - avIs(item, 6.0) * rh) * 10.0;
+    vec3 bc = m - wr - vec3(0.0, -0.03, -0.04);
+    avU(r, sdCapsule(bc, vec3(0.0, -0.1, 0.0), vec3(0.0, 0.08, 0.0), 0.036) + bOff, 8.0);
+    avU(r, sdCapsule(bc, vec3(0.0, 0.08, 0.0), vec3(0.0, 0.19, 0.0), 0.016) + bOff, 8.0);
+    avU(r, sdCapsule(bc, vec3(0.0, -0.05, 0.0), vec3(0.0, 0.0, 0.0), 0.039) + bOff, 6.0); // la etiqueta
     // El porro, como un cigarrillo entre los dedos: acostado, apuntando adelante y un poco arriba, el filtro
     // en la mano y la brasa en la punta; el humo sube ondulando. Algo más grueso que uno de verdad para que
     // llene celdas del ASCII

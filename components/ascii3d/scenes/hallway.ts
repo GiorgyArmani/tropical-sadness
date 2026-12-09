@@ -62,16 +62,18 @@ vec3 kindColor(float k) {
   if (k < 4.5) return vec3(1.0, 0.12, 0.08); // pasillo al nivel rojo
   if (k < 5.5) return vec3(0.45, 0.62, 1.0); // niebla: azul frío
   if (k < 6.5) return vec3(0.72, 0.42, 1.0); // orilla: violeta
-  if (k < 7.5) return vec3(0.55, 1.0, 0.35); // cresta: verde de montaña
+  if (k < 7.5) return vec3(0.75, 0.45, 1.0); // cresta: violeta de atardecer (el verde queda solo para el pasillo verde)
   if (k < 8.5) return vec3(1.0, 0.3, 0.7); // estudio: rosa de neón
   if (k < 9.5) return vec3(0.9, 0.95, 1.0); // navidad: blanco de nieve
   if (k < 10.5) return vec3(1.0, 0.62, 0.2); // desierto: arena al sol
-  if (k < 11.5) return vec3(0.35, 0.85, 0.75); // valle: verde de páramo
-  if (k < 12.5) return vec3(0.6, 0.78, 0.45); // rancho grande: concreto con musgo
+  if (k < 11.5) return vec3(0.3, 0.6, 1.0); // valle: azul de laguna
+  if (k < 12.5) return vec3(0.92, 0.93, 0.95); // rancho grande: blanco de concreto
   if (k < 13.5) return vec3(1.0, 0.55, 0.4); // torre de david: bloque rojo
   if (k < 14.5) return vec3(1.0, 0.8, 0.15); // pasillo al nivel amarillo
   if (k < 15.5) return vec3(0.3, 1.0, 0.35); // pasillo al nivel verde
-  return vec3(0.85, 0.9, 1.0); // anfiteatro: la luz fría de la pantalla
+  if (k < 16.5) return vec3(0.85, 0.9, 1.0); // anfiteatro: la luz fría de la pantalla
+  if (k < 17.5) return vec3(0.65, 0.3, 1.0) * (0.8 + 0.2 * step(0.5, fract(uTime * 1.5))); // arcade: violeta eléctrico que titila, como una máquina encendida
+  return vec3(1.0, 0.1, 0.75); // bodegón: magenta de letrero de neón (el ámbar se confundía con el pasillo amarillo)
 }
 // La luz de los tubos cambia con el nivel: amarillo, rojo de emergencia, verde enfermizo
 vec3 levelLight() {
@@ -311,16 +313,18 @@ const KIND_COLOR: V3[] = [
   [1.0, 0.12, 0.08], // pasillo al nivel rojo
   [0.45, 0.62, 1.0], // niebla
   [0.72, 0.42, 1.0], // orilla
-  [0.55, 1.0, 0.35], // cresta
+  [0.75, 0.45, 1.0], // cresta
   [1.0, 0.3, 0.7], // estudio
   [0.9, 0.95, 1.0], // navidad
   [1.0, 0.62, 0.2], // desierto
-  [0.35, 0.85, 0.75], // valle
-  [0.6, 0.78, 0.45], // rancho grande
+  [0.3, 0.6, 1.0], // valle
+  [0.92, 0.93, 0.95], // rancho grande
   [1.0, 0.55, 0.4], // torre de david
   [1.0, 0.8, 0.15], // pasillo al nivel amarillo
   [0.3, 1.0, 0.35], // pasillo al nivel verde
   [0.85, 0.9, 1.0], // anfiteatro
+  [0.65, 0.3, 1.0], // arcade
+  [1.0, 0.1, 0.75], // bodegón
 ]
 const SCARE_RED: V3 = [1.4, 0.1, 0.06] // pasada de 1: el rojo puro se ve oscuro, así la habitación se sigue leyendo
 const TUBE_GAP = 4 // un tubo cada 4 m (z = 4k), igual que el shader

@@ -65,6 +65,7 @@ const HAND_FROM: Record<number, { id: string; hint: string }> = {
   3: { id: "isla", hint: "en la isla caen cocos. encuéntrala." },
   4: { id: "orilla", hint: "un farol alumbra la orilla. encuéntrala." },
   5: { id: "rancho", hint: "algo humea en la neblina de rancho grande. encuéntralo." },
+  6: { id: "bodegon", hint: "en la cava del bodegón siempre hay frías. encuéntralo." },
 }
 const css = (c: readonly number[]) => `rgb(${c.map((v) => Math.round(v * 255)).join(",")})`
 

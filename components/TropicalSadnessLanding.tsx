@@ -32,6 +32,9 @@ import { STREAM_SOUND_EVENT, closeStream } from "./ascii3d/stream"
 import ConfirmLink from "./ConfirmLink"
 import ControlsHelp from "./ControlsHelp"
 import HallacaGame from "./HallacaGame"
+// Los juegos del arcade se bajan recién al jugar uno
+const ArcadeGame = dynamic(() => import("./arcade/ArcadeGame"), { ssr: false })
+const DominoGame = dynamic(() => import("./domino/DominoGame"), { ssr: false })
 import { setLang, useLang } from "./lang"
 
 // El sampler pesa (motor de audio y su interfaz): se baja recién al entrar al estudio
@@ -183,6 +186,9 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
   const [hallacaVisit, setHallacaVisit] = useState<number | null>(null)
   const hallacaOpen = mode === "3d" && placeId === "navidad" && hallacaVisit === place.visit
   const openHallaca = useCallback(() => setHallacaVisit(place.visit), [place.visit])
+  // El arcade y las mesas de dominó del bodegón: lo que se está jugando, en esa visita (con el juego abierto el 3D queda en pausa, como con el sampler)
+  const [arcadeGame, setArcadeGame] = useState<{ id: string; visit: number } | null>(null)
+  const playing = mode === "3d" && (placeId === "arcade" || placeId === "bodegon") && arcadeGame?.visit === place.visit ? arcadeGame.id : null
   // El stream del anfiteatro en grande y con sonido (la radio se calla mientras). Se abre en el anfiteatro y viaja
   // contigo: sigue abierta en las otras salas y en el 2D hasta que la cierras
   const [streamOpen, setStreamOpen] = useState(false)
@@ -426,8 +432,8 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
             {has3d && (
               <div className={mode === "3d" ? "absolute inset-0" : "hidden"}>
                 <Ascii3D
-                  active={powered && mode === "3d" && !samplerOpen && !avatarOpen}
-                  keepRoom={samplerOpen}
+                  active={powered && mode === "3d" && !samplerOpen && !avatarOpen && !playing}
+                  keepRoom={samplerOpen || !!playing}
                   nick={nick}
                   look={look}
                   scene={scene3d}
@@ -435,7 +441,17 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
                   visit={place.visit}
                   onEnter={onEnter}
                   onLeave={backToHall}
-                  onAction={placeId === "navidad" ? openHallaca : placeId === "anfiteatro" ? openStreamWin : openSampler}
+                  onAction={
+                    placeId === "navidad"
+                      ? openHallaca
+                      : placeId === "anfiteatro"
+                        ? openStreamWin
+                        : placeId === "arcade"
+                          ? (id) => id && setArcadeGame({ id, visit: place.visit })
+                          : placeId === "bodegon"
+                            ? (id) => (id === "cerveza" ? equip({ hand: 6 }) : id && setArcadeGame({ id, visit: place.visit })) // de la cava, una fría a la mano
+                          : openSampler
+                  }
                   onNote={onNote}
                   preload={SCENES_3D}
                   controlsClassName="bottom-3 left-3 items-start sm:inset-x-0 sm:bottom-4 sm:items-center"
@@ -466,6 +482,7 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
             <Inmail open={inboxOpen} onOpenChange={setInboxOpen} nick={nick} onGift={equip} />
 
             {powered && streamOpen && <StreamWindow onClose={() => setStreamOpen(false)} />}
+            {playing?.startsWith("domino") ? <DominoGame table={Number(playing.slice(6))} onClose={() => setArcadeGame(null)} /> : playing && <ArcadeGame game={playing} onClose={() => setArcadeGame(null)} />}
             {hallacaOpen && nick && <HallacaGame nick={nick} holding={look?.hand === 1} onEquip={equipHallaca} onClose={() => setHallacaVisit(null)} />}
             {/* La primera vez en la isla y la primera en el 3D, ya con nombre y el sistema encendido: cómo funciona cada uno */}
             {/* El "?" lo vuelve a abrir (cada pedido lo monta de nuevo, desde la primera página) */}

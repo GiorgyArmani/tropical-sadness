@@ -10,6 +10,11 @@
 //   cliente -> { t: "loop", loop }                                comparte un loop del sampler (ver cleanLoop)
 //   cliente -> { t: "hallaca" }                                   terminó una hallaca en la mesa de la navidad (se cuentan por sala)
 //   cliente -> { t: "play", key }                                 pone un loop compartido en los parlantes de la sala (null: los apaga)
+//   cliente -> { t: "dom", a: "sit", table }                      se sienta en una mesa de dominó del bodegón (0..TABLES-1)
+//   cliente -> { t: "dom", a: "stand" }                           se levanta (su puesto lo juega un bot)
+//   cliente -> { t: "dom", a: "start" }                           reparte la mano siguiente (cualquiera de la mesa)
+//   cliente -> { t: "dom", a: "play", tile: [a, b], side }        juega una ficha por una punta (0 izquierda, 1 derecha)
+//   cliente -> { t: "dom", a: "pass" }                            pasa (solo si no lleva)
 //   servidor -> { t: "welcome", id, room, players: [Player], loops: [Shared], playing }  al entrar: quiénes están, los loops y el que suena
 //   servidor -> { t: "join", ...Player } / { t: "leave", id }     alguien llegó o se fue
 //   servidor -> { t: "s", p: [[id, x, y, z, yaw, walk, pose], ...] } posiciones, TICK_MS, solo si cambiaron
@@ -17,6 +22,7 @@
 //   servidor -> { t: "loop", key, nick, loop }                    alguien compartió un loop (a todos, también a quien lo mandó)
 //   servidor -> { t: "hallaca", n, nick }                         alguien hizo una hallaca: ya van n en la mesa (a todos)
 //   servidor -> { t: "play", key, nick }                          lo que suena en los parlantes cambió (a todos)
+//   servidor -> { t: "dom", table, view }                         la mesa como la ve cada quien sentado (domino.js viewFor; table null: ya no está sentado)
 //   (walk: 0 quieto, 1 caminando, 2 corriendo; pose: 0 de pie, 1 agachado, 2 sentado, 3 saluda, 4 baila, 5 celebra,
 //    6 tocando el sampler)
 //
@@ -25,6 +31,7 @@
 import { createServer } from "node:http"
 import { pathToFileURL } from "node:url"
 import { WebSocketServer } from "ws"
+import { act, auto, humans, newTable, sit, stand, start as startHand, viewFor, waitFor } from "./domino.js"
 
 const PORT = Number(process.env.PORT) || 8080
 const ORIGINS = (process.env.ALLOWED_ORIGINS ?? "")
@@ -45,6 +52,8 @@ const LOOPS_KEPT = 6 // los últimos de cada sala, para quien llega después
 const PLAY_MS = 2000 // cambiar lo que suena en los parlantes, cada tanto como mucho
 const HALLACA_MS = 15000 // hacer una hallaca lleva sus pasos: más seguido que esto es trampa
 const HALLACAS_MAX = 99
+const TABLES = 3 // las mesas de dominó del bodegón (components/ascii3d/scenes/bodegon.ts)
+const DOM_SCENE = "bodegon"
 const MAX_PAYLOAD = 16 * 1024 // un loop lleno ocupa ~12 kB; lo demás es mucho menos
 
 // --- Validación: lo que llega del navegador no se cree ---
@@ -55,7 +64,7 @@ export const cleanNick = (v) => {
 }
 // El avatar: cada campo es el número de una opción del creador. Los topes son los de LOOK_LIMITS en
 // components/ascii3d/engine/avatars.ts (si se agrega una opción allá, hay que subirlo acá)
-const LOOK_LIMITS = { body: 5, hair: 10, dress: 6, wings: 8, crown: 9, tail: 2, hand: 6, face: 4, skin: 5, cloth: 6, hairColor: 7, glow: 6 }
+const LOOK_LIMITS = { body: 5, hair: 10, dress: 6, wings: 8, crown: 9, tail: 2, hand: 7, face: 4, skin: 5, cloth: 6, hairColor: 7, glow: 6 }
 export const cleanLook = (v) => {
   if (!v || typeof v !== "object") return null
   const out = {}
@@ -111,7 +120,7 @@ const roomFor = (scene) => {
     const key = `${scene}#${n}`
     const room = rooms.get(key)
     if (!room) {
-      const fresh = { key, n, players: new Map(), dirty: false, loops: [], playing: null, hallacas: 0 }
+      const fresh = { key, n, players: new Map(), dirty: false, loops: [], playing: null, hallacas: 0, tables: scene === DOM_SCENE ? Array.from({ length: TABLES }, newTable) : [] }
       rooms.set(key, fresh)
       return fresh
     }
@@ -128,9 +137,36 @@ const broadcast = (room, msg, except) => {
 }
 const publicOf = (p) => ({ id: p.id, nick: p.nick, look: p.look, ...(p.pos ?? {}) })
 
+// --- Las mesas de dominó: cada cambio se manda a quienes están sentados, cada uno con su vista; el bot del
+// turno (o el de quien se durmió) juega solo con un temporizador ---
+const domSend = (room, k) => {
+  const tb = room.tables[k]
+  tb.seats.forEach((s, seat) => {
+    const o = s && room.players.get(s.id)
+    if (o) send(o, { t: "dom", table: k, view: viewFor(tb, seat) })
+  })
+  clearTimeout(tb.timer)
+  const wait = humans(tb) ? waitFor(tb, Date.now()) : null
+  if (wait !== null)
+    tb.timer = setTimeout(() => {
+      if (auto(tb, Date.now())) domSend(room, k)
+    }, wait)
+}
+// Se levanta de la mesa donde esté (al irse de la sala, al cerrar o al sentarse en otra). Sin nadie, la mesa vuelve a cero
+const domStand = (p) => {
+  const room = p.room
+  room?.tables.forEach((tb, k) => {
+    if (stand(tb, p.id) < 0) return
+    if (humans(tb)) return domSend(room, k)
+    clearTimeout(tb.timer)
+    room.tables[k] = newTable()
+  })
+}
+
 const leave = (p) => {
   const room = p.room
   if (!room) return
+  domStand(p)
   room.players.delete(p.id)
   p.room = null
   if (room.players.size) broadcast(room, { t: "leave", id: p.id })
@@ -208,6 +244,28 @@ const onMessage = (p, raw) => {
     p.playAt = now
     p.room.playing = key ? { key, nick: p.nick } : null
     broadcast(p.room, { t: "play", key, nick: p.nick })
+  } else if (m.t === "dom" && p.room?.tables.length && p.pos) {
+    const room = p.room
+    if (m.a === "sit") {
+      if (!int(m.table, 0, TABLES - 1)) return
+      const tb = room.tables[m.table]
+      if (tb.seats.some((s) => s?.id === p.id)) return domSend(room, m.table)
+      domStand(p)
+      if (sit(tb, { id: p.id, nick: p.nick }) < 0) return send(p, { t: "dom", table: null, full: true })
+      if (!tb.hand) startHand(tb, now)
+      domSend(room, m.table)
+    } else if (m.a === "stand") {
+      domStand(p)
+      send(p, { t: "dom", table: null })
+    } else {
+      const k = room.tables.findIndex((tb) => tb.seats.some((s) => s?.id === p.id))
+      if (k < 0) return
+      const tb = room.tables[k]
+      const seat = tb.seats.findIndex((s) => s?.id === p.id)
+      const tile = Array.isArray(m.tile) && m.tile.length === 2 && m.tile.every((v) => int(v, 0, 6)) ? m.tile : null
+      const ok = m.a === "start" ? startHand(tb, now) : act(tb, seat, { a: m.a, tile, side: m.side }, now)
+      if (ok) domSend(room, k)
+    }
   }
 }
 
