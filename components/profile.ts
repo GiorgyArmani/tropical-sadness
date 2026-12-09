@@ -235,6 +235,15 @@ export const setPassword = async (password: string) => {
   return error ? fail(error.code) : "saved"
 }
 
+// Sale de la cuenta en este dispositivo (las otras sesiones siguen abiertas) y borra de acá lo que era de ella:
+// el avatar, el nombre y las salas (useSavedLook, useSavedNick, useVisited), para que en un equipo compartido no quede nada.
+// Quien llama recarga la página después, así todo arranca sin cuenta
+export const signOut = async () => {
+  const sb = await getClient()
+  if (sb) await sb.auth.signOut({ scope: "local" })
+  for (const k of ["ts-avatar", "ts-chat-nick", "ts-salas"]) localStorage.removeItem(k)
+}
+
 // Acepta o deja de recibir los correos de novedades. Devuelve si quedó guardado
 export const setPromo = async (promo: boolean) => {
   const sb = await getClient()

@@ -522,6 +522,24 @@ const ART = {
     ...kfrffffffffk.
     ...kkkkkkkkkkkk.
     ................`,
+  // el engranaje de los ajustes
+  gear: `
+    ................
+    ......kkkk......
+    ..kk..kssk..kk..
+    ..kskkksskkksk..
+    ..kssssssssssk..
+    ...ksssggsssk...
+    .kkssg....gsskk.
+    .ksssg....gsssk.
+    .ksssg....gsssk.
+    .kkssg....gsskk.
+    ...ksssggsssk...
+    ..kssssssssssk..
+    ..kskkksskkksk..
+    ..kk..kssk..kk..
+    ......kkkk......
+    ................`,
 } as const
 
 export type OsIconName = keyof typeof ART

@@ -12,7 +12,7 @@ import ItemIcon from "./ItemIcon"
 import OsIcon, { type OsIconName } from "./OsIcon"
 import PixelIcon from "./PixelIcon"
 import { useLang } from "./lang"
-import { ACCOUNT_STATUS, ACCOUNT_STATUS_EN, account, changeNick, sendReset, setPassword, setPromo, signIn, signUp } from "./profile"
+import { ACCOUNT_STATUS, ACCOUNT_STATUS_EN, account, changeNick, sendReset, setPassword, setPromo, signIn, signOut, signUp } from "./profile"
 import { AUTH_EVENT, HAS_SUPABASE } from "./supabase"
 import { NICK_LEN, cleanNick } from "./ChatRoom"
 import { LOOK_COLORS, LOOK_PARTS, LOOK_PRESETS, lookOf, presetLook, randomLook, type Look } from "./ascii3d/engine/avatars"
@@ -133,6 +133,13 @@ export default function AvatarCreator({
   const [promo, setPromoBox] = useState(false)
   const [status, setStatus] = useState<keyof typeof STATUS | null>(null)
   const [sent, setSent] = useState(false) // cuenta creada: falta confirmarla desde el correo
+  const [gear, setGear] = useState(false) // con cuenta, los ajustes (nombre, contraseña, correos) van detrás del engranaje
+  const logout = async () => {
+    if (status === "sending") return
+    setStatus("sending")
+    await signOut()
+    window.location.reload()
+  }
   useEffect(() => {
     const load = () =>
       void account().then((a) => {
@@ -362,6 +369,17 @@ export default function AvatarCreator({
                             `your avatar is saved in ${acct.email}. sign in with your email and password on another device and it'll be there.`,
                           )}
                     </p>
+                    <div className="flex gap-1">
+                      <button type="button" aria-expanded={gear} onClick={() => setGear((g) => !g)} className={`ts-px-btn h-7 gap-1.5 px-2 ${gear ? "ts-px-btn--on" : ""}`}>
+                        <OsIcon name="gear" />
+                        {t("ajustes", "settings")}
+                      </button>
+                      <button type="button" onClick={logout} disabled={status === "sending"} className="ts-px-btn ml-auto h-7 px-3">
+                        {t("cerrar sesión", "sign out")}
+                      </button>
+                    </div>
+                    {gear && (
+                    <>
                     <label className="flex items-center gap-2 leading-tight">
                       <input type="checkbox" checked={acct.promo} onChange={(e) => togglePromo(e.target.checked)} className="h-4 w-4 shrink-0 accent-[#8a2bb0]" />
                       {t("recibir novedades por correo", "get news by email")}
@@ -382,6 +400,8 @@ export default function AvatarCreator({
                         {t("cambiar", "change")}
                       </button>
                     </form>
+                    </>
+                    )}
                   </div>
                 ) : (
                   <form onSubmit={submit} className="grid gap-2">
@@ -449,8 +469,8 @@ export default function AvatarCreator({
                     )}
                   </form>
                 ))}
-              {/* El nombre, con o sin cuenta: si tiene dueño, el aviso sale arriba */}
-              {sel === "cuenta" && (
+              {/* El nombre, con o sin cuenta (con cuenta, entre los ajustes): si tiene dueño, el aviso sale arriba */}
+              {sel === "cuenta" && (!acct || gear) && (
                 <form onSubmit={rename} className="mt-2 flex gap-1">
                   <input
                     value={name}
