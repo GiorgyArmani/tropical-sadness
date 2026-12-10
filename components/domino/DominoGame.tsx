@@ -8,7 +8,7 @@
 // hasta la punta, o con el teclado: ← → elige ficha, enter la toma, ← → elige punta, enter la juega, esc la
 // suelta. Quien no lleva, pasa tocando la mesa (o con P). Mientras está abierta la radio baja para que se oiga
 // el golpe de las fichas, y el 3D queda en pausa (TropicalSadnessLanding)
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react"
+import { Fragment, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react"
 import { createPortal } from "react-dom"
 import OsIcon from "../OsIcon"
 import PixelIcon from "../PixelIcon"
@@ -384,6 +384,23 @@ export default function DominoGame({ table, onClose }: { table: number; onClose:
         <p aria-live="polite" className="min-h-[2.6em] leading-snug">
           {said} {turnSaid}
         </p>
+        {/* Al terminar la mano, la puntuación de cada pareja (con lo que se anotó en esta) */}
+        {g?.end && v && (
+          <div className="ts-inset grid grid-cols-[1fr_auto] gap-x-3 p-2 text-sm">
+            {[mine, 1 - mine].map((team) => (
+              <Fragment key={team}>
+                <span className={team === mine ? "ts-bold" : ""}>
+                  {name(team)} {t("y", "&")} {name(team + 2)}
+                </span>
+                <span className="ts-bold text-right">
+                  {v.score[team]}
+                  {g.end?.team === team ? ` (+${g.end.points})` : ""}
+                </span>
+              </Fragment>
+            ))}
+            <span className="col-span-2 text-xs opacity-70">{won ? t("partida terminada", "match over") : t(`gana la primera pareja que llegue a ${GOAL}`, `first team to ${GOAL} wins`)}</span>
+          </div>
+        )}
         {/* Tu mano: las que casan se pueden tomar */}
         <div aria-label={t("tus fichas", "your tiles")} className="flex flex-wrap justify-center gap-1.5">
           {g?.mine.map((tile, i) => {
