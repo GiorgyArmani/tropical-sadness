@@ -4,7 +4,7 @@
 //
 // Por parejas: cuatro puestos con siete fichas cada uno; la pareja es puesto % 2. Se juega por turnos;
 // quien no lleva, pasa. La mano se gana dominando (quedarse sin fichas) y la pareja se anota los puntos de
-// todas las fichas que quedaron, más CAPICUA si la última ficha casaba por las dos puntas. Si nadie puede
+// las fichas que les quedaron a los perdedores, más CAPICUA si la última ficha casaba por las dos puntas. Si nadie puede
 // jugar se tranca: gana la pareja del jugador con menos puntos en la mano (empate: nadie). La partida es a
 // GOAL. Los puestos sin nadie los juega un bot; quien se sienta toma las fichas de ese puesto.
 //
@@ -46,7 +46,7 @@ export const canPlay = (g, seat) => g.hands[seat].some((t) => sidesFor(t, g.line
 
 const finish = (g, team, tranque, capicua) => ({
   ...g,
-  end: { team, points: team === null ? 0 : g.hands.reduce((n, h) => n + handPips(h), 0) + (capicua ? CAPICUA : 0), tranque, capicua },
+  end: { team, points: team === null ? 0 : g.hands.reduce((n, h, p) => (p % 2 === team ? n : n + handPips(h)), 0) + (capicua ? CAPICUA : 0), tranque, capicua },
 })
 
 // Juega la ficha i del puesto del turno por una punta

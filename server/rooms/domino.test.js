@@ -18,13 +18,13 @@ test("las fichas se voltean para casar por cada punta", () => {
   assert.deepEqual(g.line, [[3, 6], [6, 6]])
   g = play({ ...g, turn: 0 }, 0, 1)
   assert.deepEqual(ends(g.line), [3, 1])
-  assert.deepEqual(g.end, { team: 0, points: 3 + 0 + 1, tranque: false, capicua: false }) // dominó: se cobra lo de todos
+  assert.deepEqual(g.end, { team: 0, points: 3 + 1, tranque: false, capicua: false }) // dominó: solo lo de los perdedores (puestos 1 y 3)
 })
 
 test("capicúa: la última casa por las dos puntas y suma", () => {
   const g = play(at([[[2, 5]], [[1, 1]], [[0, 0]], [[0, 3]]], [[2, 4], [4, 5]]), 0, 0)
   assert.equal(g.end.capicua, true)
-  assert.equal(g.end.points, 2 + 0 + 3 + CAPICUA)
+  assert.equal(g.end.points, 2 + 3 + CAPICUA)
 })
 
 test("no se juega lo que no casa, ni se pasa llevando", () => {
@@ -39,7 +39,7 @@ test("cuatro pases trancan: gana la pareja con la mano más liviana", () => {
   for (let i = 0; i < 4; i++) g = pass(g)
   assert.equal(g.end.tranque, true)
   assert.equal(g.end.team, 0) // el 0|0 de la pareja es lo más liviano
-  assert.equal(g.end.points, 1 + 4 + 6 + 0 + 8)
+  assert.equal(g.end.points, 4 + 6 + 8) // tranque: también solo lo de los perdedores
 })
 
 test("el bot bota el doble más gordo que casa", () => {
