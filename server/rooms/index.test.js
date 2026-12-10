@@ -133,9 +133,12 @@ test("salas", async (t) => {
     a.send({ t: "dom", a: "sit", table: 0 })
     const va = await a.next((m) => m.t === "dom" && m.view)
     assert.equal(va.view.you, 0)
-    assert.equal(va.view.hand.mine.length, 7) // se reparte al sentarse el primero
+    assert.equal(va.view.hand, null) // sentarse no reparte: se espera a los demás
     b.send({ t: "dom", a: "sit", table: 0 })
-    const vb = await b.next((m) => m.t === "dom" && m.view?.seats[1] === "beto")
+    await b.next((m) => m.t === "dom" && m.view?.seats[1] === "beto")
+    a.send({ t: "dom", a: "start" })
+    const vb = await b.next((m) => m.t === "dom" && m.view?.hand)
+    va.view = (await a.next((m) => m.t === "dom" && m.view?.hand)).view
     assert.deepEqual(vb.view.seats, ["ana", "beto", null, null])
     assert.equal(vb.view.hand.all, null) // las fichas de los demás no se ven
     assert.equal(new Set([...va.view.hand.mine, ...vb.view.hand.mine].map((t) => t.join())).size, 14)
@@ -145,9 +148,9 @@ test("salas", async (t) => {
     if (who && !g.line.length) {
       const mine = g.turn === 0 ? va.view.hand.mine : g.mine
       who.send({ t: "dom", a: "play", tile: mine[0], side: 1 })
-      const seen = await (who === a ? b : a).next((m) => m.t === "dom" && m.view.hand.line.length === 1)
+      const seen = await (who === a ? b : a).next((m) => m.t === "dom" && m.view?.hand?.line.length === 1)
       assert.deepEqual(seen.view.hand.last.tile, mine[0])
-    } else await b.next((m) => m.t === "dom" && m.view.hand.line.length >= 1) // jugó un bot
+    } else await b.next((m) => m.t === "dom" && m.view?.hand?.line.length >= 1) // jugó un bot
     // Al irse uno, su puesto queda para un bot y al otro le llega la mesa sin él
     b.ws.close()
     await a.next((m) => m.t === "dom" && m.view.seats[1] === null)

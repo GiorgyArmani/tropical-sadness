@@ -251,8 +251,8 @@ const onMessage = (p, raw) => {
       const tb = room.tables[m.table]
       if (tb.seats.some((s) => s?.id === p.id)) return domSend(room, m.table)
       domStand(p)
+      // No se reparte al sentarse: se espera a que alguien pida "repartir" (si no, los bots juegan mientras llegan los demás)
       if (sit(tb, { id: p.id, nick: p.nick }) < 0) return send(p, { t: "dom", table: null, full: true })
-      if (!tb.hand) startHand(tb, now)
       domSend(room, m.table)
     } else if (m.a === "stand") {
       domStand(p)

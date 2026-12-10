@@ -215,7 +215,7 @@ export default function DominoGame({ table, onClose }: { table: number; onClose:
       return sel !== null ? setSel(null) : onClose()
     }
     if (!g) return
-    if (g.end && (k === "enter" || k === "n")) return handled(), send({ a: "start" })
+    if (g.end && k === "n") return handled(), send({ a: "start" }) // enter no: con él se juega y arrancaba otra mano sin querer
     if (k === "p") return handled(), doPass()
     const n = g.mine.length
     if (k === "arrowleft" || k === "arrowright") {
@@ -264,7 +264,9 @@ export default function DominoGame({ table, onClose }: { table: number; onClose:
   const said = !g
     ? mode === "wait"
       ? t("buscando puesto en la mesa…", "finding a seat at the table…")
-      : ""
+      : v
+        ? t("esperando a que se sienten todos. reparte cuando estén listos.", "waiting for everyone to sit. deal when ready.")
+        : ""
     : g.end
       ? g.end.team === null
         ? t("se trancó y quedaron iguales: nadie se anota.", "it locked up tied: nobody scores.")
@@ -411,10 +413,16 @@ export default function DominoGame({ table, onClose }: { table: number; onClose:
               {t("paso", "pass")}
             </button>
           )}
+          {v && !g && (
+            <button type="button" onClick={() => send({ a: "start" })} className="ts-px-btn ts-px-btn--primary h-7 gap-1.5 px-3 text-black">
+              {t("repartir", "deal")}
+              <PixelIcon name="right" className="h-2.5 w-2.5" />
+            </button>
+          )}
           {g?.end && (
             <span className="flex items-center gap-2">
               <span className="ts-bold">{won === "us" ? t("¡ganaron la partida!", "you won the match!") : won === "them" ? t("perdieron la partida.", "you lost the match.") : ""}</span>
-              <button type="button" autoFocus onClick={() => send({ a: "start" })} className="ts-px-btn ts-px-btn--primary h-7 gap-1.5 px-3 text-black">
+              <button type="button" onClick={() => send({ a: "start" })} className="ts-px-btn ts-px-btn--primary h-7 gap-1.5 px-3 text-black">
                 {won ? t("otra partida", "new match") : t("otra mano", "next hand")}
                 <PixelIcon name="right" className="h-2.5 w-2.5" />
               </button>
