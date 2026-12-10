@@ -15,7 +15,7 @@ import PixelIcon from "../PixelIcon"
 import { DUCK_EVENT } from "../MusicBar"
 import { useLang } from "../lang"
 import { act, auto, ends, newTable, sidesFor, sit, start, viewFor, waitFor, GOAL, CAPICUA } from "../../server/rooms/domino.js"
-import { sendDomino, useDomino, type DomSend, type DomView, type Tile } from "./store"
+import { sendDomino, useDomino, type DomSend, type DomView, type Tile, setDominoOpen } from "./store"
 
 const BOTS = ["don josé", "la flaca", "el catire", "la señora carmen"] // quien juega cada puesto vacío
 const WAIT_MS = 2500 // si el servidor no contesta en este tiempo (uno viejo, sin mesas), se juega aquí
@@ -113,6 +113,8 @@ export default function DominoGame({ table, onClose }: { table: number; onClose:
   const v: DomView | null = mode === "local" ? local.view : online
   const send = (m: DomSend) => (mode === "local" ? local.send(m) : sendDomino(m))
 
+  // Mientras la ventana está abierta, el avatar se sienta en su silla de esta mesa (Ascii3D)
+  useEffect(() => (setDominoOpen(table), () => setDominoOpen(null)), [table])
   // Al abrir con sala: pedir puesto; si no llega la mesa a tiempo, contra bots. Al cerrar: levantarse
   useEffect(() => {
     if (mode !== "wait") return

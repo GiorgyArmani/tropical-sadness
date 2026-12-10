@@ -141,7 +141,7 @@ const pages = (nick: string, total: number, avatar: boolean): ReactNode[] => [
     key="gestos"
     pc={
       <>
-        con <K>C</K> te agachas y con <K>X</K> te sientas. con <K>1</K>, <K>2</K> y <K>3</K> saludas, bailas o celebras con los demás.
+        con <K>espacio</K> saltas, con <K>C</K> te agachas y con <K>X</K> te sientas. con <K>1</K>, <K>2</K> y <K>3</K> saludas, bailas o celebras con los demás.
       </>
     }
     phone={
@@ -204,7 +204,7 @@ const pagesEn = (nick: string, total: number, avatar: boolean): ReactNode[] => [
     key="gestos"
     pc={
       <>
-        <K>C</K> crouches and <K>X</K> sits down. <K>1</K>, <K>2</K> and <K>3</K> wave, dance or cheer with everyone else.
+        <K>space</K> jumps, <K>C</K> crouches and <K>X</K> sits down. <K>1</K>, <K>2</K> and <K>3</K> wave, dance or cheer with everyone else.
       </>
     }
     phone={

@@ -27,12 +27,16 @@ export const sendDomino = (m: DomSend) => {
   window.dispatchEvent(new CustomEvent(DOMINO_SEND_EVENT, { detail: m }))
 }
 
-let state: { online: boolean; table: number | null; view: DomView | null; full: boolean } = { online: false, table: null, view: null, full: false }
+// open: la mesa cuya ventana está abierta (con sala o contra bots), para sentar al avatar en su silla
+let state: { online: boolean; table: number | null; view: DomView | null; full: boolean; open: number | null } = { online: false, table: null, view: null, full: false, open: null }
 const subs = new Set<() => void>()
 const set = (next: Partial<typeof state>) => {
   state = { ...state, ...next }
   subs.forEach((f) => f())
 }
+export const setDominoOpen = (open: number | null) => set({ open })
+// La silla del avatar propio: la mesa abierta y el puesto (contra bots, o mientras se espera puesto, el 0)
+export const dominoSeat = () => (state.open === null ? null : { table: state.open, seat: state.table === state.open ? (state.view?.you ?? 0) : 0 })
 export const setDominoOnline = (online: boolean) => set(online ? { online } : { online, table: null, view: null })
 // Lo que llega del servidor: { table, view } (table null: ya no está sentado; full: la mesa estaba llena)
 export const setDominoView = (m: { table?: unknown; view?: unknown; full?: unknown }) =>

@@ -25,7 +25,7 @@ import { SAY_EVENT, SAY_MAX, drawBubble, sayAlpha, sayLife, type Said } from "./
 import { createRoomLink } from "./net"
 import { PLAY_LOOP_EVENT, SHARE_LOOP_EVENT, type Loop } from "../sampler/shared"
 import { HALLACA_EVENT, HALLACA_MAKE_EVENT, unlockFeat } from "../useVisited"
-import { DOMINO_SEND_EVENT, type DomSend } from "../domino/store"
+import { DOMINO_SEND_EVENT, dominoSeat, type DomSend } from "../domino/store"
 import { useLang } from "../lang"
 import { createShaderCache, fullscreenTriangle } from "./engine/shader"
 import { AVATAR_PASS, buildAvatarShader, buildShader } from "./world"
@@ -76,6 +76,9 @@ const ROAM_QUEUE = 0.9 // metros que se pueden acumular empujando (al soltar se 
 const SLIDE_TURNS = [0.35, -0.35, 0.7, -0.7, 1.05, -1.05] // giros del paso (radianes) para resbalar por un borde
 const RUN_X = 2 // corriendo se va al doble
 const CROUCH_X = 0.5 // agachado, a la mitad
+const JUMP_H = 0.7 // el salto (espacio): cuánto sube, en metros
+const JUMP_MS = 650 // y cuánto dura en el aire
+const CHAIR_Y = 0.3 // sentado en una silla del bodegón: cuánto más arriba que sentado en el piso
 
 
 type GL = WebGLRenderingContext
@@ -214,6 +217,7 @@ export default function Ascii3D({
   useEffect(() => void (enRef.current = en), [en])
   const runRef = useRef({ toggle: false, shift: false, joyAt: 0 })
   const poseRef = useRef(0)
+  const jumpRef = useRef(-Infinity) // cuándo saltó (performance.now)
   useEffect(() => {
     runRef.current.toggle = runOn
   }, [runOn])
@@ -419,6 +423,8 @@ export default function Ascii3D({
     let walk = 0
     let roamPos = { x: 0, z: 0 } // dónde se está en un plano redondo
     let roamY = 0 // la altura del piso ahí (walk.roam.floor), suavizada para la cámara
+    let hop = 0 // lo que va del salto por encima del piso
+    let satFrom: { x: number; z: number } | null = null // jugando dominó: de dónde se vino a la silla (ahí vuelve al levantarse)
     let hallAt = { x: 0, z: 0, yaw: 0 } // en el pasillo, dónde se está (para que los del mismo nivel lo vean)
     const placeRoam = (c: Scene3D["camera"]) => {
       roamPos = { x: c.target[0], z: c.target[2] - (c.walk?.start ?? 0) }
@@ -771,6 +777,22 @@ export default function Ascii3D({
           // despacito), siempre hacia donde se mira ahora. El borde del círculo no deja pasar
           // A paso parejo, con un tope de velocidad
           // Corriendo, el doble; agachado, la mitad. Sentado no se camina: moverse lo levanta
+          // Jugando dominó: sentado en la silla de su puesto (la máquina domino<k> es el centro de la mesa).
+          // Los puestos van en el sentido del turno: el 1 a la derecha de quien está en el 0
+          const ds = dominoSeat()
+          const tableAt = ds && cam.machines?.find((m) => m.id === `domino${ds.table}`)?.at
+          const chair = tableAt && ds ? { x: tableAt[0] + Math.sin((ds.seat * Math.PI) / 2) * 0.72, z: tableAt[2] + Math.cos((ds.seat * Math.PI) / 2) * 0.72, yaw: (ds.seat * Math.PI) / 2 } : null
+          if (chair) {
+            satFrom ??= { ...roamPos }
+            roamRef.current = 0
+            if (poseRef.current !== 2) (poseRef.current = 2), setPose(2)
+          } else if (satFrom) {
+            // Se levantó: de vuelta a donde estaba parado (la silla no es piso donde caminar)
+            roamPos = satFrom
+            satFrom = null
+            poseRef.current = 0
+            setPose(0)
+          }
           const rr = runRef.current
           const running = rr.toggle || rr.shift || now - rr.joyAt < 200
           if (poseRef.current >= 2 && Math.abs(roamRef.current) > 0.01) {
@@ -835,6 +857,13 @@ export default function Ascii3D({
             w.yaw += ((((Math.atan2(-dx, -dz) - w.yaw + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI
             w.pitch = Math.atan2(roamY + cam.target[1] - view.look[1], Math.hypot(dx, dz))
           }
+          if (chair) {
+            nx = roamPos.x + (chair.x - roamPos.x) * ease(0.15)
+            nz = roamPos.z + (chair.z - roamPos.z) * ease(0.15)
+            const w = camera.want
+            charYaw = chair.yaw
+            w.yaw += ((((chair.yaw - w.yaw + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI
+          }
           craftK += ((view ? 1 : 0) - craftK) * ease(0.08)
           walk += Math.hypot(nx - roamPos.x, nz - roamPos.z) // para el balanceo del paso
           // Corriendo, cada zancada cubre más: el paso no se acelera tanto como la velocidad
@@ -853,9 +882,12 @@ export default function Ascii3D({
             const turn = ((((face - charYaw + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI
             charYaw += thirdK < 0.01 ? turn : turn * ease(0.15)
           }
+          const jt = (now - jumpRef.current) / JUMP_MS
+          hop = jt >= 0 && jt < 1 ? JUMP_H * 4 * jt * (1 - jt) : 0 // una parábola: sube y baja
+          if (chair) hop = CHAIR_Y * sitK // la pose de sentado es en el piso: en la silla, a la altura del asiento
           const steady = 1 - thirdK // de lejos no se nota el bamboleo del paso
           const low = poseDrop(avatarLookRef.current, crouchK, sitK) // cuánto bajó el cuerpo
-          const eye: V3 = [px + Math.sin(walk * 1.1) * 0.04 * steady, roamY + cam.target[1] + bob * steady - low, pz]
+          const eye: V3 = [px + Math.sin(walk * 1.1) * 0.04 * steady, roamY + hop + cam.target[1] + bob * steady - low, pz]
           const tilt = pitch + THIRD_TILT * thirdK
           if (thirdK > 0.001) {
             const far = THIRD_BACK * viewRef.current
@@ -1124,7 +1156,7 @@ export default function Ascii3D({
           now,
           hall
             ? { x: hallAt.x, y: 0, z: hallAt.z, yaw: hallAt.yaw, walk: myWalk, pose: poseRef.current }
-            : { x: roamPos.x, y: roamY, z: roamPos.z, yaw: charYaw, walk: myWalk, pose: poseRef.current },
+            : { x: roamPos.x, y: roamY + hop, z: roamPos.z, yaw: charYaw, walk: myWalk, pose: poseRef.current }, // shortcut: el salto les llega a los demás en la altura (cada SEND_MS, algo suave); si se ve flojo, mandarlo como gesto
         )
       const people = link?.avatars(dt) ?? []
       const room = inRoom ? (hall ? `${sc.id}${level}` : sc.id) : ""
@@ -1160,7 +1192,7 @@ export default function Ascii3D({
       const carried = (l: Look): Look => (pot?.stage === "carry" ? { ...l, hand: 1 } : l)
       const me: Avatar[] =
         sc.avatars && cam.walk?.roam && phase.kind !== "out" && thirdK > 0.35 && thirdBack > 0.9
-          ? [{ pos: [roamPos.x, roamY, roamPos.z], yaw: charYaw, look: carried(avatarLookRef.current ?? lookOf(nickRef.current || "anon")), walk: myWalk, phase: myPhase, seed: 0.5, crouch: crouchK, sit: sitK, emote: myEmote, emoteK }]
+          ? [{ pos: [roamPos.x, roamY + hop, roamPos.z], yaw: charYaw, look: carried(avatarLookRef.current ?? lookOf(nickRef.current || "anon")), walk: myWalk, phase: myPhase, seed: 0.5, crouch: crouchK, sit: sitK, emote: myEmote, emoteK }]
           : []
       // Quien está parado encima de la cámara (en la mesa de las hallacas todos miran desde el mismo puesto)
       // no se dibuja: desde adentro de su cuerpo y sus alas no se ve nada
@@ -1452,7 +1484,11 @@ export default function Ascii3D({
       const free = !!sceneRef.current.avatars && !!sceneRef.current.camera.walk?.roam
       const k = (e.key ?? "").toLowerCase()
       if (e.key === "Shift") runRef.current.shift = true
-      else if (free && k === "c") togglePose(1)
+      else if (free && k === " ") {
+        e.preventDefault() // que no baje la página ni pulse el botón enfocado
+        const at = performance.now()
+        if (poseRef.current !== 2 && at - jumpRef.current > JUMP_MS) jumpRef.current = at // sentado no se salta; en el aire tampoco
+      } else if (free && k === "c") togglePose(1)
       else if (free && k === "x") togglePose(2)
       // Los gestos también en el pasillo (ahí los ven los del mismo nivel)
       else if ((free || (!!sceneRef.current.avatars && !!sceneRef.current.camera.doors)) && (k === "1" || k === "2" || k === "3")) togglePose(2 + Number(k))
