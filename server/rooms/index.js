@@ -10,7 +10,7 @@
 //   cliente -> { t: "loop", loop }                                comparte un loop del sampler (ver cleanLoop)
 //   cliente -> { t: "hallaca" }                                   terminó una hallaca en la mesa de la navidad (se cuentan por sala)
 //   cliente -> { t: "play", key }                                 pone un loop compartido en los parlantes de la sala (null: los apaga)
-//   cliente -> { t: "dom", a: "sit", table }                      se sienta en una mesa de dominó del bodegón (0..TABLES-1)
+//   cliente -> { t: "dom", a: "sit", table, seat? }               se sienta en una mesa de dominó del bodegón (0..TABLES-1), en seat si está libre; llena: mira
 //   cliente -> { t: "dom", a: "stand" }                           se levanta (su puesto lo juega un bot)
 //   cliente -> { t: "dom", a: "start" }                           reparte la mano siguiente (cualquiera de la mesa)
 //   cliente -> { t: "dom", a: "play", tile: [a, b], side }        juega una ficha por una punta (0 izquierda, 1 derecha)
@@ -145,6 +145,10 @@ const domSend = (room, k) => {
     const o = s && room.players.get(s.id)
     if (o) send(o, { t: "dom", table: k, view: viewFor(tb, seat) })
   })
+  for (const id of tb.watchers) {
+    const o = room.players.get(id)
+    if (o) send(o, { t: "dom", table: k, view: viewFor(tb, -1) })
+  }
   clearTimeout(tb.timer)
   const wait = humans(tb) ? waitFor(tb, Date.now()) : null
   if (wait !== null)
@@ -156,10 +160,12 @@ const domSend = (room, k) => {
 const domStand = (p) => {
   const room = p.room
   room?.tables.forEach((tb, k) => {
+    tb.watchers = tb.watchers.filter((id) => id !== p.id)
     if (stand(tb, p.id) < 0) return
     if (humans(tb)) return domSend(room, k)
     clearTimeout(tb.timer)
-    room.tables[k] = newTable()
+    room.tables[k] = { ...newTable(), watchers: tb.watchers } // quienes miraban ven la mesa vacía
+    domSend(room, k)
   })
 }
 
@@ -249,10 +255,15 @@ const onMessage = (p, raw) => {
     if (m.a === "sit") {
       if (!int(m.table, 0, TABLES - 1)) return
       const tb = room.tables[m.table]
-      if (tb.seats.some((s) => s?.id === p.id)) return domSend(room, m.table)
+      const want = int(m.seat, 0, 3) ? m.seat : undefined // el puesto elegido (para armar las parejas)
+      if (tb.seats.some((s) => s?.id === p.id)) {
+        sit(tb, { id: p.id, nick: p.nick }, want)
+        return domSend(room, m.table)
+      }
       domStand(p)
       // No se reparte al sentarse: se espera a que alguien pida "repartir" (si no, los bots juegan mientras llegan los demás)
-      if (sit(tb, { id: p.id, nick: p.nick }) < 0) return send(p, { t: "dom", table: null, full: true })
+      // Llena: se queda mirando la partida (sin ver fichas); entre manos puede tomar un puesto que se libere
+      if (sit(tb, { id: p.id, nick: p.nick }, want) < 0) tb.watchers.push(p.id)
       domSend(room, m.table)
     } else if (m.a === "stand") {
       domStand(p)

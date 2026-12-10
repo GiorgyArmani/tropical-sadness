@@ -108,7 +108,8 @@ export default function DominoGame({ table, onClose }: { table: number; onClose:
   // tiempo, mesa llena o se cayó la conexión; si vuelve, se pide puesto otra vez)
   const [gaveUp, setGaveUp] = useState(false)
   const online = dom.table === table ? dom.view : null
-  const mode: "wait" | "online" | "local" = gaveUp || dom.full || !dom.online ? "local" : online ? "online" : "wait"
+  const full = dom.full === table
+  const mode: "wait" | "online" | "local" = gaveUp || full || !dom.online ? "local" : online ? "online" : "wait"
   const local = useLocalTable(mode === "local", t("tú", "you"))
   const v: DomView | null = mode === "local" ? local.view : online
   const send = (m: DomSend) => (mode === "local" ? local.send(m) : sendDomino(m))
@@ -144,7 +145,9 @@ export default function DominoGame({ table, onClose }: { table: number; onClose:
 
   const g = v?.hand ?? null
   const you = v?.you ?? 0
-  const rel = (s: number) => (s - you + 4) % 4 // 0 tú (abajo), 1 a tu derecha, 2 tu pareja (enfrente), 3 a tu izquierda
+  const watching = you < 0 // la mesa estaba llena: se mira la partida sin ver las fichas de nadie
+  const base = Math.max(you, 0) // quien mira la ve desde el puesto 0
+  const rel = (s: number) => (s - base + 4) % 4 // 0 tú (abajo), 1 a tu derecha, 2 tu pareja (enfrente), 3 a tu izquierda
   const name = (s: number) => (s === you ? t("tú", "you") : (v?.seats[s] ?? BOTS[s]))
   const myTurn = !!g && !g.end && g.turn === you
   const sidesOf = (tile: Tile) => (g ? (sidesFor(tile, g.line) as (0 | 1)[]) : [])
@@ -273,7 +276,11 @@ export default function DominoGame({ table, onClose }: { table: number; onClose:
       ? g.end.team === null
         ? t("se trancó y quedaron iguales: nadie se anota.", "it locked up tied: nobody scores.")
         : `${g.end.tranque ? t("¡trancado! ", "locked! ") : g.end.capicua ? t(`¡capicúa! (+${CAPICUA}) `, `capicúa! (+${CAPICUA}) `) : t("¡dominó! ", "domino! ")}${
-            g.end.team === you % 2 ? t("tu pareja y tú se anotan", "you and your partner score") : t("los de enfrente se anotan", "the other team scores")
+            watching
+              ? `${name(g.end.team)} ${t("y", "&")} ${name(g.end.team + 2)} ${t("se anotan", "score")}`
+              : g.end.team === you % 2
+                ? t("tu pareja y tú se anotan", "you and your partner score")
+                : t("los de enfrente se anotan", "the other team scores")
           } ${g.end.points}.`
       : g.last
         ? g.last.tile
@@ -281,7 +288,7 @@ export default function DominoGame({ table, onClose }: { table: number; onClose:
           : `${name(g.last.seat)} ${t(g.last.seat === you ? "pasaste" : "pasó", "passed")}.`
         : t(`sale ${name(g.turn)}.`, `${name(g.turn)} leads.`)
   const turnSaid = !g || g.end ? "" : myTurn ? (canPlay ? t("te toca.", "your turn.") : t("no llevas: toca la mesa para pasar.", "you can't play: knock on the table to pass.")) : t(`juega ${name(g.turn)}…`, `${name(g.turn)} is playing…`)
-  const mine = (you % 2) as 0 | 1
+  const mine = (base % 2) as 0 | 1
   const won = v && (v.score[0] >= GOAL || v.score[1] >= GOAL) ? (v.score[mine] >= GOAL ? "us" : "them") : null
 
   // Un puesto alrededor de la mesa: su nombre, si es bot o persona, y sus fichas boca abajo
@@ -289,9 +296,15 @@ export default function DominoGame({ table, onClose }: { table: number; onClose:
     <div className={`flex items-center gap-1 text-[11px] ${vertical ? "flex-col" : ""}`}>
       <span className={`whitespace-nowrap ${g?.turn === s && !g.end ? "ts-bold text-[#ffe14d]" : "opacity-80"}`}>
         {name(s)}
-        {rel(s) === 2 ? t(" (pareja)", " (partner)") : ""}
+        {rel(s) === 2 && !watching ? t(" (pareja)", " (partner)") : ""}
         {v?.seats[s] || s === you ? "" : " · bot"}
       </span>
+      {/* Entre manos, en vivo: un puesto libre se puede tomar, para armar las parejas (enfrente de quien quieras) */}
+      {mode === "online" && (!g || g.end) && !v?.seats[s] && s !== you && (
+        <button type="button" onClick={() => send({ a: "sit", table, seat: s })} className="ts-px-btn h-6 px-1.5 text-[11px]">
+          {t("sentarme aquí", "sit here")}
+        </button>
+      )}
       <span className={`flex gap-0.5 ${vertical ? "flex-col" : ""}`}>
         {(g?.end && g.all ? g.all[s] : Array.from({ length: g?.counts[s] ?? 0 }, () => undefined)).map((tile, i) => (
           <Bone key={i} t={tile} back={!tile} vertical={!vertical} className={vertical ? "h-3 w-6" : "h-6 w-3"} />
@@ -299,7 +312,7 @@ export default function DominoGame({ table, onClose }: { table: number; onClose:
       </span>
     </div>
   )
-  const seatAt = (r: number) => (you + r) % 4
+  const seatAt = (r: number) => (base + r) % 4
   const selSides = g && sel !== null && g.mine[sel] ? sidesOf(g.mine[sel]) : []
   // Una punta de la mesa: se ilumina si la ficha tomada casa ahí; tocarla (o soltar ahí) la juega
   const endBtn = (s: 0 | 1) => {
@@ -333,23 +346,23 @@ export default function DominoGame({ table, onClose }: { table: number; onClose:
         <OsIcon name="tv" />
         <p id="ts-domino-title" className="min-w-0 flex-1 truncate">
           {t(`bodegón - mesa ${table + 1}`, `bodegón - table ${table + 1}`)}
-          {mode === "local" ? t(" · contra bots", " · vs bots") : mode === "online" ? t(" · en vivo", " · live") : ""}
+          {mode === "local" ? t(" · contra bots", " · vs bots") : watching ? t(" · mirando", " · watching") : mode === "online" ? t(" · en vivo", " · live") : ""}
         </p>
         <button type="button" onClick={onClose} aria-label={t("Cerrar", "Close")} className="ts-win-ctl">
           <PixelIcon name="close" className="h-2 w-2" />
         </button>
       </div>
       <div className="flex min-h-0 flex-col gap-2 overflow-y-auto p-2">
-        {dom.full && <p className="text-xs opacity-80">{t("esa mesa estaba llena: juegas aquí contra bots.", "that table was full: you're playing here against bots.")}</p>}
+        {full && <p className="text-xs opacity-80">{t("esa mesa estaba llena: juegas aquí contra bots.", "that table was full: you're playing here against bots.")}</p>}
         <p className="flex justify-between gap-2">
           <span>
-            {t("nosotros", "us")}: {v?.score[mine] ?? 0}
+            {watching ? t("pareja 1", "team 1") : t("nosotros", "us")}: {v?.score[mine] ?? 0}
           </span>
           <span className="opacity-70">
             {t("a", "to")} {GOAL}
           </span>
           <span>
-            {t("ellos", "them")}: {v?.score[1 - mine] ?? 0}
+            {watching ? t("pareja 2", "team 2") : t("ellos", "them")}: {v?.score[1 - mine] ?? 0}
           </span>
         </p>
         {/* La mesa vista desde arriba: tu pareja enfrente, los rivales a los lados. Sin jugada posible, tocarla es pasar */}
@@ -425,20 +438,22 @@ export default function DominoGame({ table, onClose }: { table: number; onClose:
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-[11px] leading-tight opacity-70">
-            {t("toca una ficha y luego la punta, o arrástrala. teclado: ← → y enter, P pasa.", "tap a tile then an end, or drag it. keys: ← → and enter, P passes.")}
+            {watching
+              ? t("la mesa está llena: estás mirando, sin ver las fichas de nadie. si se libera un puesto, tómalo entre manos.", "the table is full: you're watching without seeing anyone's tiles. if a seat frees up, take it between hands.")
+              : t("toca una ficha y luego la punta, o arrástrala. teclado: ← → y enter, P pasa.", "tap a tile then an end, or drag it. keys: ← → and enter, P passes.")}
           </span>
-          {g && !g.end && (
+          {watching ? null : g && !g.end && (
             <button type="button" disabled={!myTurn || canPlay} onClick={doPass} className="ts-px-btn h-7 px-3 disabled:opacity-40">
               {t("paso", "pass")}
             </button>
           )}
-          {v && !g && (
+          {v && !g && !watching && (
             <button type="button" onClick={() => send({ a: "start" })} className="ts-px-btn ts-px-btn--primary h-7 gap-1.5 px-3 text-black">
               {t("repartir", "deal")}
               <PixelIcon name="right" className="h-2.5 w-2.5" />
             </button>
           )}
-          {g?.end && (
+          {g?.end && !watching && (
             <span className="flex items-center gap-2">
               <span className="ts-bold">{won === "us" ? t("¡ganaron la partida!", "you won the match!") : won === "them" ? t("perdieron la partida.", "you lost the match.") : ""}</span>
               <button type="button" onClick={() => send({ a: "start" })} className="ts-px-btn ts-px-btn--primary h-7 gap-1.5 px-3 text-black">

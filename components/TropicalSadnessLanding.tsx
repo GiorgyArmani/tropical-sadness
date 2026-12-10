@@ -87,10 +87,11 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
   const savedLook = useSavedLook()
   const [tryLook, setTryLook] = useState<{ look: Look; over: Look | null } | null>(null)
   const look = tryLook && tryLook.over === savedLook ? tryLook.look : savedLook
-  const [avatarOpen, setAvatarOpen] = useState<boolean | "cuenta">(false) // "cuenta": abre en esa pestaña
+  // "cuenta": abre en esa pestaña. "nuevo": la primera vez, recién elegido el nombre (el "listo" pasa por la cuenta)
+  const [avatarOpen, setAvatarOpen] = useState<boolean | "cuenta" | "nuevo">(false)
   const closeAvatar = useCallback(() => setAvatarOpen(false), [])
-  // La I (de inventario) abre y cierra el avatar, en las mismas condiciones que su botón
-  const canAvatar = mode === "3d" && !!nick && HAS_ROOMS
+  // La I (de inventario) abre y cierra el avatar, en las mismas condiciones que su botón (en la isla 2D también)
+  const canAvatar = !!nick && HAS_ROOMS
   useEffect(() => {
     if (!canAvatar) return
     const onKey = (e: KeyboardEvent) => {
@@ -345,6 +346,16 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
     if (saved !== null) setReady()
   }, [saved])
 
+  // Quien llega por primera vez arma su avatar y su cuenta apenas elige el nombre (quien entró con su cuenta ya los tiene)
+  const gateSeen = useRef(false)
+  useEffect(() => {
+    if (saved === "") gateSeen.current = true
+    else if (saved && gateSeen.current && HAS_ROOMS) {
+      gateSeen.current = false
+      void account().then((a) => !a && setAvatarOpen("nuevo"))
+    }
+  }, [saved])
+
 
   // Dónde se está, para el título, la dirección y la barra de estado
   const here = mode === "2d" ? scene : scene3d
@@ -427,7 +438,7 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
         <div className="ts-well min-h-0 flex-1">
           <div className="relative h-full w-full overflow-hidden bg-black text-white">
             <div className={mode === "2d" ? "absolute inset-0" : "hidden"}>
-              <AsciiWorld scene={scene} active={powered && mode === "2d"} onPortal={onPortal} />
+              <AsciiWorld scene={scene} active={powered && mode === "2d" && !avatarOpen} onPortal={onPortal} />
             </div>
             {has3d && (
               <div className={mode === "3d" ? "absolute inset-0" : "hidden"}>
@@ -630,6 +641,7 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
           nick={nick}
           initial={look}
           toAccount={avatarOpen === "cuenta"}
+          onboarding={avatarOpen === "nuevo"}
           onClose={closeAvatar}
           onTry={(l) => setTryLook({ look: l, over: savedLook })}
           onSave={(l) => {

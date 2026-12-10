@@ -76,6 +76,7 @@ export default function AvatarCreator({
   onClose,
   onTry,
   toAccount,
+  onboarding,
 }: {
   nick: string
   initial: Look | null
@@ -83,6 +84,7 @@ export default function AvatarCreator({
   onClose: () => void
   onTry: (look: Look) => void // sin cuenta: se usa en esta visita, sin guardarse
   toAccount?: boolean // abrir directo en la pestaña de la cuenta (desde el aviso de una sala nueva)
+  onboarding?: boolean // la primera vez: "listo" sin cuenta lleva a crearla antes de cerrar
 }) {
   const [look, setLook] = useState<Look>(() => initial ?? lookOf(nick))
   const set = <K extends keyof Look>(k: K, v: number) => setLook((l) => ({ ...l, [k]: v }))
@@ -205,7 +207,10 @@ export default function AvatarCreator({
   // Sin cuenta el avatar se usa igual, pero solo en esta visita: al volver, hay que armarlo de nuevo
   // (o crear la cuenta, que lo guarda)
   const done = async () => {
-    if (HAS_SUPABASE && !sent && !(await account())) onTry(look)
+    const guest = HAS_SUPABASE && !sent && !(await account())
+    // La primera vez, el primer "listo" lleva a la cuenta; un segundo "listo" ahí sigue sin ella
+    if (guest && onboarding && sel !== "cuenta") return pick("cuenta")
+    if (guest) onTry(look)
     else onSave(look)
     onClose()
   }

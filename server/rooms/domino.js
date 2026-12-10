@@ -88,15 +88,22 @@ export const botMove = (g) => {
 }
 
 // --- La mesa: puestos, la mano en juego y el marcador ---
-// seats: quién está en cada puesto ({ id, nick }) o null (lo juega un bot)
-export const newTable = () => ({ seats: [null, null, null, null], hand: null, score: [0, 0], lead: -1, turnAt: 0 })
+// seats: quién está en cada puesto ({ id, nick }) o null (lo juega un bot); watchers: los ids de quienes miran (mesa llena)
+export const newTable = () => ({ seats: [null, null, null, null], watchers: [], hand: null, score: [0, 0], lead: -1, turnAt: 0 })
 export const humans = (tb) => tb.seats.filter(Boolean).length
 
-// Sienta a alguien en el primer puesto libre (o en el que ya tenía). -1 si la mesa está llena
-export const sit = (tb, who) => {
+// Sienta a alguien en el puesto que pidió (want) si está libre, si no en el primero libre. Quien ya está sentado
+// se cambia al pedido solo entre manos (con una en juego cada puesto tiene sus fichas). -1 si la mesa está llena
+export const sit = (tb, who, want) => {
   const had = tb.seats.findIndex((s) => s?.id === who.id)
-  if (had >= 0) return had
-  const free = tb.seats.indexOf(null)
+  const ok = Number.isInteger(want) && want >= 0 && want < 4 && tb.seats[want] === null
+  if (had >= 0) {
+    if (!ok || (tb.hand && !tb.hand.end)) return had
+    tb.seats[had] = null
+    tb.seats[want] = who
+    return want
+  }
+  const free = ok ? want : tb.seats.indexOf(null)
   if (free >= 0) tb.seats[free] = who
   return free
 }
@@ -155,7 +162,7 @@ export const auto = (tb, now) => {
 }
 
 // Lo que ve quien está en el puesto seat: sus fichas, cuántas tienen los demás y la mesa. Al terminar la
-// mano se ven todas
+// mano se ven todas. seat -1: quien mira, sin fichas propias
 export const viewFor = (tb, seat) => {
   const g = tb.hand
   return {
@@ -163,7 +170,7 @@ export const viewFor = (tb, seat) => {
     you: seat,
     score: tb.score,
     hand: g && {
-      mine: g.hands[seat],
+      mine: seat >= 0 ? g.hands[seat] : [],
       counts: g.hands.map((h) => h.length),
       line: g.line,
       turn: g.turn,

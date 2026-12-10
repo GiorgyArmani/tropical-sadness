@@ -70,6 +70,22 @@ test("una mano entera de bots siempre termina", () => {
   }
 })
 
+test("elegir puesto: libre sí, ocupado no, y cambiarse solo entre manos", () => {
+  const tb = newTable()
+  assert.equal(sit(tb, { id: 1, nick: "a" }, 2), 2)
+  assert.equal(sit(tb, { id: 2, nick: "b" }, 2), 0) // ocupado: el primero libre
+  assert.equal(sit(tb, { id: 2, nick: "b" }, 3), 3) // se cambia de silla
+  assert.equal(tb.seats[0], null)
+  assert.equal(sit(tb, { id: 2, nick: "b" }, 2), 3) // a una ocupada no
+  start(tb, 0)
+  assert.equal(sit(tb, { id: 2, nick: "b" }, 1), 3) // con la mano en juego no
+  // Quien mira no ve fichas
+  const w = viewFor(tb, -1)
+  assert.equal(w.you, -1)
+  assert.deepEqual(w.hand.mine, [])
+  assert.deepEqual(w.hand.counts, [7, 7, 7, 7])
+})
+
 test("la mesa: sentarse, jugar solo en tu turno, el bot por los vacíos y el que se duerme", () => {
   const tb = newTable()
   assert.equal(sit(tb, { id: 7, nick: "ana" }), 0)
