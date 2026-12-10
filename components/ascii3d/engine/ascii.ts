@@ -202,6 +202,9 @@ export class AsciiFilm {
     this.cells = new Uint8Array(n * 4)
     const { cols, rows, cw, lh, font, W, H } = this
     this.glyphs.resize({ cols, rows, W, H, cw, lh, font, glyphs: GLYPHS })
+    // La hija olvidó lo que dibujó (lastRect): se borra también del lienzo, o el último avatar queda pegado (al
+    // cambiar de calidad entrando al pasillo, donde ya no se dibuja ninguno). El mismo tamaño no lo limpia solo
+    if (p) this.glyphs.clear()
     if (this.fine) {
       this.cover = new Uint8Array(n)
       this.fine.resize()

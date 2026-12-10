@@ -64,7 +64,7 @@ export const cleanNick = (v) => {
 }
 // El avatar: cada campo es el número de una opción del creador. Los topes son los de LOOK_LIMITS en
 // components/ascii3d/engine/avatars.ts (si se agrega una opción allá, hay que subirlo acá)
-const LOOK_LIMITS = { body: 5, hair: 10, dress: 6, wings: 8, crown: 9, tail: 2, hand: 7, face: 4, skin: 5, cloth: 6, hairColor: 7, glow: 6 }
+const LOOK_LIMITS = { body: 5, hair: 10, dress: 6, wings: 8, crown: 10, tail: 2, hand: 7, face: 4, skin: 5, cloth: 6, hairColor: 7, glow: 6 }
 export const cleanLook = (v) => {
   if (!v || typeof v !== "object") return null
   const out = {}

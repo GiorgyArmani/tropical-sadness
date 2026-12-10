@@ -15,6 +15,7 @@ export const GIFTS = {
   "regalo-tunica": { part: "dress", index: 5 }, // la túnica 革命
   "regalo-conejo": { part: "face", index: 3 }, // la máscara de conejo
   "regalo-sombrero": { part: "crown", index: 8 }, // el sombrero vueltiao
+  "regalo-corona": { part: "crown", index: 9 }, // la corona de 8 puntas
 } as const
 export type GiftId = keyof typeof GIFTS
 // El regalo de esa pieza, si es uno
@@ -25,6 +26,17 @@ export type Mail = { id: string; date: string; from: string; subject: Text; body
 
 // El más nuevo primero
 export const MESSAGES: Mail[] = [
+  {
+    id: "evento-2026-12-10",
+    date: "10/12/2026",
+    from: "tropical sadness 革命",
+    subject: { es: "una corona para ti", en: "a crown for you" },
+    body: {
+      es: "el regalo de hoy: una corona de oro de 8 puntas, ladeada como se debe. reclámala y póntela; puedes quitártela o cambiarla cuando quieras en el creador de avatar.",
+      en: "today's gift: an 8-point gold crown, tilted the way it should be. claim it and wear it; you can take it off or change it anytime in the avatar creator.",
+    },
+    gift: ["regalo-corona"],
+  },
   {
     id: "evento-2026-12-08",
     date: "08/12/2026",

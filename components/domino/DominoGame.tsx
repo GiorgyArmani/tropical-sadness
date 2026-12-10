@@ -8,7 +8,7 @@
 // hasta la punta, o con el teclado: ← → elige ficha, enter la toma, ← → elige punta, enter la juega, esc la
 // suelta. Quien no lleva, pasa tocando la mesa (o con P). Mientras está abierta la radio baja para que se oiga
 // el golpe de las fichas, y el 3D queda en pausa (TropicalSadnessLanding)
-import { Fragment, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react"
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react"
 import { createPortal } from "react-dom"
 import OsIcon from "../OsIcon"
 import PixelIcon from "../PixelIcon"
@@ -265,6 +265,30 @@ export default function DominoGame({ table, onClose }: { table: number; onClose:
     })
   })
 
+  // El tablero crece o se encoge hasta llenar el alto que deja la ventana, sin tener que bajar. En pantallas bajas
+  // (la mesa a la izquierda) cuenta solo la columna de la mesa
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const tableRef = useRef<HTMLDivElement>(null)
+  const [fit, setFit] = useState(9999)
+  const [, bump] = useState(0)
+  useEffect(() => {
+    const on = () => bump((n) => n + 1)
+    window.addEventListener("resize", on)
+    return () => window.removeEventListener("resize", on)
+  }, [])
+  useLayoutEffect(() => {
+    const body = bodyRef.current
+    const board = lineRef.current
+    if (!body || !board || !tableRef.current) return
+    const parts = matchMedia("(max-height: 700px) and (orientation: landscape)").matches ? [tableRef.current] : [...body.children]
+    const used = Math.max(...parts.map((c) => c.getBoundingClientRect().bottom)) - body.getBoundingClientRect().top + body.scrollTop + 8
+    // el alto que podría tener el cuerpo: el de la sala menos el margen y la barra de título (la ventana crece con él)
+    const win = body.parentElement!
+    const room = win.parentElement!.clientHeight - 16 - (win.offsetHeight - body.clientHeight)
+    const next = Math.max(140, Math.round(board.getBoundingClientRect().width + room - used))
+    if (Math.abs(next - fit) > 2) setFit(next)
+  })
+
   // Lo que se cuenta
   const said = !g
     ? mode === "wait"
@@ -291,27 +315,48 @@ export default function DominoGame({ table, onClose }: { table: number; onClose:
   const mine = (base % 2) as 0 | 1
   const won = v && (v.score[0] >= GOAL || v.score[1] >= GOAL) ? (v.score[mine] >= GOAL ? "us" : "them") : null
 
-  // Un puesto alrededor de la mesa: su nombre, si es bot o persona, y sus fichas boca abajo
-  const seatBox = (s: number, vertical?: boolean) => (
-    <div className={`flex items-center gap-1 text-[11px] ${vertical ? "flex-col" : ""}`}>
-      <span className={`whitespace-nowrap ${g?.turn === s && !g.end ? "ts-bold text-[#ffe14d]" : "opacity-80"}`}>
-        {name(s)}
-        {rel(s) === 2 && !watching ? t(" (pareja)", " (partner)") : ""}
-        {v?.seats[s] || s === you ? "" : " · bot"}
-      </span>
-      {/* Entre manos, en vivo: un puesto libre se puede tomar, para armar las parejas (enfrente de quien quieras) */}
-      {mode === "online" && (!g || g.end) && !v?.seats[s] && s !== you && (
-        <button type="button" onClick={() => send({ a: "sit", table, seat: s })} className="ts-px-btn h-6 px-1.5 text-[11px]">
-          {t("sentarme aquí", "sit here")}
-        </button>
-      )}
-      <span className={`flex gap-0.5 ${vertical ? "flex-col" : ""}`}>
+  // El color de cada pareja (el mismo en el marcador y en las sillas): así se ve de qué lado está cada quien
+  const teamDot = (team: number) => <span aria-hidden className={`inline-block h-2 w-2 shrink-0 ${team === mine ? "bg-[#7fd6ff]" : "bg-[#ff7aa8]"}`} />
+  // El nombre de cada silla, fuera del tablero: tu puesto marcado, quién se sienta (bot o persona) y, si está libre
+  // (entre manos, en vivo), el botón para sentarse ahí: así se arman las parejas, enfrente de quien quieras
+  const seatLabel = (s: number, className = "max-w-[7.5rem]") => {
+    const free = mode === "online" && (!g || g.end) && !v?.seats[s] && s !== you
+    return (
+      <div className={`flex flex-col items-center gap-0.5 text-[11px] ${className}`}>
+        <span
+          className={`flex items-center gap-1 border px-1 py-0.5 text-center leading-tight ${s === you ? "border-[#2a7fb0] bg-[#7fd6ff]/35" : "border-black/30"} ${
+            g?.turn === s && !g.end ? "ts-bold bg-[#ffe14d]" : ""
+          }`}
+        >
+          {teamDot(s % 2)}
+          <span>
+            {s === you ? t("tú · aquí estás", "you · your seat") : name(s)}
+            {rel(s) === 2 && !watching ? t(" (pareja)", " (partner)") : ""}
+            {v?.seats[s] || s === you ? "" : " · bot"}
+          </span>
+        </span>
+        {free && (
+          <button
+            type="button"
+            onClick={() => send({ a: "sit", table, seat: s })}
+            aria-label={t(`sentarme en el puesto de ${name(s)}`, `take ${name(s)}'s seat`)}
+            className="border-2 border-dashed border-[#8a6a00] bg-[#ffe14d]/50 px-1 py-0.5 text-[11px] leading-tight text-black hover:bg-[#ffe14d]"
+          >
+            {t("libre · sentarme", "free · sit here")}
+          </button>
+        )}
+      </div>
+    )
+  }
+  // Las fichas de cada quien, boca abajo y pegadas a su lado del tablero (al terminar la mano, destapadas)
+  const seatTiles = (s: number, side?: boolean) =>
+    s !== you && (
+      <span className={`flex gap-0.5 ${side ? "flex-col" : ""}`}>
         {(g?.end && g.all ? g.all[s] : Array.from({ length: g?.counts[s] ?? 0 }, () => undefined)).map((tile, i) => (
-          <Bone key={i} t={tile} back={!tile} vertical={!vertical} className={vertical ? "h-3 w-6" : "h-6 w-3"} />
+          <Bone key={i} t={tile} back={!tile} vertical={!side} className={side ? "h-3 w-6" : "h-6 w-3"} />
         ))}
       </span>
-    </div>
-  )
+    )
   const seatAt = (r: number) => (base + r) % 4
   const selSides = g && sel !== null && g.mine[sel] ? sidesOf(g.mine[sel]) : []
   // Una punta de la mesa: se ilumina si la ficha tomada casa ahí; tocarla (o soltar ahí) la juega
@@ -324,7 +369,7 @@ export default function DominoGame({ table, onClose }: { table: number; onClose:
         disabled={!ok}
         onClick={() => playAt(s)}
         aria-label={e ? t(`jugar por la punta del ${e[s]}`, `play on the ${e[s]} end`) : t("jugar aquí", "play here")}
-        className={`grid h-10 min-w-10 shrink-0 place-items-center border-2 border-dashed px-1 text-xs transition-colors ${
+        className={`grid h-[max(2rem,10cqw)] min-w-[max(2rem,10cqw)] shrink-0 place-items-center border-2 border-dashed px-1 text-xs transition-colors ${
           ok ? `border-[#ffe14d] bg-[#ffe14d]/20 text-[#ffe14d] ${side === s ? "ring-2 ring-[#ffe14d]" : ""}` : "border-white/15 text-white/30"
         }`}
       >
@@ -340,7 +385,7 @@ export default function DominoGame({ table, onClose }: { table: number; onClose:
       onPointerMove={onMove}
       onPointerUp={onUp}
       onPointerCancel={() => setDrag(null)}
-      className="ts-win ts-win--float ts-os absolute left-1/2 top-1/2 z-40 flex max-h-[calc(100%-1rem)] w-[min(38rem,calc(100%-1rem))] -translate-x-1/2 -translate-y-1/2 flex-col"
+      className="ts-win ts-win--float ts-os absolute left-1/2 top-1/2 z-40 flex max-h-[calc(100%-1rem)] w-[min(38rem,calc(100%-1rem))] -translate-x-1/2 [@media(max-height:700px)_and_(orientation:landscape)]:w-[min(50rem,calc(100%-1rem))] -translate-y-1/2 flex-col"
     >
       <div className="ts-win-title ts-bold">
         <OsIcon name="tv" />
@@ -352,50 +397,70 @@ export default function DominoGame({ table, onClose }: { table: number; onClose:
           <PixelIcon name="close" className="h-2 w-2" />
         </button>
       </div>
-      <div className="flex min-h-0 flex-col gap-2 overflow-y-auto p-2">
+      {/* En pantallas bajas (teléfono acostado) la mesa va a la izquierda y lo demás a su lado, para que quepa sin bajar */}
+      <div ref={bodyRef} className="flex min-h-0 flex-col gap-2 overflow-y-auto p-2 [@media(max-height:700px)_and_(orientation:landscape)]:grid [@media(max-height:700px)_and_(orientation:landscape)]:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] [@media(max-height:700px)_and_(orientation:landscape)]:content-start [@media(max-height:700px)_and_(orientation:landscape)]:*:col-start-2">
         {full && <p className="text-xs opacity-80">{t("esa mesa estaba llena: juegas aquí contra bots.", "that table was full: you're playing here against bots.")}</p>}
         <p className="flex justify-between gap-2">
-          <span>
+          <span className="flex items-center gap-1">
+            {teamDot(mine)}
             {watching ? t("pareja 1", "team 1") : t("nosotros", "us")}: {v?.score[mine] ?? 0}
           </span>
           <span className="opacity-70">
             {t("a", "to")} {GOAL}
           </span>
-          <span>
+          <span className="flex items-center gap-1">
+            {teamDot(1 - mine)}
             {watching ? t("pareja 2", "team 2") : t("ellos", "them")}: {v?.score[1 - mine] ?? 0}
           </span>
         </p>
-        {/* La mesa vista desde arriba: tu pareja enfrente, los rivales a los lados. Sin jugada posible, tocarla es pasar */}
-        <div
-          onClick={() => myTurn && !canPlay && doPass()}
-          className={`ts-inset grid grid-cols-[auto_1fr_auto] grid-rows-[auto_1fr_auto] gap-2 bg-[#14301f] p-2 text-[#f1ecdc] ${myTurn && !canPlay ? "cursor-pointer" : ""}`}
-        >
-          <div className="col-start-2 justify-self-center">
-            {seatBox(seatAt(2))}
+        {/* La mesa cuadrada vista desde arriba, con las sillas alrededor (fuera del tablero): tú abajo, tu pareja
+            enfrente, los rivales a los lados. El tablero se encoge con la ventana y las fichas con él (cqw). Sin
+            jugada posible, tocarlo es pasar */}
+        <div ref={tableRef} className="@container [@media(max-height:700px)_and_(orientation:landscape)]:!col-start-1 [@media(max-height:700px)_and_(orientation:landscape)]:row-span-8 [@media(max-height:700px)_and_(orientation:landscape)]:row-start-1">
+          {/* Con espacio, los de los lados tienen su nombre a su lado, por fuera de sus fichas; en angosto, el nombre
+              sube a la esquina para dejarle el ancho al tablero */}
+          <div className="mx-auto grid w-fit grid-cols-[auto_auto_auto_auto_auto] items-center gap-1">
+            {/* Arriba: tu pareja con sus fichas (y en angosto, los nombres de los lados en las esquinas) */}
+            <div className="col-span-5 flex items-end justify-between gap-1 @[36rem]:justify-center">
+              <span className="@[36rem]:hidden">{seatLabel(seatAt(3))}</span>
+              <div className="flex flex-col items-center gap-1">
+                {seatLabel(seatAt(2))}
+                {seatTiles(seatAt(2))}
+              </div>
+              <span className="@[36rem]:hidden">{seatLabel(seatAt(1))}</span>
+            </div>
+            <div className="row-start-2 hidden justify-self-end @[36rem]:block">{seatLabel(seatAt(3), "max-w-[6rem]")}</div>
+            <div className="row-start-2 justify-self-end">{seatTiles(seatAt(3), true)}</div>
+            <div
+              ref={lineRef}
+              onClick={() => myTurn && !canPlay && doPass()}
+              aria-label={t("fichas en la mesa", "tiles on the table")}
+              style={{ "--fit": `${fit}px` } as React.CSSProperties}
+              className={`ts-inset @container row-start-2 flex aspect-square w-[min(26rem,calc(100cqw-4rem),var(--fit))] @[36rem]:w-[min(26rem,calc(100cqw-17rem),var(--fit))] flex-wrap content-center items-center justify-center gap-[1cqw] justify-self-center bg-[#14301f] p-[3cqw] ${myTurn && !canPlay ? "cursor-pointer" : ""}`}
+            >
+              {g && (
+                <>
+                  {g.line.length > 0 && endBtn(0)}
+                  {g.line.map((tile) => (
+                    <span key={tileText(tile)} data-tile className="inline-flex">
+                      <Bone t={tile} vertical={tile[0] === tile[1]} className={tile[0] === tile[1] ? "h-[16cqw] w-[8cqw]" : "h-[8cqw] w-[16cqw]"} />
+                    </span>
+                  ))}
+                  {endBtn(1)}
+                </>
+              )}
+            </div>
+            <div className="row-start-2 justify-self-start">{seatTiles(seatAt(1), true)}</div>
+            <div className="row-start-2 hidden justify-self-start @[36rem]:block">{seatLabel(seatAt(1), "max-w-[6rem]")}</div>
+            <div className="col-span-5 row-start-3 flex flex-col items-center gap-1">
+              {seatTiles(seatAt(0))}
+              {seatLabel(seatAt(0))}
+            </div>
           </div>
-          <div className="row-start-2 self-center">
-            {seatBox(seatAt(3), true)}
-          </div>
-          <div ref={lineRef} aria-label={t("fichas en la mesa", "tiles on the table")} className="row-start-2 flex min-h-24 flex-wrap content-center items-center justify-center gap-0.5">
-            {g && (
-              <>
-                {g.line.length > 0 && endBtn(0)}
-                {g.line.map((tile) => (
-                  <span key={tileText(tile)} data-tile className="inline-flex">
-                    <Bone t={tile} vertical={tile[0] === tile[1]} className={tile[0] === tile[1] ? "h-12 w-6" : "h-6 w-12"} />
-                  </span>
-                ))}
-                {endBtn(1)}
-              </>
-            )}
-          </div>
-          <div className="row-start-2 self-center">
-            {seatBox(seatAt(1), true)}
-          </div>
-          <p className="col-span-3 row-start-3 text-center text-xs opacity-70">
-            {e ? `${t("puntas", "ends")}: ${e[0]} · ${e[1]}` : g && !g.end ? t("mesa vacía: sale cualquier ficha", "empty table: any tile leads") : ""}
-          </p>
         </div>
+        <p className="text-center text-xs opacity-70">
+          {e ? `${t("puntas", "ends")}: ${e[0]} · ${e[1]}` : g && !g.end ? t("mesa vacía: sale cualquier ficha", "empty table: any tile leads") : ""}
+        </p>
         <p aria-live="polite" className="min-h-[2.6em] leading-snug">
           {said} {turnSaid}
         </p>
@@ -431,13 +496,13 @@ export default function DominoGame({ table, onClose }: { table: number; onClose:
                 onFocus={() => setCursor(i)}
                 className={`touch-none select-none rounded-sm p-0.5 transition-transform disabled:opacity-40 ${sel === i ? "-translate-y-2 bg-[#ffe14d]" : cursor === i && myTurn ? "bg-white/30" : ""} ${drag?.i === i && drag.moved ? "opacity-30" : ""}`}
               >
-                <Bone t={tile} vertical className="h-16 w-8" />
+                <Bone t={tile} vertical className="h-16 w-8 [@media(max-height:640px)]:h-12 [@media(max-height:640px)]:w-6" />
               </button>
             )
           })}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[11px] leading-tight opacity-70">
+          <span className={`text-[11px] leading-tight opacity-70 ${watching ? "" : "[@media(pointer:coarse)]:hidden"}`}>
             {watching
               ? t("la mesa está llena: estás mirando, sin ver las fichas de nadie. si se libera un puesto, tómalo entre manos.", "the table is full: you're watching without seeing anyone's tiles. if a seat frees up, take it between hands.")
               : t("toca una ficha y luego la punta, o arrástrala. teclado: ← → y enter, P pasa.", "tap a tile then an end, or drag it. keys: ← → and enter, P passes.")}
