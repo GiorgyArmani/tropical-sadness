@@ -72,6 +72,9 @@ export type Scene3D = {
         // la frenan paredes). Sin cam, la frena lo mismo que a los pies (el piso)
         cam?: (x: number, z: number) => boolean
         open?: boolean // fuera del piso hay aire (nubes, barranco), no paredes: la cámara puede quedar ahí
+        // Parkour (el sonograma, parkour.ts): se salta de verdad, con gravedad. A lo más alto solo se sube
+        // saltando, de cualquier altura se puede bajar, y quien cae al vacío vuelve a la entrada
+        parkour?: boolean
       }
     }
     doors?: boolean // el pasillo del laberinto: sus puertas llevan a otras escenas (maze.ts)

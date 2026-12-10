@@ -24,7 +24,7 @@
 //   servidor -> { t: "play", key, nick }                          lo que suena en los parlantes cambió (a todos)
 //   servidor -> { t: "dom", table, view }                         la mesa como la ve cada quien sentado (domino.js viewFor; table null: ya no está sentado)
 //   (walk: 0 quieto, 1 caminando, 2 corriendo; pose: 0 de pie, 1 agachado, 2 sentado, 3 saluda, 4 baila, 5 celebra,
-//    6 tocando el sampler)
+//    6 tocando el sampler, 7..9 transformado en el sonograma: cubo, esfera, tetraedro)
 //
 // Variables: PORT (8080), ALLOWED_ORIGINS (dominios separados por coma; vacío = cualquiera, solo para probar)
 
@@ -81,7 +81,7 @@ export const cleanPos = (m) => {
   const z = num(m.z, WORLD)
   const yaw = num(m.yaw, 1e4)
   const walk = num(m.walk, 2)
-  const pose = Number.isInteger(m.pose) && m.pose >= 1 && m.pose <= 6 ? m.pose : 0
+  const pose = Number.isInteger(m.pose) && m.pose >= 1 && m.pose <= 9 ? m.pose : 0
   if (x === null || y === null || z === null || yaw === null || walk === null) return null
   return { x, y, z, yaw: yaw % (Math.PI * 2), walk: Math.max(0, walk), pose }
 }

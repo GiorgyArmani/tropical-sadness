@@ -225,6 +225,7 @@ export const createRoomLink = (url: string) => {
         const gesture = o.pose >= 3 && o.pose <= 5
         if (gesture) o.emote = o.pose // al terminar se apaga el último gesto
         o.emoteK = (o.emoteK ?? 0) + ((gesture ? 1 : 0) - (o.emoteK ?? 0)) * k
+        o.shape = o.pose >= 7 && o.pose <= 9 ? o.pose - 7 : undefined // transformado en el sonograma
       }
       return [...others.values()]
     },

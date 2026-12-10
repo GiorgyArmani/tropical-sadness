@@ -139,6 +139,15 @@ const ART: Record<string, Art> = {
  |o==o |    | o==o |
  |     |    |      |
  '-----'    '------'` },
+  // plataformas sobre el vacío y las notas que sonaron
+  sonograma: { ink: "#d8e4ec", tint: { "#": "#59e6ff", o: "#ff6fc4", "^": "#ffbe4d" }, art: raw`
+       ^          o
+   o        #   .....
+  ###  ^^^ .....  |
+ .....  |   |     |
+   |  .....  |  ^^^
+   |    |    | .....
+   |    |    |   |` },
   // la mesa de dominó con sus frías, y la cava
   bodegon: { ink: "#e8e0cc", tint: { i: "#ffb340", o: "#fff6d8", "#": "#9fd8ff" }, art: raw`
   i   i         ______

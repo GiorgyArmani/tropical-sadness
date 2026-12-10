@@ -36,12 +36,19 @@ export const NOTES: Record<string, Note> = {
     es: "no camines hacia los ojos. camina hacia el fuego. lo enorme no muerde: solo mira, y recuerda todo lo que ve. yo ya estoy en su memoria. tú también, desde que entraste.",
     en: "don't walk toward the eyes. walk toward the fire. the huge thing doesn't bite: it only watches, and remembers everything it sees. i'm already in its memory. so are you, since you came in.",
   },
+  sonograma: {
+    at: [2.3, 1.1, -21.2],
+    hint: "al final, sobre la última losa, lejos del portal.",
+    hintEn: "at the end, on the last slab, away from the portal.",
+    es: "cada plataforma guarda la nota de alguien que saltó antes. si te caes, el vacío se queda con la tuya. abajo no hay fondo: hay un coro.",
+    en: "every platform keeps the note of someone who jumped before. if you fall, the void keeps yours. down there is no bottom: there is a choir.",
+  },
   orilla: {
     at: [-8.3, 0.5, -11.3],
     hint: "a la izquierda, casi donde rompen las olas.",
     hintEn: "to the left, almost where the waves break.",
-    es: "el farol estaba prendido antes de que llegara la cosa. nadie sabe qué es ni quién la mató. el mar la devolvió tres veces. la tercera, traía algo en la boca.",
-    en: "the lantern was lit before the thing washed up. nobody knows what it is or who killed it. the sea brought it back three times. the third time, it had something in its mouth.",
+    es: "no se sabe de dónde vino ni por qué estaba aquí. tampoco sabemos cómo terminó así. no sabemos a quiénes abandonó o si aún esperan que conteste sus plegarias.",
+    en: "nobody knows where it came from or why it was here. we don't know how it ended up like this either. we don't know who it left behind, or if they still wait for it to answer their prayers.",
   },
   cresta: {
     at: [-2.4, 44, -125],

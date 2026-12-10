@@ -230,7 +230,7 @@ const shoreFloor = (x: number, z: number) => {
 
 export const SHORE: Scene3D = {
   id: "orilla",
-  name: "orilla",
+  name: "la orilla",
   label: "la orilla",
   blurb: "espacio 06 · nadie sabe qué es ni quién lo mató",
   en: { name: "shore", blurb: "space 06 · nobody knows what it is or who killed it" },

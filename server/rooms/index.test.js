@@ -186,7 +186,8 @@ test("limpieza de datos", () => {
   assert.equal(cleanPos({ x: "1", y: 0, z: 0, yaw: 0, walk: 0 }), null)
   assert.equal(cleanPos({ x: 1e9, y: 0, z: 0, yaw: 0, walk: 5 }).x, 2000)
   assert.equal(cleanPos({ x: 0, y: 0, z: 0, yaw: 0, walk: 5 }).walk, 2)
-  assert.equal(cleanPos({ x: 0, y: 0, z: 0, yaw: 0, walk: 0, pose: 7 }).pose, 0)
+  assert.equal(cleanPos({ x: 0, y: 0, z: 0, yaw: 0, walk: 0, pose: 10 }).pose, 0)
+  assert.equal(cleanPos({ x: 0, y: 0, z: 0, yaw: 0, walk: 0, pose: 8 }).pose, 8) // esfera, en el sonograma
   assert.equal(cleanPos({ x: 0, y: 0, z: 0, yaw: 0, walk: 0, pose: 6 }).pose, 6) // tocando el sampler
   assert.equal(cleanPos({ x: 0, y: 0, z: 0, yaw: 0, walk: 0, pose: 4 }).pose, 4) // baila
   assert.equal(cleanPos({ x: 0, y: 0, z: 0, yaw: 0, walk: 0, pose: 2.5 }).pose, 0)

@@ -22,6 +22,7 @@ import { useSavedNick } from "./useSavedNick"
 import { saveLook, useSavedLook } from "./useSavedLook"
 import { FEAT_EVENT, FEATS, readVisited, unlockRoom, useVisited } from "./useVisited"
 import { NOTES, readNote } from "./notes"
+import { playHint } from "./ascii3d/parkour"
 import { useRoomLoops } from "./sampler/shared"
 import { account, pushProfile, pushRooms, startProfileSync } from "./profile"
 import { HAS_SUPABASE } from "./supabase"
@@ -461,6 +462,8 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
                           ? (id) => id && setArcadeGame({ id, visit: place.visit })
                           : placeId === "bodegon"
                             ? (id) => (id === "cerveza" ? equip({ hand: 6 }) : id && setArcadeGame({ id, visit: place.visit })) // de la cava, una fría a la mano
+                          : placeId === "sonograma"
+                            ? () => playHint()
                           : openSampler
                   }
                   onNote={onNote}
@@ -615,7 +618,8 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
 
       {/* La barra de tareas: la radio a la izquierda; el chat y la hora a la derecha */}
       <div className="ts-taskbar ts-os">
-        <MusicBar ref={radioRef} silenced={inStudio || streamSound} />
+        {/* La radio se calla en el estudio, con el stream y en el sonograma (ahí el sonido base es el dron de la sala) */}
+        <MusicBar ref={radioRef} silenced={inStudio || streamSound || (mode === "3d" && placeId === "sonograma")} />
         <div className="ml-auto flex shrink-0 items-center gap-1">
           {nick && <InmailToggle open={inboxOpen} onClick={() => setInboxOpen((o) => !o)} />}
           {nick && <ChatToggle open={chatOpen} onClick={() => setChatOpen((o) => !o)} />}

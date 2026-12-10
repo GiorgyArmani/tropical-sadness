@@ -24,16 +24,22 @@ import { createBots, stepBots } from "./bots"
 import { SAY_EVENT, SAY_MAX, drawBubble, sayAlpha, sayLife, type Said } from "./bubbles"
 import { createRoomLink } from "./net"
 import { PLAY_LOOP_EVENT, SHARE_LOOP_EVENT, type Loop } from "../sampler/shared"
-import { HALLACA_EVENT, HALLACA_MAKE_EVENT, unlockFeat } from "../useVisited"
+import { HALLACA_EVENT, HALLACA_MAKE_EVENT, readVisited, unlockFeat } from "../useVisited"
 import { DOMINO_SEND_EVENT, dominoSeat, type DomSend } from "../domino/store"
 import { useLang } from "../lang"
 import { createShaderCache, fullscreenTriangle } from "./engine/shader"
+import { BUFFER_MS, COYOTE_MS, FALL_Y, GRAVITY, JUMP_H as PK_JUMP_H, courseCodes, fellParkour, parkourCourse, landParkour, nextShape, parkourLit, parkourShape, playHint, resetParkour, setVoice } from "./parkour"
+import Sonograma, { ShapeButton } from "./Sonograma"
 import { AVATAR_PASS, buildAvatarShader, buildShader } from "./world"
-import { DOOR_GAP, DOORS, kindAt, SCENE_OF, sideOf, type Entry } from "./maze"
+import { DOOR_GAP, DOORS, HALL_TO, kindAt, LABEL_OF, SCENE_OF, sideOf, type Entry } from "./maze"
+import { SCENES_3D } from "./scenes"
 import { closeStream, streamFrame, streamLive } from "./stream"
 import { createSfx } from "./sfx"
 import type { Scene3D } from "./scenes"
 import { NOTE_NEAR, NOTES } from "../notes"
+
+const NOTE_SEE = 14 // desde cuántos metros se ve la marca de la nota en el piso
+const RUNES = "/\\|-=+<>^~:;" // las letras de la inscripción
 
 const FPS = 30 // cuadros por segundo base (las cuentas por cuadro están pensadas a este ritmo)
 const FPS_HI = 60 // en la compu, si la escena va holgada, se dibuja al doble para que el movimiento sea más fluido
@@ -73,6 +79,7 @@ const THIRD_AIM = 1.2 // y a qué altura del avatar mira (el pecho)
 const THIRD_TILT = 0.25 // cuánto más desde arriba mira que en primera persona
 const ROAM_SPEED = 1.8 // metros por segundo como mucho en los planos redondos (más rápido, el ASCII se rompe)
 const ROAM_QUEUE = 0.9 // metros que se pueden acumular empujando (al soltar se frena enseguida)
+const PARKOUR_QUEUE = 0.3 // en el parkour, menos: al soltar te paras casi en seco, sin caerte del borde
 const SLIDE_TURNS = [0.35, -0.35, 0.7, -0.7, 1.05, -1.05] // giros del paso (radianes) para resbalar por un borde
 const RUN_X = 2 // corriendo se va al doble
 const CROUCH_X = 0.5 // agachado, a la mitad
@@ -184,6 +191,7 @@ export default function Ascii3D({
   const failRef = useRef<HTMLParagraphElement>(null)
   const perfRef = useRef<HTMLPreElement>(null) // el panel de ?perf=1
   const doorBtnRef = useRef<HTMLButtonElement>(null) // "abrir puerta", que el motor pone encima de la puerta
+  const doorTextRef = useRef<HTMLSpanElement>(null) // y dice adónde lleva (los colores solos no alcanzan)
   const exitBtnRef = useRef<HTMLButtonElement>(null) // "volver al pasillo", sobre la puerta de cada escena
   const actionBtnRef = useRef<HTMLButtonElement>(null) // "tocar el sampler", sobre lo que se usa (camera.action)
   const machineRef = useRef<{ id: string; label: string; en: string } | null>(null) // la máquina más cercana (camera.machines)
@@ -225,6 +233,11 @@ export default function Ascii3D({
     poseRef.current = pose
   }, [pose])
   const togglePose = (n: number) => setPose((v) => (v === n ? 0 : n))
+  const parkour = !!scene.camera.walk?.roam?.parkour
+  // En el sonograma se juega en tercera persona: hay que ver dónde se cae
+  useEffect(() => {
+    if (parkour) setThird(true)
+  }, [parkour])
   // La rueda de gestos del celular (un botón en vez de seis chiquitos)
   const [wheel, setWheel] = useState(false)
   // Quiénes están en tu sala, y el aviso de quién entró o salió
@@ -276,7 +289,8 @@ export default function Ascii3D({
       if (lockRef.current) return
       // En un plano redondo se camina hacia donde se mira, a cualquier lado
       if (sceneRef.current.camera.walk.roam) {
-        roamRef.current = clamp(roamRef.current + d * STEP_M * (sceneRef.current.camera.walk.speed ?? 1), -ROAM_QUEUE, ROAM_QUEUE) // tope: al soltar no sigue de largo
+        const cap = sceneRef.current.camera.walk.roam?.parkour ? PARKOUR_QUEUE : ROAM_QUEUE
+        roamRef.current = clamp(roamRef.current + d * STEP_M * (sceneRef.current.camera.walk.speed ?? 1), -cap, cap) // tope: al soltar no sigue de largo
         return
       }
       const f = Math.cos(camRef.current?.want.yaw ?? 0)
@@ -412,6 +426,9 @@ export default function Ascii3D({
         `${(perf.sum / perf.n).toFixed(1)} ms (pico ${perf.peak.toFixed(0)}) · ${Math.round((perf.n * 1000) / (now - perf.at))} c/s`,
         `leer la GPU ${(perf.read / perf.n).toFixed(1)} ms · revelar ${(perf.film / perf.n).toFixed(1)} ms`,
         `letra ${film.px} px · ${film.cols}x${film.rows}`,
+        `pos ${roamPos.x.toFixed(2)} ${roamY.toFixed(2)} ${roamPos.z.toFixed(2)} · giro ${camera.want.yaw.toFixed(2)}`,
+        // El sonograma: las alturas de cada fila y la nota de la pista (carril y forma), para probarlo
+        ...(sceneRef.current.camera.walk?.roam?.parkour ? [`pista ${parkourCourse().map((c) => `${c.tiers.join("")}:${c.lane}${c.shape}`).join(" ")}`] : []),
         `esquinas ${yes(film.creases)} · capa fina ${yes(film.fineActive)} · 2x2 ${yes(film.sub > 1)}`,
         `sala quieta ${Math.round((perf.held * 100) / perf.n)}%${holdMs ? "" : " (apagada)"} · calidad medida con ${cost.toFixed(1)} ms`,
         `entre cuadros ${pace.toFixed(1)} ms${trial ? " · probando si bajar ayuda" : noLate ? " · bajar no ayudó" : pace > LATE_MS && fpsCap === FPS ? " · tarde" : ""}`,
@@ -424,6 +441,18 @@ export default function Ascii3D({
     let roamPos = { x: 0, z: 0 } // dónde se está en un plano redondo
     let roamY = 0 // la altura del piso ahí (walk.roam.floor), suavizada para la cámara
     let hop = 0 // lo que va del salto por encima del piso
+    // El parkour (roam.parkour): la velocidad vertical, si está en el aire, el último salto ya usado y cuándo cayó al vacío
+    let vy = 0
+    let airborne = false
+    let jumpSeen = jumpRef.current
+    let pressAt = -Infinity // el último apretón de saltar que todavía no se usó
+    let groundAt = -Infinity // la última vez que tuvo los pies en el piso
+    let fellAt = -1e9
+    let carry = 0 // el paso por cuadro que traía al despegar: en el aire se conserva (el impulso del salto)
+    // La flecha de avanzar o retroceder que está apretada (1, -1 o 0). En el parkour se camina con esto y no
+    // con la repetición de la tecla: al apretar espacio el teclado deja de repetir la flecha y el salto salía
+    // vertical, en el mismo lugar
+    let fwd = 0
     let satFrom: { x: number; z: number } | null = null // jugando dominó: de dónde se vino a la silla (ahí vuelve al levantarse)
     let hallAt = { x: 0, z: 0, yaw: 0 } // en el pasillo, dónde se está (para que los del mismo nivel lo vean)
     const placeRoam = (c: Scene3D["camera"]) => {
@@ -444,6 +473,7 @@ export default function Ascii3D({
     }
     const firstCam = sceneRef.current.camera // si se entra directo a un plano redondo (?escena=)
     if (firstCam.walk?.roam) placeRoam(firstCam)
+    if (firstCam.walk?.roam?.parkour) playHint(1500)
     // Bots para probar los avatares sin red: ?bots=N
     const botCount = clamp(parseInt(new URLSearchParams(window.location.search).get("bots") ?? "", 10) || 0, 0, MAX_AVATARS)
     // Para probar las apariciones del pasillo: ?aparicion=N (0 demonio, 1 ojos, 2 muchos ojos, 3 momoy) sale siempre esa, a los 12 s
@@ -531,6 +561,7 @@ export default function Ascii3D({
     let scareReady = Infinity // antes de esto no hay susto (se arma al llegar al pasillo)
     let facingSign = 1 // hacia dónde se miraba la última vez que se miró derecho por el pasillo
     const sfx = createSfx() // el chillido del susto, la aparición y las puertas
+    setVoice(sfx.note, sfx.ready) // las notas del sonograma
     // La aparición al fondo del pasillo es esporádica (si no, no deja disfrutar el recorrido)
     let appAt = -Infinity // segundo en que empezó la última (en el reloj t)
     let appNext = Infinity // cuándo puede salir la próxima
@@ -544,6 +575,17 @@ export default function Ascii3D({
       if (key === nearKey) return
       nearKey = key
       calls.current.onNear?.(d)
+      // Solo dice adónde lleva si ya se entró a esa sala: la primera vez es sorpresa (los pasillos, siempre)
+      if (d && doorTextRef.current) {
+        const hall = HALL_TO.indexOf(d.kind)
+        const en = SCENES_3D.find((s) => s.id === SCENE_OF[d.kind])?.en.name
+        const known = readVisited().includes(SCENE_OF[d.kind])
+        const name = !known
+          ? tr("abrir puerta", "open door")
+          : tr(LABEL_OF[d.kind] ?? "", hall >= 0 ? `${["yellow", "red", "green"][hall]} hallway` : (en ?? ""))
+        doorTextRef.current.textContent = name
+        doorBtnRef.current?.setAttribute("aria-label", known ? tr(`Abrir la puerta: ${name}`, `Open the door: ${name}`) : tr("Abrir la puerta", "Open the door"))
+      }
     }
     const arrive = (now: number, sc: Scene3D) => {
       const e = wantVisit.current.entry
@@ -554,6 +596,13 @@ export default function Ascii3D({
       if (sc.camera.walk?.roam) {
         roamRef.current = 0
         placeRoam(sc.camera)
+      }
+      if (sc.camera.walk?.roam?.parkour) {
+        // El sonograma: se empieza como persona, en el piso, y al ratito suena la pista
+        vy = 0
+        airborne = false
+        resetParkour()
+        playHint(1500)
       }
       stopRef.current = { held: null, passed: null, push: 0, prev: walk, dir: 1 }
       bots = botsFor(sc)
@@ -805,9 +854,16 @@ export default function Ascii3D({
           emoteK += ((poseRef.current >= 3 ? 1 : 0) - emoteK) * ease(0.15)
           const gait = poseRef.current === 1 ? CROUCH_X : running ? RUN_X : 1
           const maxStep = ((ROAM_SPEED * gait * (cam.walk.speed ?? 1)) / FPS) * fs
-          let stepM = clamp(roamRef.current * ease(0.12), -maxStep, maxStep)
+          // En el parkour, a paso parejo hasta gastar lo empujado (con la cola corta, al soltar se para enseguida)
+          if (roam.parkour && fwd) roamRef.current = fwd * PARKOUR_QUEUE
+          let stepM = clamp(roam.parkour ? roamRef.current : roamRef.current * ease(0.12), -maxStep, maxStep)
           roamRef.current -= stepM
           if (Math.abs(roamRef.current) < 0.001) roamRef.current = 0
+          if (roam.parkour) {
+            // En el aire sigue con el impulso que traía (o más, si empuja): soltar la flecha no lo frena en seco
+            if (airborne && Math.abs(stepM) < Math.abs(carry * fs)) stepM = carry * fs
+            else if (!airborne) carry = stepM / fs
+          }
           // El avance solo, despacito, solo en primera persona (en tercera el avatar se queda quieto)
           if (!reduced && !thirdRef.current) stepM += (cam.walk.drift / FPS) * fs
           let nx = roamPos.x - Math.sin(yaw) * stepM
@@ -826,9 +882,10 @@ export default function Ascii3D({
           const floor = roam.floor
           if (floor) {
             const here = floor(roamPos.x, roamPos.z) ?? roamY
+            // En el parkour no hay escalones: se pasa a lo que está a la altura de los pies o más abajo
             const ok = (x: number, z: number) => {
               const h = floor(x, z)
-              return h !== null && Math.abs(h - here) < 0.6 && Math.hypot(x - roam.center[0], z - roam.center[1]) <= roam.radius
+              return h !== null && (roam.parkour ? h <= roamY + 0.05 : Math.abs(h - here) < 0.6) && Math.hypot(x - roam.center[0], z - roam.center[1]) <= roam.radius
             }
             if (!ok(nx, nz)) {
               const tries: [number, number][] = [
@@ -843,7 +900,41 @@ export default function Ascii3D({
               nx = roamPos.x + (slide?.[0] ?? 0)
               nz = roamPos.z + (slide?.[1] ?? 0)
             }
-            roamY += ((floor(nx, nz) ?? here) - roamY) * ease(0.3)
+            if (roam.parkour) {
+              // Salto de verdad: el impulso al apretar, la gravedad y el aterrizaje. Para que se sienta justo:
+              // se puede saltar un instante después de salirse del borde (COYOTE_MS), y apretar un poco antes
+              // de aterrizar también salta al tocar el piso (BUFFER_MS)
+              const ground = floor(nx, nz) ?? roamY
+              if (jumpRef.current !== jumpSeen) pressAt = jumpSeen = jumpRef.current
+              if (now - pressAt < BUFFER_MS && (!airborne || now - groundAt < COYOTE_MS)) {
+                vy = Math.sqrt(2 * GRAVITY * PK_JUMP_H)
+                pressAt = -Infinity // este apretón ya se usó
+                groundAt = -Infinity // y no hay otro salto en el aire
+              }
+              const dt = fs / FPS
+              vy -= GRAVITY * dt
+              roamY += vy * dt
+              if (roamY <= ground) {
+                roamY = ground
+                vy = 0
+              }
+              // Aterrizó: estaba en el aire y ya no (a menos de 2 cm del piso también cuenta; antes solo al
+              // tocarlo desde el aire y esa nota a veces no sonaba)
+              const wasAir = airborne
+              airborne = roamY > ground + 0.02
+              if (wasAir && !airborne) landParkour(nx, nz)
+              if (!airborne) groundAt = now
+              if (roamY < FALL_Y) {
+                // Al vacío: de vuelta a la entrada, con un golpe de estática
+                placeRoam(cam)
+                nx = roamPos.x
+                nz = roamPos.z
+                vy = 0
+                fellAt = now
+                fellParkour()
+              }
+              staticAmt = Math.max(staticAmt, clamp(1 - (now - fellAt) / 600, 0, 1))
+            } else roamY += ((floor(nx, nz) ?? here) - roamY) * ease(0.3)
           }
           // Usando algo con vista propia (la hallaca): se para frente a eso, sin caminar, y mira lo que hace
           const view = craft ? cam.action?.view : undefined
@@ -885,6 +976,7 @@ export default function Ascii3D({
           const jt = (now - jumpRef.current) / JUMP_MS
           hop = jt >= 0 && jt < 1 ? JUMP_H * 4 * jt * (1 - jt) : 0 // una parábola: sube y baja
           if (chair) hop = CHAIR_Y * sitK // la pose de sentado es en el piso: en la silla, a la altura del asiento
+          if (roam.parkour) hop = 0 // ahí el salto ya va en roamY
           const steady = 1 - thirdK // de lejos no se nota el bamboleo del paso
           const low = poseDrop(avatarLookRef.current, crouchK, sitK) // cuánto bajó el cuerpo
           const eye: V3 = [px + Math.sin(walk * 1.1) * 0.04 * steady, roamY + hop + cam.target[1] + bob * steady - low, pz]
@@ -1132,7 +1224,7 @@ export default function Ascii3D({
         if (Math.hypot(d[0], d[1], d[2]) <= cam.cook.near) eatAt = cam.cook.at
       }
       eatShown = pin(eatBtnRef.current, eatAt, eatShown)
-      // La nota escondida: no se dibuja en la escena (nada de figuras nuevas en el shader), solo aparece su botón de cerca
+      // La nota escondida: no está en el shader; su marca va en el lienzo de encima (ver draw) y de cerca, su botón
       const note = NOTES[sceneRef.current.id]
       let noteAt: V3 | null = null
       if (note && !craft && phase.kind === "none" && !exited) {
@@ -1156,7 +1248,7 @@ export default function Ascii3D({
           now,
           hall
             ? { x: hallAt.x, y: 0, z: hallAt.z, yaw: hallAt.yaw, walk: myWalk, pose: poseRef.current }
-            : { x: roamPos.x, y: roamY + hop, z: roamPos.z, yaw: charYaw, walk: myWalk, pose: poseRef.current }, // shortcut: el salto les llega a los demás en la altura (cada SEND_MS, algo suave); si se ve flojo, mandarlo como gesto
+            : { x: roamPos.x, y: roamY + hop, z: roamPos.z, yaw: charYaw, walk: myWalk, pose: cam.walk?.roam?.parkour ? 7 + parkourShape() : poseRef.current }, // en el sonograma la pose es la forma (7, 8, 9). shortcut: el salto les llega a los demás en la altura (cada SEND_MS, algo suave); si se ve flojo, mandarlo como gesto
         )
       const people = link?.avatars(dt) ?? []
       const room = inRoom ? (hall ? `${sc.id}${level}` : sc.id) : ""
@@ -1192,7 +1284,7 @@ export default function Ascii3D({
       const carried = (l: Look): Look => (pot?.stage === "carry" ? { ...l, hand: 1 } : l)
       const me: Avatar[] =
         sc.avatars && cam.walk?.roam && phase.kind !== "out" && thirdK > 0.35 && thirdBack > 0.9
-          ? [{ pos: [roamPos.x, roamY + hop, roamPos.z], yaw: charYaw, look: carried(avatarLookRef.current ?? lookOf(nickRef.current || "anon")), walk: myWalk, phase: myPhase, seed: 0.5, crouch: crouchK, sit: sitK, emote: myEmote, emoteK }]
+          ? [{ pos: [roamPos.x, roamY + hop, roamPos.z], yaw: charYaw, look: carried(avatarLookRef.current ?? lookOf(nickRef.current || "anon")), walk: myWalk, phase: myPhase, seed: 0.5, crouch: crouchK, sit: sitK, emote: myEmote, emoteK, shape: cam.walk.roam.parkour ? parkourShape() : undefined }]
           : []
       // Quien está parado encima de la cámara (en la mesa de las hallacas todos miran desde el mismo puesto)
       // no se dibuja: desde adentro de su cuerpo y sus alas no se ve nada
@@ -1254,6 +1346,12 @@ export default function Ascii3D({
         p.f1("uDim", dim)
         p.f2("uAppear", appOn ? appT : -1, appKind)
         p.f4("uAvSun", ...(sc.avSun ?? [0, 0, 0]), sc.avSun ? 1 : 0)
+        if (sc.camera.walk?.roam?.parkour) {
+          const rows = courseCodes()
+          p.f4("uRowsA", rows[0], rows[1], rows[2], rows[3])
+          p.f4("uRowsB", rows[4], rows[5], rows[6], rows[7])
+          p.f4("uPad", ...parkourLit(now))
+        }
         p.i1("uVideo", 2)
         p.f1("uVideoOn", screenOn ? 1 : 0)
         uploadAvatars(p, crowd)
@@ -1345,11 +1443,46 @@ export default function Ascii3D({
           if (o.say) drawBubble(ctx, o.say.text, sp.x, tip - 2, near * sayAlpha(o.say, now))
         }
       }
+      // La nota escondida, como los mensajes en el piso de Dark Souls: letras de fuego en el suelo y un "!" que
+      // flota encima, a la vista desde lejos para que se pueda descubrir. Ya leída queda tenue
+      const nt = NOTES[sc.id]
+      const nf = nt ? Math.hypot(nt.at[0] - ro[0], nt.at[2] - ro[2]) : Infinity
+      if (nt && nf < NOTE_SEE && phase.kind !== "out" && staticAmt < 0.5) {
+        const ctx = film.ctx
+        const fade = clamp((NOTE_SEE - nf) / 4, 0, 1) * (readVisited().includes(`nota-${sc.id}`) ? 0.35 : 1)
+        const ts = now / 1000
+        const fy = nt.at[1] - 0.5 // la nota está a medio metro del piso
+        ctx.save()
+        ctx.textAlign = "center"
+        ctx.shadowColor = rgb([255, 90, 10], fade)
+        ctx.shadowBlur = 10
+        // La letra crece al acercarse, como si estuviera pintada en el piso
+        const px = Math.round(clamp((film.lh * 7) / Math.max(nf, 1), film.lh * 1.1, film.lh * 3))
+        ctx.font = `bold ${px}px ui-monospace, Menlo, Consolas, monospace`
+        for (let r = 0; r < 3; r++) {
+          for (let c = 0; c < 9; c++) {
+            const q = camera.project([nt.at[0] + (c - 4) * 0.15, fy + 0.02, nt.at[2] + (r - 1) * 0.22])
+            if (!q) continue
+            const sp = film.toScreen(q)
+            ctx.fillStyle = rgb([255, 170, 70], fade * (0.8 + 0.2 * Math.sin(ts * 2.5 + c * 1.3 + r * 2.1)))
+            ctx.fillText(RUNES[Math.floor(hash(c + r * 9, 7) * RUNES.length)], sp.x, sp.y)
+          }
+        }
+        const q = camera.project([nt.at[0], fy + 1.3 + 0.08 * Math.sin(ts * 2), nt.at[2]])
+        if (q) {
+          const sp = film.toScreen(q)
+          ctx.font = `bold ${Math.round(clamp((film.lh * 14) / Math.max(nf, 1), film.lh * 2.2, film.lh * 5))}px ui-monospace, Menlo, Consolas, monospace`
+          ctx.fillStyle = rgb([255, 210, 100], fade)
+          ctx.fillText("!", sp.x, sp.y)
+        }
+        ctx.restore()
+      }
       film.glow()
     }
 
     const loop = (now: number) => {
       frame = requestAnimationFrame(loop)
+      sfx.base(activeRef.current && !!sceneRef.current.camera.walk?.roam?.parkour) // el dron del sonograma
       if (!activeRef.current) {
         // En 2D no se ocupa lugar en la sala; con el sampler abierto en el estudio sí (keepRoom)
         if (!keepRoomRef.current) {
@@ -1474,21 +1607,28 @@ export default function Ascii3D({
       e.preventDefault()
       zoomView(-e.deltaY * 0.0012)
     }
+    const isFwd = (e: KeyboardEvent) => (e.key === "ArrowUp" || e.key.toLowerCase() === "w" ? 1 : e.key === "ArrowDown" || e.key.toLowerCase() === "s" ? -1 : 0)
     const onKeyUp = (e: KeyboardEvent) => {
       if (e.key === "Shift") runRef.current.shift = false
+      if (isFwd(e) === fwd) fwd = 0
     }
-    const onBlur = () => (runRef.current.shift = false)
+    const onBlur = () => {
+      runRef.current.shift = false
+      fwd = 0
+    }
     const onKey = (e: KeyboardEvent) => {
       if (!activeRef.current || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
       const walking = !!sceneRef.current.camera.walk
       const free = !!sceneRef.current.avatars && !!sceneRef.current.camera.walk?.roam
       const k = (e.key ?? "").toLowerCase()
+      if (sceneRef.current.camera.walk?.roam?.parkour && isFwd(e)) fwd = isFwd(e)
       if (e.key === "Shift") runRef.current.shift = true
       else if (free && k === " ") {
         e.preventDefault() // que no baje la página ni pulse el botón enfocado
         const at = performance.now()
         if (poseRef.current !== 2 && at - jumpRef.current > JUMP_MS) jumpRef.current = at // sentado no se salta; en el aire tampoco
-      } else if (free && k === "c") togglePose(1)
+      } else if (free && k === "q" && sceneRef.current.camera.walk?.roam?.parkour) nextShape() // el sonograma: la siguiente forma
+      else if (free && k === "c") togglePose(1)
       else if (free && k === "x") togglePose(2)
       // Los gestos también en el pasillo (ahí los ven los del mismo nivel)
       else if ((free || (!!sceneRef.current.avatars && !!sceneRef.current.camera.doors)) && (k === "1" || k === "2" || k === "3")) togglePose(2 + Number(k))
@@ -1552,6 +1692,7 @@ export default function Ascii3D({
       window.removeEventListener(HALLACA_EVENT, onHallaca)
       window.removeEventListener(HALLACA_MAKE_EVENT, onMake)
       window.removeEventListener("touchend", sfx.unlock, { capture: true })
+      setVoice(null, null)
       document.removeEventListener("gesturestart", noGesture)
       layer.removeEventListener("pointerdown", onDown)
       layer.removeEventListener("pointermove", onMove)
@@ -1604,7 +1745,7 @@ export default function Ascii3D({
         style={{ position: "absolute", left: 0, top: 0, visibility: "hidden" }}
         className="ts-px-btn ts-px-btn--primary ts-os pointer-events-auto z-20 h-7 gap-1.5 px-2.5 lowercase will-change-transform"
       >
-        {t("abrir puerta", "open door")}
+        <span ref={doorTextRef}>{t("abrir puerta", "open door")}</span>
         <PixelIcon name="right" className="h-2.5 w-2.5" />
       </button>
       <button
@@ -1646,6 +1787,7 @@ export default function Ascii3D({
         {t("leer nota", "read the note")}
       </button>
 
+      {parkour && <Sonograma />}
       <div className={`pointer-events-none absolute z-20 flex flex-col gap-2 ${controlsClassName}`}>
         {/* En la compu, cruceta: arriba avanza, abajo retrocede (o acerca y aleja) y a los costados gira;
             mantener apretado sigue moviendo. En el celular, joystick: se arrastra con el pulgar sin soltar
@@ -1673,7 +1815,9 @@ export default function Ascii3D({
           />
           {/* Una fila: los gestos y reacciones (un botón que abre el panel), darse la vuelta y la cámara */}
           <div data-tour="gestos" className="flex items-end gap-1.5">
+            {/* En el sonograma no van los gestos (como forma no hay brazos) ni la cámara (se juega en tercera persona): en el celular no entraban */}
             {scene.avatars &&
+              !parkour &&
               (scene.camera.walk?.roam || scene.camera.doors) &&
               (() => {
                 const items = (
@@ -1754,6 +1898,20 @@ export default function Ascii3D({
                   </div>
                 )
               })()}
+            {parkour && (
+              <button
+                type="button"
+                onPointerDown={() => void (jumpRef.current = performance.now())}
+                onClick={(e) => e.detail === 0 && (jumpRef.current = performance.now())} // con el teclado (Enter) también
+                className="ts-px-btn ts-px-btn--primary pointer-events-auto h-8 gap-1 px-2 lowercase pointer-coarse:h-12 pointer-coarse:px-3"
+                aria-label={t("Saltar (espacio)", "Jump (space)")}
+                title={t("Saltar (espacio)", "Jump (space)")}
+              >
+                <PixelIcon name="up" className="h-3 w-3" />
+                {t("saltar", "jump")}
+              </button>
+            )}
+            {parkour && <ShapeButton />}
             {scene.camera.walk && (
               <button
                 type="button"
@@ -1765,7 +1923,7 @@ export default function Ascii3D({
                 <PixelIcon name="turn" className="h-3 w-3 pointer-coarse:h-3.5 pointer-coarse:w-3.5" />
               </button>
             )}
-            {scene.avatars && scene.camera.walk?.roam && (
+            {scene.avatars && scene.camera.walk?.roam && !parkour && (
               <button
                 type="button"
                 onClick={() => setThird((v) => !v)}

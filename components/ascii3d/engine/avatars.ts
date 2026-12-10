@@ -190,6 +190,7 @@ export type Avatar = {
   sit?: number // 0 de pie, 1 sentado en el piso (suavizado)
   emote?: number // el gesto: 3 saluda, 4 baila, 5 celebra (el último, aunque ya se esté apagando)
   emoteK?: number // cuánto del gesto (0..1, suavizado)
+  shape?: number // en el sonograma, transformado: 0 cubo, 1 esfera, 2 tetraedro (sin él, la figura de siempre)
 }
 
 // Lo que comparten el pase de los avatares y las escenas que los muestran: los uniforms de las figuras,
@@ -760,6 +761,16 @@ vec2 avatarSdf(vec3 q, vec4 a, vec4 b) {
   return r;
 }
 
+// Un cubo, una esfera o un tetraedro, flotando un poco sobre los pies y girando
+float avShape(vec3 q, float s) {
+  q.y -= 0.35 + 0.04 * sin(uTime * 3.0);
+  float a = uTime * 1.2;
+  q.xz = mat2(cos(a), -sin(a), sin(a), cos(a)) * q.xz;
+  if (s < 0.5) return sdBox(q, vec3(0.2)) - 0.03;
+  if (s < 1.5) return length(q) - 0.25;
+  return (max(max(-q.x - q.y - q.z, q.x + q.y - q.z), max(-q.x + q.y + q.z, q.x - q.y + q.z)) - 0.24) * 0.577;
+}
+
 vec2 avatarsMap(vec2 r, vec3 p) {
   for (int i = 0; i < MAX_AV; i++) {
     if (i >= uAvN) break;
@@ -772,7 +783,9 @@ vec2 avatarsMap(vec2 r, vec3 p) {
     if (bound > 0.3) { r = vec2(bound, AV_MAT + float(i)); continue; }
     float c = cos(P.w);
     float s = sin(P.w);
-    vec2 k = avatarSdf(vec3(d.x * c - d.z * s, d.y, d.x * s + d.z * c), uAvA[i], uAvB[i]);
+    vec3 lq = vec3(d.x * c - d.z * s, d.y, d.x * s + d.z * c);
+    // Transformado en el sonograma (gesto 7, 8 o 9): una forma que gira sobre sus pies, en vez de la figura
+    vec2 k = uAvB[i].z > 6.5 ? vec2(avShape(lq, uAvB[i].z - 7.0), 0.0) : avatarSdf(lq, uAvA[i], uAvB[i]);
     if (k.x < r.x) r = vec2(k.x, AV_MAT + float(i) + k.y * 0.05);
   }
   return r;
@@ -897,6 +910,12 @@ vec3 avatarShade(vec3 p, vec3 n, vec3 rd, float m, float cell) {
       H = uAvH[i];
       G = uAvG[i];
     }
+  }
+  // La forma del sonograma: entera de un color (cian, rosa, ámbar), con la luz de la escena y su propio brillo
+  if (B.z > 6.5) {
+    float s = B.z - 7.0;
+    vec3 col = s < 0.5 ? vec3(0.35, 0.9, 1.0) : (s < 1.5 ? vec3(1.0, 0.44, 0.77) : vec3(1.0, 0.75, 0.3));
+    return col * (0.55 + 0.45 * max(dot(n, normalize(vec3(0.3, 1.0, 0.4))), 0.0) + 0.3 * avatarLight(p, n));
   }
   float code = A.z;
   float footY = P.y;
@@ -1139,7 +1158,7 @@ export const uploadAvatars = (program: Program, list: readonly Avatar[]) => {
     C.set([...LOOK_COLORS.cloth[l.cloth].rgb, skin[0]], i * 4)
     H.set([...LOOK_COLORS.hairColor[l.hairColor].rgb, skin[1]], i * 4)
     G.set([...LOOK_COLORS.glow[l.glow].rgb, skin[2]], i * 4)
-    B.set([a.crouch ?? 0, a.sit ?? 0, a.emote ?? 0, a.emoteK ?? 0], i * 4)
+    B.set([a.crouch ?? 0, a.sit ?? 0, a.shape !== undefined && a.shape >= 0 ? 7 + a.shape : (a.emote ?? 0), a.emoteK ?? 0], i * 4)
   }
   program.i1("uAvN", n)
   program.v4("uAvP", P)

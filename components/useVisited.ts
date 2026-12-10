@@ -57,6 +57,7 @@ export const FEATS = [
   { id: "compartir", es: "compartiste tu primer loop", en: "you shared your first loop" },
   { id: "bailar", es: "bailaste con alguien", en: "you danced with someone" },
   { id: "hallaca", es: "hiciste tu primera hallaca", en: "you made your first hallaca" },
+  { id: "sonograma-pista", es: "tocaste una pista completa en el sonograma", en: "you played a whole clue in the sonogram" },
   // Las notas escondidas de las salas (notes.ts)
   { id: "nota", es: "encontraste tu primera nota", en: "you found your first note" },
   { id: "notas-mitad", es: "llenaste medio diario", en: "you filled half your journal" },

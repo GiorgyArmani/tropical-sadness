@@ -312,7 +312,152 @@ export const createSfx = () => {
     } catch {}
   }
 
+  // El eco del sonograma: un retardo con realimentación y sin agudos, el aire vaporwave. Uno solo por
+  // audio, compartido por las notas y el dron
+  let echo: GainNode | null = null
+  const space = (ctx: AudioContext) => {
+    if (echo) return echo
+    echo = ctx.createGain()
+    const d = ctx.createDelay(1)
+    d.delayTime.value = 0.42
+    const fb = ctx.createGain()
+    fb.gain.value = 0.42
+    const f = ctx.createBiquadFilter()
+    f.type = "lowpass"
+    f.frequency.value = 2200
+    const wet = ctx.createGain()
+    wet.gain.value = 0.5 * VOLUME
+    echo.connect(d).connect(f).connect(fb).connect(d)
+    f.connect(wet).connect(ctx.destination)
+    return echo
+  }
+
+  // Una nota del sonograma (parkour.ts), en hiyaz de re (re, mi bemol, fa sostenido, sol, la): el escalón da
+  // el tono (abajo grave, arriba agudo) y la forma el timbre. Cuadrado: armonio (dos cuadradas un poco
+  // desafinadas, suaves). Círculo: flauta bansuri (seno con vibrato que entra tarde y un soplo). Triángulo:
+  // oud punteado (sierra con el filtro que se cierra y la nota que cae un pelo al tono, el meend)
+  const NOTE_HZ = [293.66, 311.13, 369.99, 392, 440]
+  const note = (shape: number, tier: number) => {
+    const s = begin(1)
+    if (!s) return
+    duck(900, 0.35)
+    try {
+      const { ctx, buf, out, t0 } = s
+      const hz = NOTE_HZ[tier] ?? 293.66
+      out.connect(space(ctx))
+      const g = ctx.createGain()
+      g.connect(out)
+      const oscs: OscillatorNode[] = []
+      let end: number
+      if (shape === 0) {
+        for (const cents of [-7, 7]) {
+          const o = ctx.createOscillator()
+          o.type = "square"
+          o.frequency.value = hz
+          o.detune.value = cents
+          oscs.push(o)
+        }
+        const f = ctx.createBiquadFilter()
+        f.type = "lowpass"
+        f.frequency.value = 1100
+        oscs.forEach((o) => o.connect(f))
+        f.connect(g)
+        end = env(g, t0, 0.18, 0.08, 0.25, 0.7)
+      } else if (shape === 1) {
+        const o = ctx.createOscillator()
+        o.type = "sine"
+        o.frequency.value = hz * 2 // la flauta suena una octava arriba
+        const lfo = ctx.createOscillator()
+        lfo.frequency.value = 5.2
+        const depth = ctx.createGain()
+        depth.gain.setValueAtTime(0, t0)
+        depth.gain.linearRampToValueAtTime(14, t0 + 0.45) // el vibrato entra tarde, en cents
+        lfo.connect(depth).connect(o.detune)
+        oscs.push(o, lfo)
+        o.connect(g)
+        end = env(g, t0, 0.5, 0.09, 0.25, 1.1)
+        const air = hiss(ctx, buf, "bandpass", hz * 4, 2)
+        air.g.connect(out)
+        env(air.g, t0, 0.05, 0.04, 0.05, 0.3)
+        air.src.start(t0)
+        air.src.stop(t0 + 0.5)
+      } else {
+        const o = ctx.createOscillator()
+        o.type = "sawtooth"
+        o.frequency.setValueAtTime(hz * 1.025, t0) // un poco arriba y cae al tono
+        o.frequency.exponentialRampToValueAtTime(hz, t0 + 0.09)
+        const f = ctx.createBiquadFilter()
+        f.type = "lowpass"
+        f.Q.value = 4
+        f.frequency.setValueAtTime(3200, t0)
+        f.frequency.exponentialRampToValueAtTime(500, t0 + 0.6)
+        oscs.push(o)
+        o.connect(f).connect(g)
+        end = env(g, t0, 0.4, 0.003, 0.03, 0.9)
+      }
+      oscs.forEach((o) => (o.start(t0), o.stop(end)))
+    } catch {}
+  }
+
+  // El sonido base del sonograma: un dron de tanpura en re (re grave, la, re) con el filtro que respira
+  // despacio y un vaivén de cinta (wow), que entra y sale suave. on: si debe sonar; se llama en cada cuadro
+  // y solo hace algo cuando cambia. Sin audio todavía (nadie tocó la página) espera al próximo cuadro
+  let drone: { g: GainNode; stop: () => void } | null = null
+  const base = (on: boolean) => {
+    if (on === !!drone) return
+    if (!on) {
+      const d = drone!
+      drone = null
+      try {
+        const t = ac!.currentTime
+        d.g.gain.cancelScheduledValues(t)
+        d.g.gain.setValueAtTime(d.g.gain.value, t)
+        d.g.gain.linearRampToValueAtTime(0, t + 1.5)
+        setTimeout(d.stop, 1700)
+      } catch {}
+      return
+    }
+    if (!ac || ac.state !== "running") return
+    try {
+      const ctx = ac
+      const t0 = ctx.currentTime
+      const g = ctx.createGain()
+      g.gain.setValueAtTime(0, t0)
+      g.gain.linearRampToValueAtTime(0.16 * VOLUME, t0 + 4)
+      g.connect(ctx.destination)
+      g.connect(space(ctx))
+      const f = ctx.createBiquadFilter()
+      f.type = "lowpass"
+      f.frequency.value = 650
+      f.Q.value = 3
+      f.connect(g)
+      const breathe = ctx.createOscillator()
+      breathe.frequency.value = 0.07
+      const bd = ctx.createGain()
+      bd.gain.value = 350
+      breathe.connect(bd).connect(f.frequency)
+      const wow = ctx.createOscillator()
+      wow.frequency.value = 0.3
+      const wd = ctx.createGain()
+      wd.gain.value = 9 // cents
+      wow.connect(wd)
+      const oscs = [breathe, wow]
+      for (const [hz, type, lvl] of [[73.42, "sawtooth", 0.5], [110, "sawtooth", 0.35], [146.83, "triangle", 0.4], [146.83 * 1.004, "triangle", 0.3]] as const) {
+        const o = ctx.createOscillator()
+        o.type = type
+        o.frequency.value = hz
+        wd.connect(o.detune)
+        const og = ctx.createGain()
+        og.gain.value = lvl
+        o.connect(og).connect(f)
+        oscs.push(o)
+      }
+      oscs.forEach((o) => o.start(t0))
+      drone = { g, stop: () => oscs.forEach((o) => { try { o.stop() } catch {} }) }
+    } catch {}
+  }
+
   const close = () => void ac?.close()
 
-  return { unlock, scream, presence, door, ready, plop, eat, close }
+  return { unlock, scream, presence, door, ready, plop, eat, note, base, close }
 }

@@ -78,7 +78,6 @@ const GLYPH_OF = new Map([...GLYPHS].map((ch, i) => [ch, i]))
 // El número de letra de cada escalón y de cada trazo, ya resuelto: buscarlo por celda (cadena + Map) era
 // una parte grande del revelado, que en un teléfono es lo que más cuesta de cada cuadro
 const glyphsOf = (s: string) => [...s].map((ch) => GLYPH_OF.get(ch) ?? 0)
-const RAMP_GLYPHS = { fine: glyphsOf(RAMPS.fine), classic: glyphsOf(RAMPS.classic) }
 const STROKE_GLYPHS = glyphsOf(STROKES)
 const GLOW_GLYPHS = glyphsOf("@o")
 // x^0.85 (la curva de los medios tonos) en una tabla: entre dos entradas se interpola
@@ -130,6 +129,13 @@ export class AsciiFilm {
   private font = ""
   private gctx: CanvasRenderingContext2D | null
   private glowTick = 0
+  // La tinta de cada letra (idea de living-ascii): qué fracción de la celda enciende con la letra del tamaño
+  // actual. Las rampas se ordenan con ella (a ojo, con letra de 5-8 px, algunos escalones quedaban al revés)
+  // y el color de cada celda la compensa, para que de lejos la luz suba pareja y no a saltos
+  private ink = new Float32Array(GLYPHS.length).fill(1)
+  private rampG = { fine: glyphsOf(RAMPS.fine), classic: glyphsOf(RAMPS.classic) }
+  private rampInk = { fine: new Float32Array(RAMPS.fine.length).fill(1), classic: new Float32Array(RAMPS.classic.length).fill(1) }
+  private strokeInk = 1 // la tinta media de los cuatro trazos
 
   constructor(
     readonly canvas: HTMLCanvasElement, // el lienzo de encima: mide la pantalla y recibe la lluvia
@@ -200,6 +206,7 @@ export class AsciiFilm {
     this.edge = new Int8Array(n)
     this.held = new Uint8Array(n).fill(255)
     this.cells = new Uint8Array(n * 4)
+    this.measureInk()
     const { cols, rows, cw, lh, font, W, H } = this
     this.glyphs.resize({ cols, rows, W, H, cw, lh, font, glyphs: GLYPHS })
     // La hija olvidó lo que dibujó (lastRect): se borra también del lienzo, o el último avatar queda pegado (al
@@ -209,6 +216,47 @@ export class AsciiFilm {
       this.cover = new Uint8Array(n)
       this.fine.resize()
     }
+  }
+
+  // Mide la tinta de cada letra dibujándolas como el atlas (a la densidad de la pantalla) y contando lo encendido
+  private measureInk() {
+    const k = Math.min(window.devicePixelRatio || 1, 3)
+    const w = Math.ceil(this.cw * k)
+    const h = Math.ceil(this.lh * k)
+    const cv = document.createElement("canvas")
+    cv.width = w * GLYPHS.length
+    cv.height = h
+    const g = cv.getContext("2d", { willReadFrequently: true })
+    if (!g || !w || !h) return
+    g.setTransform(k, 0, 0, k, 0, 0)
+    g.font = this.font
+    g.textBaseline = "top"
+    g.fillStyle = "#fff"
+    for (let i = 1; i < GLYPHS.length; i++) g.fillText(GLYPHS[i], (i * w) / k, 0)
+    const d = g.getImageData(0, 0, cv.width, h).data
+    cv.width = cv.height = 0 // el iPhone tarda en liberar lienzos
+    const ink = new Float32Array(GLYPHS.length)
+    for (let i = 3, x = 0; i < d.length; i += 4, x = (x + 1) % (w * GLYPHS.length)) ink[(x / w) | 0] += d[i]
+    for (let i = 0; i < ink.length; i++) ink[i] /= 255 * w * h
+    this.ink = ink
+    for (const key of ["fine", "classic"] as const) {
+      // Solo se corre una letra que tiene claramente menos tinta que la anterior (un 20%): entre "." y "`" la
+      // diferencia es de milésimas y el orden a ojo se respeta
+      const sorted = glyphsOf(RAMPS[key])
+      for (let moved = true; moved; ) {
+        moved = false
+        for (let i = 1; i < sorted.length; i++) {
+          if (ink[sorted[i]] >= ink[sorted[i - 1]] * 0.8) continue
+          const t = sorted[i]
+          sorted[i] = sorted[i - 1]
+          sorted[i - 1] = t
+          moved = true
+        }
+      }
+      this.rampG[key] = sorted
+      this.rampInk[key] = Float32Array.from(sorted, (gi) => ink[gi])
+    }
+    this.strokeInk = STROKE_GLYPHS.reduce((t, gi) => t + ink[gi], 0) / STROKE_GLYPHS.length
   }
 
   // ¿Se dibuja la capa fina? (la calidad automática la apaga si no alcanza)
@@ -502,7 +550,11 @@ export class AsciiFilm {
     this.findEdges(fine, rect, near)
     const cells = this.cells
     const held = this.held
-    const RAMP_G = RAMP_GLYPHS[fine ? "fine" : "classic"]
+    const RAMP_G = this.rampG[fine ? "fine" : "classic"]
+    const RAMP_INK = this.rampInk[fine ? "fine" : "classic"]
+    const last = RAMP_INK.length - 1
+    const ink = this.ink
+    const strokeInk = this.strokeInk
     const st = this.staticAt(staticAmt, tick)
     for (let r = r0; r < r1; r++) {
       for (let c = c0; c < c1; c++) {
@@ -538,7 +590,15 @@ export class AsciiFilm {
         // así un azul o un rojo puro no se pasan de 255 en un canal y no cambian de tono al recortarse
         const m = Math.max(R, G, B, 1)
         let kc = (0.3 + 0.95 * v) * colorK
-        if (isEdge) kc *= 1.25
+        // Compensa la tinta de la letra: la celda pesa lo que pediría una rampa continua en lv (entre los dos
+        // escalones vecinos), no lo que enciende la letra que tocó. Un trazo flaco ("-") sale más claro que uno gordo
+        if (isEdge) kc *= 1.25 * clamp(strokeInk / Math.max(ink[ch], 1e-3), 0.75, 1.35)
+        else {
+          const x = clamp(lv - 0.5, 0, last)
+          const j = Math.min(x | 0, last - 1)
+          const want = RAMP_INK[j] + (RAMP_INK[j + 1] - RAMP_INK[j]) * (x - j)
+          kc *= clamp(want / Math.max(ink[ch], 1e-3), 0.8, 1.35)
+        }
         kc = Math.min(kc, 1) // más allá de 1 se recortaría el canal fuerte y el tono se correría
         // Mezcla el color de la escena con la paleta de la isla según la luz
         let cR = (255 + ((R * 255) / m - 255) * sat) * kc
