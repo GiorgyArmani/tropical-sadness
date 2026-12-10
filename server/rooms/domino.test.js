@@ -42,6 +42,17 @@ test("cuatro pases trancan: gana la pareja con la mano más liviana", () => {
   assert.equal(g.end.points, 4 + 6 + 8) // tranque: también solo lo de los perdedores
 })
 
+test("al trancar cuenta lo que suma cada pareja, no la mano más liviana de uno", () => {
+  // el 0|0 del puesto 2 es lo más liviano, pero su pareja suma 12 + 0 y la otra 1 + 2
+  let g = at([[[6, 6]], [[0, 1]], [[0, 0]], [[1, 1]]], [[5, 5]])
+  for (let i = 0; i < 4; i++) g = pass(g)
+  assert.equal(g.end.team, 1)
+  assert.equal(g.end.points, 12)
+  g = at([[[1, 2]], [[0, 3]], [[0, 0]], [[0, 0]]], [[5, 5]])
+  for (let i = 0; i < 4; i++) g = pass(g)
+  assert.equal(g.end.team, null) // empate: nadie se anota
+})
+
 test("el bot bota el doble más gordo que casa", () => {
   const g = at([[[6, 1], [6, 6], [2, 3]], [], [], []], [[6, 0]])
   assert.equal(botMove(g).i, 1)

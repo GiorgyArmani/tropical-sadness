@@ -5,7 +5,7 @@
 // Por parejas: cuatro puestos con siete fichas cada uno; la pareja es puesto % 2. Se juega por turnos;
 // quien no lleva, pasa. La mano se gana dominando (quedarse sin fichas) y la pareja se anota los puntos de
 // las fichas que les quedaron a los perdedores, más CAPICUA si la última ficha casaba por las dos puntas. Si nadie puede
-// jugar se tranca: gana la pareja del jugador con menos puntos en la mano (empate: nadie). La partida es a
+// jugar se tranca: cada pareja suma los puntos de sus fichas y gana la que tenga menos (empate: nadie). La partida es a
 // GOAL. Los puestos sin nadie los juega un bot; quien se sienta toma las fichas de ese puesto.
 //
 // Una ficha es [a, b]. Una mano: { hands, line, turn, passes, last, end }. line son las fichas jugadas de
@@ -72,10 +72,8 @@ export const pass = (g) => {
   if (g.end || canPlay(g, g.turn)) throw new Error("no puede pasar")
   const next = { ...g, turn: (g.turn + 1) % 4, passes: g.passes + 1, last: { seat: g.turn, tile: null } }
   if (next.passes < 4) return next
-  const low = g.hands.map(handPips)
-  const best = Math.min(...low)
-  const teams = new Set(low.flatMap((n, p) => (n === best ? [p % 2] : [])))
-  return finish(next, teams.size === 1 ? [...teams][0] : null, true, false)
+  const sum = [0, 1].map((team) => handPips(g.hands[team]) + handPips(g.hands[team + 2]))
+  return finish(next, sum[0] === sum[1] ? null : sum[0] < sum[1] ? 0 : 1, true, false)
 }
 
 // Lo que juega un bot: bota primero los dobles y las fichas más gordas; si no lleva, pasa
