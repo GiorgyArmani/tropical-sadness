@@ -31,10 +31,10 @@ export const MESSAGES: Mail[] = [
     id: "evento-2026-12-11",
     date: "11/12/2026",
     from: "tropical sadness 革命",
-    subject: { es: "hoy: estreno de antauri, 7 pm", en: "tonight: antauri premiere, 7 pm" },
+    subject: { es: "hoy: estreno de antauri, 7:30 pm", en: "tonight: antauri premiere, 7:30 pm" },
     body: {
-      es: "nuestro primer evento: ANTAURI @ WILD SESSIONS | BOCHKA/INDUSTRIAL TECHNO SET | BUENOS AIRES 13.11.3026. hoy a las 7 pm hora de argentina, en el anfiteatro. a quien se conecte le dejamos estos lentes plateados: reclámalos, póntelos y nos vemos en la pista. \"holis, gracias por venir a escuchar el set con nosotros, te dejamos unos lentecitos de regalo, te amo\" —antauri",
-      en: "our first event: ANTAURI @ WILD SESSIONS | BOCHKA/INDUSTRIAL TECHNO SET | BUENOS AIRES 13.11.3026. tonight at 7 pm argentina time, in the amphitheater. everyone who logs on gets these silver glasses: claim them, put them on and see you on the dance floor. \"hi, thanks for coming to listen to the set with us, we left you some little glasses as a gift, love you\" —antauri",
+      es: "nuestro primer evento: ANTAURI @ WILD SESSIONS | BOCHKA/INDUSTRIAL TECHNO SET | BUENOS AIRES 13.11.3026. hoy a las 7:30 pm hora de argentina, en el anfiteatro. a quien se conecte le dejamos estos lentes plateados: reclámalos, póntelos y nos vemos en la pista. \"holis, gracias por venir a escuchar el set con nosotros, te dejamos unos lentecitos de regalo, te amo\" —antauri",
+      en: "our first event: ANTAURI @ WILD SESSIONS | BOCHKA/INDUSTRIAL TECHNO SET | BUENOS AIRES 13.11.3026. tonight at 7:30 pm argentina time, in the amphitheater. everyone who logs on gets these silver glasses: claim them, put them on and see you on the dance floor. \"hi, thanks for coming to listen to the set with us, we left you some little glasses as a gift, love you\" —antauri",
     },
     gift: ["regalo-lentes"],
   },
