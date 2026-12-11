@@ -16,6 +16,7 @@ export const GIFTS = {
   "regalo-conejo": { part: "face", index: 3 }, // la máscara de conejo
   "regalo-sombrero": { part: "crown", index: 8 }, // el sombrero vueltiao
   "regalo-corona": { part: "crown", index: 9 }, // la corona de 8 puntas
+  "regalo-lentes": { part: "face", index: 4 }, // los lentes plateados del estreno de Antauri
 } as const
 export type GiftId = keyof typeof GIFTS
 // El regalo de esa pieza, si es uno
@@ -26,6 +27,17 @@ export type Mail = { id: string; date: string; from: string; subject: Text; body
 
 // El más nuevo primero
 export const MESSAGES: Mail[] = [
+  {
+    id: "evento-2026-12-11",
+    date: "11/12/2026",
+    from: "tropical sadness 革命",
+    subject: { es: "hoy: estreno de antauri, 7 pm", en: "tonight: antauri premiere, 7 pm" },
+    body: {
+      es: "nuestro primer evento: ANTAURI @ WILD SESSIONS | BOCHKA/INDUSTRIAL TECHNO SET | BUENOS AIRES 13.11.3026. hoy a las 7 pm hora de argentina, en el anfiteatro. a quien se conecte le dejamos estos lentes plateados: reclámalos, póntelos y nos vemos en la pista. \"holis, gracias por venir a escuchar el set con nosotros, te dejamos unos lentecitos de regalo, te amo\" —antauri",
+      en: "our first event: ANTAURI @ WILD SESSIONS | BOCHKA/INDUSTRIAL TECHNO SET | BUENOS AIRES 13.11.3026. tonight at 7 pm argentina time, in the amphitheater. everyone who logs on gets these silver glasses: claim them, put them on and see you on the dance floor. \"hi, thanks for coming to listen to the set with us, we left you some little glasses as a gift, love you\" —antauri",
+    },
+    gift: ["regalo-lentes"],
+  },
   {
     id: "evento-2026-12-10",
     date: "10/12/2026",

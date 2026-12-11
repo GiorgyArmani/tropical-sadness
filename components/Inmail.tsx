@@ -76,7 +76,7 @@ export default function Inmail({ open, onOpenChange, nick, onGift }: { open: boo
       role="dialog"
       aria-labelledby="ts-inmail-title"
       onKeyDown={(e) => e.key === "Escape" && onOpenChange(false)}
-      className="ts-win ts-win--float ts-os absolute left-1/2 top-1/2 z-40 flex max-h-[calc(100%-1rem)] w-[min(26rem,calc(100%-1rem))] -translate-x-1/2 -translate-y-1/2 flex-col"
+      className="ts-win ts-win--float ts-os absolute left-1/2 top-1/2 z-40 flex max-h-[calc(100%-1rem)] w-[min(30rem,calc(100%-1rem))] -translate-x-1/2 -translate-y-1/2 flex-col"
     >
       <div className="ts-win-title ts-bold">
         <OsIcon name="mail" />
@@ -104,10 +104,11 @@ export default function Inmail({ open, onOpenChange, nick, onGift }: { open: boo
       </ul>
       {mail && (
         <div className="min-h-0 overflow-y-auto px-2 pb-2 pt-2">
-          <p className="opacity-70">
+          <p className="opacity-80">
             {lang === "en" ? "from" : "de"}: {mail.from}
           </p>
-          <p className="mt-2 leading-snug">{t(mail.body)}</p>
+          {/* En un panel blanco, como la bandeja: sobre el gris de la ventana el texto largo costaba leerlo */}
+          <p className="ts-inset mt-1.5 bg-white px-2.5 py-2 leading-relaxed text-black">{t(mail.body)}</p>
           {mail.gift && (
             <div className="mt-3 flex items-center justify-end gap-2">
               {/* Los regalos, en chico: sus íconos del inventario */}
