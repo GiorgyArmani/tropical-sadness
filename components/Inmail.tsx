@@ -9,6 +9,7 @@ import type { Look } from "./ascii3d/engine/avatars"
 import PixelIcon from "./PixelIcon"
 import { GIFTS, MESSAGES, markRead, playMailChime, useReadIds } from "./inmailData"
 import { useLang } from "./lang"
+import { useDragWindow } from "./useDragWindow"
 import { usePowered } from "./power"
 import { pushRooms } from "./profile"
 import { unlockRoom, useVisited } from "./useVisited"
@@ -59,6 +60,7 @@ export default function Inmail({ open, onOpenChange, nick, onGift }: { open: boo
   const t = (x: { es: string; en: string }) => (lang === "en" ? x.en : x.es)
   const read = useReadIds()
   const visited = useVisited()
+  const win = useDragWindow()
   // Se abre en el primero sin leer
   const [sel, setSel] = useState(() => MESSAGES.find((m) => !read.includes(m.id))?.id ?? MESSAGES[0]?.id)
 
@@ -75,10 +77,11 @@ export default function Inmail({ open, onOpenChange, nick, onGift }: { open: boo
     <div
       role="dialog"
       aria-labelledby="ts-inmail-title"
+      style={win.style}
       onKeyDown={(e) => e.key === "Escape" && onOpenChange(false)}
       className="ts-win ts-win--float ts-os absolute left-1/2 top-1/2 z-40 flex max-h-[calc(100%-1rem)] w-[min(30rem,calc(100%-1rem))] -translate-x-1/2 -translate-y-1/2 flex-col"
     >
-      <div className="ts-win-title ts-bold">
+      <div {...win.handle} className="ts-win-title ts-bold cursor-move touch-none select-none">
         <OsIcon name="mail" />
         <p id="ts-inmail-title" className="min-w-0 flex-1 truncate">
           inmail - {nick}

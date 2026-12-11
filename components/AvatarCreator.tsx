@@ -12,6 +12,7 @@ import ItemIcon from "./ItemIcon"
 import OsIcon, { type OsIconName } from "./OsIcon"
 import PixelIcon from "./PixelIcon"
 import { useLang } from "./lang"
+import { useDragWindow } from "./useDragWindow"
 import { ACCOUNT_STATUS, ACCOUNT_STATUS_EN, account, changeNick, sendReset, setPassword, setPromo, signIn, signOut, signUp } from "./profile"
 import { AUTH_EVENT, HAS_SUPABASE } from "./supabase"
 import { NICK_LEN, cleanNick } from "./ChatRoom"
@@ -87,6 +88,7 @@ export default function AvatarCreator({
   onboarding?: boolean // la primera vez: "listo" sin cuenta lleva a crearla antes de cerrar
 }) {
   const [look, setLook] = useState<Look>(() => initial ?? lookOf(nick))
+  const win = useDragWindow()
   const set = <K extends keyof Look>(k: K, v: number) => setLook((l) => ({ ...l, [k]: v }))
   // Lo de la mano se gana: la hallaca haciendo una en la navidad, lo demás descubriendo su sala.
   // Lo que todavía no se ganó sale como "???" en el inventario, y al tocarlo dice dónde buscarlo
@@ -229,8 +231,8 @@ export default function AvatarCreator({
       aria-labelledby="ts-avatar-title"
       className="ts-dither fixed inset-x-0 top-0 z-50 flex h-dvh items-center justify-center p-2 sm:p-6"
     >
-      <div className="ts-win ts-win--float ts-os flex max-h-full w-full max-w-3xl flex-col">
-        <div className="ts-win-title ts-bold">
+      <div style={win.style} className="ts-win ts-win--float ts-os flex max-h-full w-full max-w-3xl flex-col">
+        <div {...win.handle} className="ts-win-title ts-bold cursor-move touch-none select-none">
           <OsIcon name="avatar" />
           <h2 id="ts-avatar-title" className="min-w-0 flex-1 truncate">
             tu avatar

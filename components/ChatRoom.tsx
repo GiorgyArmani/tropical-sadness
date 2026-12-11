@@ -5,6 +5,7 @@ import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js"
 import { SAY_EVENT } from "./ascii3d/bubbles"
 import OsIcon from "./OsIcon"
 import PixelIcon from "./PixelIcon"
+import { useDragWindow } from "./useDragWindow"
 import { HAS_SUPABASE, getClient } from "./supabase"
 
 // Chat a modo de foro: los mensajes quedan guardados en Supabase (tabla chat_messages, ver supabase/foro.sql)
@@ -108,6 +109,7 @@ export default function ChatRoom({
   const [now, setNow] = useState(0)
   const [cooldownUntil, setCooldownUntil] = useState(0)
   const listRef = useRef<HTMLDivElement>(null)
+  const win = useDragWindow()
   const inputRef = useRef<HTMLInputElement>(null)
   const keepScroll = useRef<number | null>(null) // al cargar anteriores, no saltar al final
   const sbRef = useRef<SupabaseClient | null>(null) // el cliente de Supabase, desde la primera conexión
@@ -266,10 +268,11 @@ export default function ChatRoom({
       {open && (
         <section
           id="ts-chat"
+          style={win.style}
           aria-label="Chat"
           className="ts-win ts-win--float ts-os absolute inset-x-2 bottom-14 z-30 flex h-[min(50dvh,22rem)] max-h-[calc(100%-4rem)] flex-col sm:bottom-3 sm:left-auto sm:right-3 sm:max-h-[calc(100%-1.5rem)] sm:w-80"
         >
-          <header className="ts-win-title ts-bold">
+          <header {...win.handle} className="ts-win-title ts-bold cursor-move touch-none select-none">
             <OsIcon name="chat" />
             <p className="min-w-0 flex-1 truncate">chat</p>
             <button type="button" onClick={() => setOpen(false)} aria-label="Cerrar chat" className="ts-win-ctl">
