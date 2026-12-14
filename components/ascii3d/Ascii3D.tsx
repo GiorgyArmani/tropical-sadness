@@ -226,6 +226,8 @@ export default function Ascii3D({
   const runRef = useRef({ toggle: false, shift: false, joyAt: 0 })
   const poseRef = useRef(0)
   const jumpRef = useRef(-Infinity) // cuándo saltó (performance.now)
+  // El parkour en el celular: hacia dónde empuja el joystick respecto de la cámara (0 adelante, + a la derecha) y cuándo
+  const joyRef = useRef({ ang: 0, at: -Infinity })
   useEffect(() => {
     runRef.current.toggle = runOn
   }, [runOn])
@@ -453,6 +455,8 @@ export default function Ascii3D({
     // con la repetición de la tecla: al apretar espacio el teclado deja de repetir la flecha y el salto salía
     // vertical, en el mismo lugar
     let fwd = 0
+    let moveAng = 0 // en el parkour, hacia dónde se camina respecto de la cámara (el joystick mueve de lado)
+    let dragAt = -Infinity // la última vez que se deslizó el dedo para mirar (mientras, la cámara no se acomoda sola)
     let satFrom: { x: number; z: number } | null = null // jugando dominó: de dónde se vino a la silla (ahí vuelve al levantarse)
     let hallAt = { x: 0, z: 0, yaw: 0 } // en el pasillo, dónde se está (para que los del mismo nivel lo vean)
     const placeRoam = (c: Scene3D["camera"]) => {
@@ -866,8 +870,12 @@ export default function Ascii3D({
           }
           // El avance solo, despacito, solo en primera persona (en tercera el avatar se queda quieto)
           if (!reduced && !thirdRef.current) stepM += (cam.walk.drift / FPS) * fs
-          let nx = roamPos.x - Math.sin(yaw) * stepM
-          let nz = roamPos.z - Math.cos(yaw) * stepM
+          // El joystick del parkour camina de lado sin girar; en el aire se sigue hacia donde se saltó
+          if (roam.parkour && now - joyRef.current.at < 120) moveAng = joyRef.current.ang
+          else if (!airborne) moveAng = 0
+          const my = yaw + moveAng
+          let nx = roamPos.x - Math.sin(my) * stepM
+          let nz = roamPos.z - Math.cos(my) * stepM
           const ox = nx - roam.center[0]
           const oz = nz - roam.center[1]
           const out = Math.hypot(ox, oz)
@@ -894,7 +902,7 @@ export default function Ascii3D({
               ]
               for (const a of SLIDE_TURNS) {
                 const s = stepM * Math.cos(a)
-                tries.push([-Math.sin(yaw + a) * s, -Math.cos(yaw + a) * s])
+                tries.push([-Math.sin(my + a) * s, -Math.cos(my + a) * s])
               }
               const slide = tries.find(([dx, dz]) => Math.abs(dx) + Math.abs(dz) > 1e-4 && ok(roamPos.x + dx, roamPos.z + dz))
               nx = roamPos.x + (slide?.[0] ?? 0)
@@ -961,6 +969,13 @@ export default function Ascii3D({
           myPhase += (Math.hypot(nx - roamPos.x, nz - roamPos.z) * STRIDE) / (1 + 0.5 * Math.max(myWalk - 1, 0))
           myStep += Math.hypot(nx - roamPos.x, nz - roamPos.z)
           roamPos = { x: nx, z: nz }
+          // Parkour con joystick: la cámara se acomoda sola, despacio, detrás de hacia donde se camina. De lado
+          // puro no gira (se camina de costado) y deslizando el dedo manda el dedo un momento
+          if (roam.parkour && now - joyRef.current.at < 120 && now - dragAt > 800 && Math.abs(stepM) > 0.002) {
+            const w = camera.want
+            const d = ((((my - w.yaw + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI
+            w.yaw += d * ease(0.03) * Math.max(0, Math.cos(moveAng))
+          }
           const bob = reduced ? 0 : Math.sin(walk * 2.2) * 0.025
           // Al salir se empuja un poco hacia donde se mira
           const px = roamPos.x - Math.sin(face) * rush * 3
@@ -970,7 +985,7 @@ export default function Ascii3D({
           // atrás no hay dónde pararse (una pared, un escalón alto) la cámara se acerca
           thirdK += ((thirdRef.current && !view ? 1 : 0) - thirdK) * ease(0.08)
           if (thirdK < 0.01 || Math.abs(stepM) > 0.002) {
-            const turn = ((((face - charYaw + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI
+            const turn = ((((face + moveAng - charYaw + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI
             charYaw += thirdK < 0.01 ? turn : turn * ease(0.15)
           }
           const jt = (now - jumpRef.current) / JUMP_MS
@@ -1596,6 +1611,7 @@ export default function Ascii3D({
       }
       // Deslizar mira para todos lados (también al cielo y al piso); en el celular se camina con el joystick
       look(e.clientX - p.x, e.clientY - p.y)
+      dragAt = performance.now()
       p.x = e.clientX
       p.y = e.clientY
     }
@@ -1704,6 +1720,23 @@ export default function Ascii3D({
     }
   }, [])
 
+  // Saltar: al apoyar el dedo (no al soltar), sin gestos del navegador encima (touch-none)
+  const jumpButton = (size: string) => (
+    <button
+      type="button"
+      onPointerDown={(e) => {
+        e.preventDefault()
+        jumpRef.current = performance.now()
+      }}
+      onClick={(e) => e.detail === 0 && (jumpRef.current = performance.now())} // con el teclado (Enter) también
+      className={`ts-px-btn ts-px-btn--primary pointer-events-auto touch-none select-none lowercase ${size}`}
+      aria-label={t("Saltar (espacio)", "Jump (space)")}
+      title={t("Saltar (espacio)", "Jump (space)")}
+    >
+      <PixelIcon name="up" className="h-3 w-3" />
+      {t("saltar", "jump")}
+    </button>
+  )
   return (
     <>
       <div aria-hidden="true" className="pointer-events-none absolute inset-0">
@@ -1788,6 +1821,13 @@ export default function Ascii3D({
       </button>
 
       {parkour && <Sonograma />}
+      {/* Celular: el joystick con el pulgar izquierdo y saltar, grande, con el derecho (los dos a la vez) */}
+      {parkour && (
+        <div className="pointer-events-none absolute bottom-3 right-3 z-20 hidden flex-col items-end gap-3 pointer-coarse:flex">
+          <ShapeButton />
+          {jumpButton("h-20 w-20 flex-col justify-center gap-1 rounded-full text-sm")}
+        </div>
+      )}
       <div className={`pointer-events-none absolute z-20 flex flex-col gap-2 ${controlsClassName}`}>
         {/* En la compu, cruceta: arriba avanza, abajo retrocede (o acerca y aleja) y a los costados gira;
             mantener apretado sigue moviendo. En el celular, joystick: se arrastra con el pulgar sin soltar
@@ -1803,11 +1843,22 @@ export default function Ascii3D({
           </div>
           <Joystick
             label={
-              scene.camera.walk
+              parkour
+                ? t("Joystick: camina hacia donde empujas; desliza el dedo para girar la cámara", "Joystick: walks where you push; swipe to turn the camera")
+                : scene.camera.walk
                 ? t("Joystick: arriba avanza, abajo retrocede, a los lados gira", "Joystick: up walks forward, down walks back, sideways turns")
                 : t("Joystick: arriba acerca, abajo aleja, a los lados gira", "Joystick: up moves closer, down moves away, sideways turns")
             }
             onMove={(x, y, dt) => {
+              // En el espectrograma mueve hacia donde se empuja (de lado también); la cámara se gira deslizando el dedo
+              if (parkour) {
+                const m = Math.min(1, Math.hypot(x, y))
+                if (!m) return
+                joyRef.current = { ang: Math.atan2(x, -y), at: performance.now() }
+                if (m > 0.8) runRef.current.joyAt = performance.now()
+                zoomBy(m * PAD_MOVE * dt)
+                return
+              }
               if (y < -0.8) runRef.current.joyAt = performance.now() // a fondo hacia adelante, corre
               if (y) zoomBy(-y * PAD_MOVE * dt)
               if (x) lookRef.current(x * PAD_TURN * dt, 0)
@@ -1898,20 +1949,13 @@ export default function Ascii3D({
                   </div>
                 )
               })()}
+            {/* En la compu, junto a la cruceta; en el celular van abajo a la derecha (jumpPad) */}
             {parkour && (
-              <button
-                type="button"
-                onPointerDown={() => void (jumpRef.current = performance.now())}
-                onClick={(e) => e.detail === 0 && (jumpRef.current = performance.now())} // con el teclado (Enter) también
-                className="ts-px-btn ts-px-btn--primary pointer-events-auto h-8 gap-1 px-2 lowercase pointer-coarse:h-12 pointer-coarse:px-3"
-                aria-label={t("Saltar (espacio)", "Jump (space)")}
-                title={t("Saltar (espacio)", "Jump (space)")}
-              >
-                <PixelIcon name="up" className="h-3 w-3" />
-                {t("saltar", "jump")}
-              </button>
+              <span className="contents pointer-coarse:hidden">
+                {jumpButton("h-8 gap-1 px-2")}
+                <ShapeButton />
+              </span>
             )}
-            {parkour && <ShapeButton />}
             {scene.camera.walk && (
               <button
                 type="button"
