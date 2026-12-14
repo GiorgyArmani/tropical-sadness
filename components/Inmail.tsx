@@ -7,7 +7,7 @@ import ItemIcon from "./ItemIcon"
 import OsIcon from "./OsIcon"
 import type { Look } from "./ascii3d/engine/avatars"
 import PixelIcon from "./PixelIcon"
-import { GIFTS, MESSAGES, markRead, playMailChime, useReadIds } from "./inmailData"
+import { GIFTS, MESSAGES, eventOver, giftOpen, markRead, playMailChime, useReadIds } from "./inmailData"
 import { useLang } from "./lang"
 import { useDragWindow } from "./useDragWindow"
 import { usePowered } from "./power"
@@ -125,6 +125,14 @@ export default function Inmail({ open, onOpenChange, nick, onGift }: { open: boo
                   {one
                     ? lang === "en" ? "it's yours. change it anytime in the avatar creator." : "ya es tuyo. cámbialo cuando quieras en el creador de avatar."
                     : lang === "en" ? "they're yours. change them anytime in the avatar creator." : "ya son tuyos. cámbialos cuando quieras en el creador de avatar."}
+                </p>
+              ) : !giftOpen(mail) ? (
+                <p>
+                  {mail.event && !eventOver(mail)
+                    ? lang === "en" ? "it's handed out in the amphitheater during the event." : "se entrega en el anfiteatro durante el evento."
+                    : mail.event
+                      ? lang === "en" ? "this gift was for those who were at the event." : "este regalo era para quienes estuvieron en el evento."
+                      : lang === "en" ? "this gift was for those who joined the beta test." : "este regalo era para quienes estuvieron en el beta test."}
                 </p>
               ) : (
                 <button

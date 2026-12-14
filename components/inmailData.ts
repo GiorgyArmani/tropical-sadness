@@ -17,16 +17,39 @@ export const GIFTS = {
   "regalo-sombrero": { part: "crown", index: 8 }, // el sombrero vueltiao
   "regalo-corona": { part: "crown", index: 9 }, // la corona de 8 puntas
   "regalo-lentes": { part: "face", index: 4 }, // los lentes plateados del estreno de Antauri
+  "regalo-lentes-amarillos": { part: "face", index: 5 }, // los amarillos del segundo set de Antauri (14/12)
 } as const
 export type GiftId = keyof typeof GIFTS
 // El regalo de esa pieza, si es uno
 export const giftOf = (part: string, index: number) => (Object.keys(GIFTS) as GiftId[]).find((g) => GIFTS[g].part === part && GIFTS[g].index === index)
 
 type Text = { es: string; en: string }
-export type Mail = { id: string; date: string; from: string; subject: Text; body: Text; gift?: GiftId[] }
+// until: hasta cuándo se puede reclamar el regalo; después solo lo conserva quien ya lo tenía.
+// event: el regalo no se reclama aquí: llega solo a quien esté en el anfiteatro entre from y to (TropicalSadnessLanding)
+export type LiveEvent = { from: string; to: string; got: Text }
+export type Mail = { id: string; date: string; from: string; subject: Text; body: Text; gift?: GiftId[]; until?: string; event?: LiveEvent }
+// El beta test cierra el domingo 20/12 a medianoche, hora de Argentina
+const BETA_END = "2026-12-21T00:00:00-03:00"
+export const giftOpen = (m: Mail) => !m.event && (!m.until || Date.now() < Date.parse(m.until))
+// El evento con regalo que está pasando ahora (para entregarlo en el anfiteatro)
+export const liveEvents = (now = Date.now()) => MESSAGES.filter((m) => m.gift && m.event && now >= Date.parse(m.event.from) && now < Date.parse(m.event.to))
+export const eventOver = (m: Mail) => !!m.event && Date.now() >= Date.parse(m.event.to)
 
 // El más nuevo primero
 export const MESSAGES: Mail[] = [
+  {
+    id: "evento-2026-12-14",
+    date: "14/12/2026",
+    from: "tropical sadness 革命",
+    subject: { es: "hoy: antauri otra vez, 7 pm", en: "tonight: antauri again, 7 pm" },
+    body: {
+      es: "DJ ANTAURI vuelve al anfiteatro: hoy a las 7 pm hora de venezuela. esta vez los lentes son amarillos, y solo los recibe quien esté en el anfiteatro durante el set: entra y te llegan solos, ya puestos. nos vemos en la pista.",
+      en: "DJ ANTAURI is back in the amphitheater: tonight at 7 pm venezuela time. this time the glasses are yellow, and only those in the amphitheater during the set get them: come in and they arrive on their own, already on. see you on the dance floor.",
+    },
+    gift: ["regalo-lentes-amarillos"],
+    // shortcut: la ventana es por reloj, no por si el stream está en vivo; si el set se corre, mover from/to
+    event: { from: "2026-12-14T19:00:00-04:00", to: "2026-12-15T00:00:00-04:00", got: { es: "los lentes amarillos de antauri", en: "antauri's yellow glasses" } },
+  },
   {
     id: "evento-2026-12-11",
     date: "11/12/2026",
@@ -37,6 +60,8 @@ export const MESSAGES: Mail[] = [
       en: "our first event: ANTAURI @ WILD SESSIONS | BOCHKA/INDUSTRIAL TECHNO SET | BUENOS AIRES 13.11.3026. tonight at 7:30 pm argentina time, in the amphitheater. everyone who logs on gets these silver glasses: claim them, put them on and see you on the dance floor. \"hi, thanks for coming to listen to the set with us, we left you some little glasses as a gift, love you\" —antauri",
     },
     gift: ["regalo-lentes"],
+    // El primero se reclamaba desde el inmail esa noche (antes de la entrega en el anfiteatro)
+    event: { from: "2026-12-11T19:30:00-03:00", to: "2026-12-12T00:00:00-03:00", got: { es: "los lentes plateados de antauri", en: "antauri's silver glasses" } },
   },
   {
     id: "evento-2026-12-10",
@@ -48,6 +73,7 @@ export const MESSAGES: Mail[] = [
       en: "today's gift: an 8-point gold crown, tilted the way it should be. claim it and wear it; you can take it off or change it anytime in the avatar creator.",
     },
     gift: ["regalo-corona"],
+    until: BETA_END,
   },
   {
     id: "evento-2026-12-08",
@@ -59,6 +85,7 @@ export const MESSAGES: Mail[] = [
       en: "today we left you two new pieces: the rabbit mask and the vueltiao hat. claim them and wear them; you can take them off or change them anytime in the avatar creator. and there are new hairstyles for everyone: curls, afro, braids and buzz cut.",
     },
     gift: ["regalo-conejo", "regalo-sombrero"],
+    until: BETA_END,
   },
   {
     id: "evento-2026-12-06",
@@ -66,10 +93,11 @@ export const MESSAGES: Mail[] = [
     from: "tropical sadness 革命",
     subject: { es: "un regalo de bienvenida para ti", en: "a welcome gift for you" },
     body: {
-      es: "gracias por ser parte del beta test, que sigue abierto hasta el domingo 13/12. para celebrarlo te dejamos una pieza única: la túnica 革命, negra, con nuestros kanjis en verde y amarillo. reclámala y póntela; luego puedes cambiarla cuando quieras en el creador de avatar.",
-      en: "thanks for being part of the beta test, open until sunday 12/13. to celebrate, we left you a one-of-a-kind piece: the 革命 tunic, black, with our kanji in green and yellow. claim it and wear it; you can change it anytime in the avatar creator.",
+      es: "gracias por ser parte del beta test, que sigue abierto hasta el domingo 20/12. para celebrarlo te dejamos una pieza única: la túnica 革命, negra, con nuestros kanjis en verde y amarillo. reclámala y póntela; luego puedes cambiarla cuando quieras en el creador de avatar.",
+      en: "thanks for being part of the beta test, open until sunday 12/20. to celebrate, we left you a one-of-a-kind piece: the 革命 tunic, black, with our kanji in green and yellow. claim it and wear it; you can change it anytime in the avatar creator.",
     },
     gift: ["regalo-tunica"],
+    until: BETA_END,
   },
 ]
 

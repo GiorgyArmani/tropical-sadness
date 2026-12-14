@@ -92,10 +92,10 @@ vec3 shade(vec3 p, vec3 n, vec3 rd, float m, float ao) {
 
 export const SONOGRAMA: Scene3D = {
   id: "sonograma",
-  name: "sonograma",
-  label: "el sonograma",
+  name: "espectrograma",
+  label: "el espectrograma",
   blurb: "espacio 17 · salta de plataforma en plataforma: cada forma suena distinto, más arriba más agudo",
-  en: { name: "sonogram", blurb: "space 17 · jump from platform to platform: each shape sounds different, higher is higher-pitched", action: "hear the clue" },
+  en: { name: "spectrogram", blurb: "space 17 · jump from platform to platform: each shape sounds different, higher is higher-pitched", action: "hear the clue" },
   glsl: sonograma,
   exposure: 1.9,
   saturation: 0.8,

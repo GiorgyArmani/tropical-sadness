@@ -110,7 +110,7 @@ export const LABEL_OF: Record<number, string> = {
   [KIND.anfiteatro]: "anfiteatro",
   [KIND.arcade]: "arcade",
   [KIND.bodegon]: "bodegón",
-  [KIND.sonograma]: "sonograma",
+  [KIND.sonograma]: "espectrograma",
 }
 
 // El nivel donde está la puerta de una sala (el pasillo lleva a todos: el amarillo)

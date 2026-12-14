@@ -38,7 +38,7 @@ export type Look = {
   hairColor: number
   glow: number
   hand?: number // lo que lleva en la mano (0 nada, 1 hallaca, 2 vela, 3 coco, 4 farol, 5 porro, 6 cerveza): la hallaca se hace en la navidad, la cerveza se saca de la cava del bodegón, lo demás se encuentra en su sala
-  face?: number // en la cara (0 nada, 1 máscara de hockey con hojas pintadas, 2 la máscara y matas de hojas en los hombros, 3 máscara de conejo, 4 lentes plateados)
+  face?: number // en la cara (0 nada, 1 máscara de hockey con hojas pintadas, 2 la máscara y matas de hojas en los hombros, 3 máscara de conejo, 4 lentes plateados, 5 lentes amarillos)
 }
 
 export const LOOK_PARTS = {
@@ -49,7 +49,7 @@ export const LOOK_PARTS = {
   crown: ["nada", "aureola", "cuernos", "caído", "cuernos finos", "orejas de elfo", "gorro navideño", "astas de reno", "sombrero vueltiao", "corona"], // el sombrero y la corona son regalos del inmail
   tail: ["sin cola", "cola"],
   hand: ["nada", "hallaca", "vela", "coco", "farol", "porro", "cerveza"],
-  face: ["nada", "máscara", "máscara y hojas", "conejo", "lentes"], // el conejo y los lentes son regalos del inmail
+  face: ["nada", "máscara", "máscara y hojas", "conejo", "lentes", "lentes amarillos"], // el conejo y los lentes son regalos del inmail
 } as const
 
 type Swatch = { name: string; rgb: V3 }
@@ -159,8 +159,8 @@ export const cleanLook = (v: unknown): Look | null => {
 
 export const randomLook = (rand: () => number = Math.random): Look => {
   const out = {} as Look
-  // Los regalos del inmail (la última ropa y cara, las dos últimas cabezas) no salen al azar
-  for (const k of KEYS) out[k] = Math.floor(rand() * (k === "crown" ? LOOK_LIMITS[k] - 2 : k === "face" ? LOOK_LIMITS[k] - 2 : k === "dress" ? LOOK_LIMITS[k] - 1 : LOOK_LIMITS[k]))
+  // Los regalos del inmail (la última ropa, las tres últimas caras, las dos últimas cabezas) no salen al azar
+  for (const k of KEYS) out[k] = Math.floor(rand() * (k === "crown" ? LOOK_LIMITS[k] - 2 : k === "face" ? LOOK_LIMITS[k] - 3 : k === "dress" ? LOOK_LIMITS[k] - 1 : LOOK_LIMITS[k]))
   return out
 }
 
@@ -694,7 +694,7 @@ vec2 avatarSdf(vec3 q, vec4 a, vec4 b) {
     float lensE = max((length((gx - vec2(0.052, 1.553)) / vec2(0.052, 0.03)) - 1.0) * 0.03, q.z + 0.03);
     float temple = max(max(abs(q.y - 1.562) - 0.008, -0.04 - q.z), q.z - 0.08);
     float glasses = max(abs(sdEllipsoid(q - vec3(0.0, 1.56, -0.004), vec3(0.13, 0.158, 0.145))) - 0.008, min(lensE, temple)) * 0.8;
-    avU(r, glasses + (1.0 - avIs(face, 4.0)) * 10.0, 14.0);
+    avU(r, glasses + (1.0 - avIs(face, 4.0) - avIs(face, 5.0)) * 10.0, 14.0); // plateados o amarillos
 
     // Cola de demonio con punta
     float sw = sin(uTime * 2.3 + a.w) * 0.08;
@@ -1035,7 +1035,8 @@ vec3 avatarShade(vec3 p, vec3 n, vec3 rd, float m, float cell) {
   if (part > 13.5) {
     float lens = step(length((f - vec2(0.052, 1.553)) / vec2(0.052, 0.03)), 0.72) * step(lq.z, -0.03);
     float glint = step(abs(lq.y - 1.558 + 0.35 * (f.x - 0.052)), 0.005);
-    base = mix(base, mix(vec3(0.07, 0.08, 0.11), vec3(0.95), glint), lens);
+    vec3 mica = avIs(avDigit(code, 2097152.0, 8.0), 5.0) > 0.5 ? vec3(1.0, 0.78, 0.04) : vec3(0.07, 0.08, 0.11); // los amarillos, del segundo set de Antauri
+    base = mix(base, mix(mica, vec3(0.95), glint), lens);
   }
   // El humo del porro (blanco como el papel en avatarSdf): gris, arriba de la brasa (el papel queda debajo de 1.36)
   if (part > 5.5 && part < 6.5 && avIs(avDigit(code, 262144.0, 8.0), 5.0) > 0.5 && lq.y > 1.36 && f.x > 0.13) base = vec3(0.5, 0.5, 0.52);
@@ -1090,7 +1091,7 @@ vec3 avatarAura(vec3 rd, float tHit, float pxA) {
     vec4 A = uAvA[i];
     vec4 B = uAvB[i];
     if (fract(uTime * 0.23 + A.w * 0.37) < 0.03) continue; // parpadea cada tanto
-    if (avIs(avDigit(A.z, 2097152.0, 8.0), 4.0) > 0.5) continue; // con los lentes oscuros no se le ven
+    if (abs(avDigit(A.z, 2097152.0, 8.0) - 4.5) < 0.6) continue; // con lentes (plateados o amarillos) no se le ven
     float c = cos(P.w);
     float s = sin(P.w);
     vec3 fw = vec3(-s, 0.0, -c);

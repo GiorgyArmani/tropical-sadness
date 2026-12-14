@@ -2020,12 +2020,28 @@ function Joystick({ label, onMove }: { label: string; onMove: (x: number, y: num
     d.y = dy / PAD_R
     if (knobRef.current) knobRef.current.style.transform = `translate(${dx}px, ${dy}px)`
   }
-  const release = (e: ReactPointerEvent) => {
+  const release = (e: { pointerId: number }) => {
     if (drag.current?.id !== e.pointerId) return
     drag.current = null
     cancelAnimationFrame(frame.current)
     if (knobRef.current) knobRef.current.style.transform = ""
   }
+  // En el celular a veces el soltar no le llega a la perilla (una notificación, un borde de la pantalla):
+  // la ventana también la suelta, y al dejar la pestaña se suelta del todo
+  useEffect(() => {
+    const up = (e: PointerEvent) => release(e)
+    const away = () => drag.current && release({ pointerId: drag.current.id })
+    window.addEventListener("pointerup", up)
+    window.addEventListener("pointercancel", up)
+    window.addEventListener("blur", away)
+    document.addEventListener("visibilitychange", away)
+    return () => {
+      window.removeEventListener("pointerup", up)
+      window.removeEventListener("pointercancel", up)
+      window.removeEventListener("blur", away)
+      document.removeEventListener("visibilitychange", away)
+    }
+  }, [])
 
   return (
     <div
@@ -2033,7 +2049,7 @@ function Joystick({ label, onMove }: { label: string; onMove: (x: number, y: num
       aria-label={label}
       className="ts-px-btn pointer-events-auto relative hidden h-24 w-24 touch-none select-none rounded-full pointer-coarse:inline-flex"
       onPointerDown={(e) => {
-        if (drag.current) return
+        // Un dedo nuevo siempre toma la perilla: si quedó un arrastre colgado, ya no la deja trabada
         e.preventDefault()
         e.currentTarget.setPointerCapture(e.pointerId)
         const r = e.currentTarget.getBoundingClientRect()

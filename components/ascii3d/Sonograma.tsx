@@ -71,9 +71,9 @@ export default function Sonograma() {
         : "salta a la altura de la pista, con su forma. Q o el botón cambia de forma."
   return (
     <div className="ts-win ts-os pointer-events-none absolute left-12 top-2 z-20 w-[min(11rem,calc(100%-7rem))] sm:w-[min(14rem,calc(100%-7rem))]">
-      <p className="ts-win-title ts-bold">{en ? "sonogram" : "sonograma"}</p>
+      <p className="ts-win-title ts-bold">{en ? "spectrogram" : "espectrograma"}</p>
       <div className="px-2 pb-2 pt-2">
-        <svg viewBox={`0 0 ${w} ${h}`} className="block h-auto w-full bg-black" role="img" aria-label={en ? "Sonogram of the clue" : "Sonograma de la pista"}>
+        <svg viewBox={`0 0 ${w} ${h}`} className="block h-auto w-full bg-black" role="img" aria-label={en ? "Spectrogram of the clue" : "Espectrograma de la pista"}>
           {/* La columna que está sonando en la pista */}
           {v.hint >= 0 && <rect x={v.hint * CELL} y={0} width={CELL} height={h} fill="#ffffff22" />}
           {Array.from({ length: tiers }, (_, k) => (

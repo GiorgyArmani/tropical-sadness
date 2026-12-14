@@ -28,6 +28,7 @@ import { account, pushProfile, pushRooms, startProfileSync } from "./profile"
 import { HAS_SUPABASE } from "./supabase"
 import WelcomeMail from "./WelcomeMail"
 import Inmail, { InmailToggle } from "./Inmail"
+import { GIFTS, liveEvents } from "./inmailData"
 import StreamWindow from "./StreamWindow"
 import { STREAM_SOUND_EVENT, closeStream } from "./ascii3d/stream"
 import ConfirmLink from "./ConfirmLink"
@@ -137,7 +138,7 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
   const lang = useLang()
   const t = (es: string, en: string) => (lang === "en" ? en : es)
   const [helpAsk, setHelpAsk] = useState(0) // cuántas veces se pidió el tutorial con el "?"
-  const [found, setFound] = useState<{ name: string; guest: boolean; feat?: boolean } | null>(null)
+  const [found, setFound] = useState<{ name: string; guest: boolean; feat?: boolean; gift?: boolean } | null>(null)
   // Los logros especiales (bailar con alguien, compartir un loop) avisan igual que una sala
   useEffect(() => {
     const onFeat = (e: Event) => {
@@ -219,6 +220,28 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
       } else setTryLook({ look: next, over: savedLook })
     })
   }
+  // Los regalos de un evento llegan solos a quien está en el anfiteatro mientras pasa (inmailData.ts: event)
+  const equipRef = useRef(equip)
+  useEffect(() => {
+    equipRef.current = equip
+  })
+  const inAmphi = powered && mode === "3d" && placeId === "anfiteatro"
+  useEffect(() => {
+    if (!inAmphi) return
+    const give = () => {
+      for (const m of liveEvents()) {
+        const gifts = (m.gift ?? []).filter((g) => !readVisited().includes(g))
+        if (!gifts.length) continue
+        gifts.forEach((g) => unlockRoom(g))
+        void pushRooms()
+        equipRef.current(Object.fromEntries(gifts.map((g) => [GIFTS[g].part, GIFTS[g].index])))
+        void account().then((a) => setFound({ name: lang === "en" ? m.event!.got.en : m.event!.got.es, guest: HAS_SUPABASE && !a, gift: true }))
+      }
+    }
+    give()
+    const id = window.setInterval(give, 15000) // si se entra antes de la hora, llegan al empezar
+    return () => clearInterval(id)
+  }, [inAmphi, lang])
   // En el estudio suena un ambiente analógico leve (soplido de cinta y zumbido). Al salir, el sampler se
   // para y se apaga el ambiente (lo armado queda guardado para cuando se vuelva)
   // Con el sistema apagado el ambiente también calla
@@ -518,9 +541,9 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
             {found && (
               <div role="status" className="ts-win ts-win--float ts-os pointer-events-none absolute left-1/2 top-2 z-30 -translate-x-1/2 px-2 py-1.5 text-center">
                 <p className="ts-bold">
-                  {found.feat ? t("logro especial", "special achievement") : t("¡nuevo cromo!", "new card!")}: {found.name}
+                  {found.gift ? t("regalo del evento", "event gift") : found.feat ? t("logro especial", "special achievement") : t("¡nuevo cromo!", "new card!")}: {found.name}
                 </p>
-                {!found.feat && (
+                {!found.feat && !found.gift && (
                   <p>
                     {t("llevas", "you have")} {SCENES_3D.filter((s) => visited.includes(s.id)).length}/{SCENES_3D.length} ·{" "}
                     {t("míralos en tu avatar > logros", "see them in your avatar > achievements")}
