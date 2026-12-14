@@ -28,18 +28,23 @@ const fromName = (key) => {
 // Lista el bucket, mide solo lo nuevo o cambiado (compara el ETag con el radio.json anterior) y guarda radio.json.
 // Cada audio lleva cuándo entró (added) y lo borrado queda marcado con cuándo salió (removed), sin sacarlo de la lista:
 // así la programación ya armada (schedule.ts) no cambia hacia atrás y la radio no salta al subir o borrar algo
+// Nada de lo anterior se pierde ni cambia de duración: la programación se arma desde ANCHOR con todo lo que hubo, y
+// tocar el pasado la corre entera (eso sí resetea la radio)
 export async function syncManifest(client, log = console.log) {
-  const old = new Map()
-  const byKey = new Map()
+  const prevList = []
+  const old = new Map() // lo vigente, por key + etag
+  const kept = new Set()
   let hadList = false
   try {
     const res = await client.send(new GetObjectCommand({ Bucket, Key: "radio.json" }))
     for (const e of JSON.parse(await res.Body.transformToString())) {
-      old.set(e.key + e.etag, e)
-      byKey.set(e.key, e)
+      prevList.push(e)
+      if (!e.removed) old.set(e.key + e.etag, e)
     }
     hadList = true
-  } catch {
+  } catch (e) {
+    // Un fallo de red no es "no hay lista": seguir sin ella borraría las fechas y movería toda la programación
+    if (e?.name !== "NoSuchKey") throw e
     log("sin radio.json previo: se mide todo")
   }
   const now = Date.now()
@@ -53,10 +58,13 @@ export async function syncManifest(client, log = console.log) {
   let fresh = 0
   const measure = async (o) => {
     const prev = old.get(o.Key + o.ETag)
-    if (prev && !prev.removed) return out.push(prev)
-    // Reemplazado (mismo nombre) conserva su lugar; lo nuevo entra ahora. En la primera lista todo está desde siempre
-    const was = byKey.get(o.Key)
-    const added = was && !was.removed ? was.added : hadList ? now : undefined
+    if (prev) {
+      kept.add(prev)
+      return out.push(prev)
+    }
+    // Lo nuevo, y lo reemplazado con el mismo nombre (la versión vieja queda como borrada), entra ahora.
+    // En la primera lista todo está desde siempre
+    const added = hadList ? now : undefined
     try {
       const { Body } = await client.send(new GetObjectCommand({ Bucket, Key: o.Key }))
       const meta = await parseStream(Body, { path: o.Key, size: o.Size }, { duration: true })
@@ -86,9 +94,9 @@ export async function syncManifest(client, log = console.log) {
     }),
   )
 
-  // Lo que ya no está en el bucket queda, marcado con cuándo salió
-  const present = new Set(objects.map((o) => o.Key))
-  for (const e of byKey.values()) if (!present.has(e.key)) out.push(e.removed ? e : { ...e, removed: now })
+  // Lo que ya no está en el bucket (o se reemplazó) queda, marcado con cuándo salió
+  for (const e of prevList) if (e.removed) out.push(e)
+  else if (!kept.has(e)) out.push({ ...e, removed: now })
 
   out.sort((a, b) => a.key.localeCompare(b.key))
   await client.send(new PutObjectCommand({ Bucket, Key: "radio.json", Body: JSON.stringify(out), ContentType: "application/json" }))
