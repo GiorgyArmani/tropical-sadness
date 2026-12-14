@@ -38,7 +38,11 @@ const ORIGINS = (process.env.ALLOWED_ORIGINS ?? "")
   .split(",")
   .map((s) => s.trim())
   .filter(Boolean)
-export const ROOM_MAX = 20 // igual que MAX_AVATARS en components/ascii3d/engine/avatars.ts (más que eso no se dibuja)
+export const ROOM_MAX = 20 // igual que MAX_AVATARS en components/ascii3d/engine/avatars.ts: todos los de la sala se ven
+// El anfiteatro (los sets en vivo) junta a más gente en una sala; cada quien dibuja solo los MAX_AVATARS más cercanos
+export const EVENT_MAX = 100
+const EVENT_SCENE = "anfiteatro"
+export const roomMax = (scene) => (scene === EVENT_SCENE ? EVENT_MAX : ROOM_MAX)
 const TICK_MS = 200
 const MAX_CONN = 500 // en total
 const MAX_PER_IP = 2 * ROOM_MAX // freno a quien abre muchas (alto: una sala llena en el mismo wifi, o en datos móviles, comparte IP)
@@ -124,7 +128,7 @@ const roomFor = (scene) => {
       rooms.set(key, fresh)
       return fresh
     }
-    if (room.players.size < ROOM_MAX) return room
+    if (room.players.size < roomMax(scene)) return room
   }
 }
 

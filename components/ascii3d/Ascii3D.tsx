@@ -1303,7 +1303,9 @@ export default function Ascii3D({
           : []
       // Quien está parado encima de la cámara (en la mesa de las hallacas todos miran desde el mismo puesto)
       // no se dibuja: desde adentro de su cuerpo y sus alas no se ve nada
-      const others = people.filter((o) => Math.hypot(o.pos[0] - ro[0], o.pos[2] - ro[2]) > (craft ? 1.6 : 0.7))
+      // Ordenados por cercanía: en el anfiteatro la sala admite más gente de la que se dibuja (EVENT_MAX en server/rooms)
+      const far = (o: Avatar) => Math.hypot(o.pos[0] - ro[0], o.pos[2] - ro[2])
+      const others = people.filter((o) => far(o) > (craft ? 1.6 : 0.7)).sort((a, b) => far(a) - far(b))
       const crowd: Avatar[] = me.length || others.length ? [...me, ...others, ...bots].slice(0, MAX_AVATARS) : bots
       // Con compilación en paralelo se pregunta sin esperar; sin ella se espera una vez (la primera vez
       // que aparece alguien)

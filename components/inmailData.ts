@@ -43,8 +43,8 @@ export const MESSAGES: Mail[] = [
     from: "tropical sadness 革命",
     subject: { es: "hoy: antauri otra vez, 7 pm", en: "tonight: antauri again, 7 pm" },
     body: {
-      es: "DJ ANTAURI vuelve al anfiteatro: hoy a las 7 pm hora de venezuela. esta vez los lentes son amarillos, y solo los recibe quien esté en el anfiteatro durante el set: entra y te llegan solos, ya puestos. nos vemos en la pista.",
-      en: "DJ ANTAURI is back in the amphitheater: tonight at 7 pm venezuela time. this time the glasses are yellow, and only those in the amphitheater during the set get them: come in and they arrive on their own, already on. see you on the dance floor.",
+      es: "DJ ANTAURI vuelve al anfiteatro: hoy a las 7 pm hora de venezuela. esta vez los lentes son amarillos, y solo los recibe quien esté en el anfiteatro durante el set: entra y te llegan solos, ya puestos. nos vemos en la pista. \"bienvenidos de vuelta a la mejor matine de venekia, hoy pura maquina latina pa que te lo goces, gracias mis amores\" —antauri",
+      en: "DJ ANTAURI is back in the amphitheater: tonight at 7 pm venezuela time. this time the glasses are yellow, and only those in the amphitheater during the set get them: come in and they arrive on their own, already on. see you on the dance floor. \"welcome back to the best matinee in venekia, today it's pure latin machine for you to enjoy, thank you my loves\" —antauri",
     },
     gift: ["regalo-lentes-amarillos"],
     // shortcut: la ventana es por reloj, no por si el stream está en vivo; si el set se corre, mover from/to

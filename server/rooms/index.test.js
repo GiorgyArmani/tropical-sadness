@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import WebSocket from "ws"
 
 process.env.ALLOWED_ORIGINS = "https://ejemplo.test"
-const { start, cleanNick, cleanPos, cleanLook, cleanSay, cleanLoop, ROOM_MAX } = await import("./index.js")
+const { start, cleanNick, cleanPos, cleanLook, cleanSay, cleanLoop, ROOM_MAX, EVENT_MAX, roomMax } = await import("./index.js")
 const PORT = 18080
 const URL = `ws://127.0.0.1:${PORT}`
 
@@ -171,6 +171,11 @@ test("salas", async (t) => {
     assert.equal(rooms.filter((r) => r === 1).length, ROOM_MAX)
     assert.equal(rooms[ROOM_MAX], 2)
     for (const c of clients) c.ws.close()
+  })
+
+  await t.test("el anfiteatro admite más gente por sala", () => {
+    assert.equal(roomMax("anfiteatro"), EVENT_MAX)
+    assert.equal(roomMax("escalera"), ROOM_MAX)
   })
 
   await t.test("otro dominio no entra", async () => {
