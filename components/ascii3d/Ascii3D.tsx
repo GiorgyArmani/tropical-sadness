@@ -28,8 +28,9 @@ import { HALLACA_EVENT, HALLACA_MAKE_EVENT, readVisited, unlockFeat } from "../u
 import { DOMINO_SEND_EVENT, dominoSeat, type DomSend } from "../domino/store"
 import { useLang } from "../lang"
 import { createShaderCache, fullscreenTriangle } from "./engine/shader"
-import { BUFFER_MS, COYOTE_MS, FALL_Y, GRAVITY, JUMP_H as PK_JUMP_H, courseCodes, fellParkour, parkourCourse, landParkour, nextShape, parkourLit, parkourShape, playHint, resetParkour, setVoice } from "./parkour"
-import Sonograma, { ShapeButton } from "./Sonograma"
+import { FALL_Y, courseCodes, fellParkour, parkourCourse, landParkour, nextShape, parkourLit, parkourShape, playHint, resetParkour, setVoice } from "./parkour"
+import Espectrograma, { ShapeButton } from "./Espectrograma"
+import { newBody, stepBody } from "./engine/physics"
 import { AVATAR_PASS, buildAvatarShader, buildShader } from "./world"
 import { DOOR_GAP, DOORS, HALL_TO, kindAt, LABEL_OF, SCENE_OF, sideOf, type Entry } from "./maze"
 import { SCENES_3D } from "./scenes"
@@ -81,7 +82,9 @@ const THIRD_AIM = 1.2 // y a qué altura del avatar mira (el pecho)
 const THIRD_TILT = 0.25 // cuánto más desde arriba mira que en primera persona
 const ROAM_SPEED = 1.8 // metros por segundo como mucho en los planos redondos (más rápido, el ASCII se rompe)
 const ROAM_QUEUE = 0.9 // metros que se pueden acumular empujando (al soltar se frena enseguida)
-const PARKOUR_QUEUE = 0.3 // en el parkour, menos: al soltar te paras casi en seco, sin caerte del borde
+const PARKOUR_QUEUE = 0.3 // en el parkour, menos: al soltar la cruceta de la pantalla te paras casi en seco
+const KEY_TURN = 440 // en el parkour, las flechas de costado giran la cámara parejo mientras se aprietan (px de arrastre por segundo)
+const MOVE_KEYS = ["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"]
 const SLIDE_TURNS = [0.35, -0.35, 0.7, -0.7, 1.05, -1.05] // giros del paso (radianes) para resbalar por un borde
 const RUN_X = 2 // corriendo se va al doble
 const CROUCH_X = 0.5 // agachado, a la mitad
@@ -228,8 +231,8 @@ export default function Ascii3D({
   const runRef = useRef({ toggle: false, shift: false, joyAt: 0 })
   const poseRef = useRef(0)
   const jumpRef = useRef(-Infinity) // cuándo saltó (performance.now)
-  // El parkour en el celular: hacia dónde empuja el joystick respecto de la cámara (0 adelante, + a la derecha) y cuándo
-  const joyRef = useRef({ ang: 0, at: -Infinity })
+  // El parkour en el celular: hacia dónde empuja el joystick respecto de la cámara (0 adelante, + a la izquierda, como el yaw), cuánto (0 a 1) y cuándo
+  const joyRef = useRef({ ang: 0, m: 0, at: -Infinity })
   useEffect(() => {
     runRef.current.toggle = runOn
   }, [runOn])
@@ -238,7 +241,7 @@ export default function Ascii3D({
   }, [pose])
   const togglePose = (n: number) => setPose((v) => (v === n ? 0 : n))
   const parkour = !!scene.camera.walk?.roam?.parkour
-  // En el sonograma se juega en tercera persona: hay que ver dónde se cae
+  // En el espectrograma se juega en tercera persona: hay que ver dónde se cae
   useEffect(() => {
     if (parkour) setThird(true)
   }, [parkour])
@@ -436,7 +439,7 @@ export default function Ascii3D({
         `leer la GPU ${(perf.read / perf.n).toFixed(1)} ms · revelar ${(perf.film / perf.n).toFixed(1)} ms`,
         `letra ${film.px} px · ${film.cols}x${film.rows}`,
         `pos ${roamPos.x.toFixed(2)} ${roamY.toFixed(2)} ${roamPos.z.toFixed(2)} · giro ${camera.want.yaw.toFixed(2)}`,
-        // El sonograma: las alturas de cada fila y la nota de la pista (carril y forma), para probarlo
+        // El espectrograma: las alturas de cada fila y la nota de la pista (carril y forma), para probarlo
         ...(sceneRef.current.camera.walk?.roam?.parkour ? [`pista ${parkourCourse().map((c) => `${c.tiers.join("")}:${c.lane}${c.shape}`).join(" ")}`] : []),
         `esquinas ${yes(film.creases)} · capa fina ${yes(film.fineActive)} · 2x2 ${yes(film.sub > 1)}`,
         `sala quieta ${Math.round((perf.held * 100) / perf.n)}%${holdMs ? "" : " (apagada)"} · calidad medida con ${cost.toFixed(1)} ms`,
@@ -450,19 +453,15 @@ export default function Ascii3D({
     let roamPos = { x: 0, z: 0 } // dónde se está en un plano redondo
     let roamY = 0 // la altura del piso ahí (walk.roam.floor), suavizada para la cámara
     let hop = 0 // lo que va del salto por encima del piso
-    // El parkour (roam.parkour): la velocidad vertical, si está en el aire, el último salto ya usado y cuándo cayó al vacío
-    let vy = 0
-    let airborne = false
+    // El parkour (roam.parkour): el cuerpo con su velocidad (engine/physics.ts), el último salto ya visto y cuándo cayó al vacío
+    const body = newBody()
     let jumpSeen = jumpRef.current
-    let pressAt = -Infinity // el último apretón de saltar que todavía no se usó
-    let groundAt = -Infinity // la última vez que tuvo los pies en el piso
     let fellAt = -1e9
-    let carry = 0 // el paso por cuadro que traía al despegar: en el aire se conserva (el impulso del salto)
-    // La flecha de avanzar o retroceder que está apretada (1, -1 o 0). En el parkour se camina con esto y no
-    // con la repetición de la tecla: al apretar espacio el teclado deja de repetir la flecha y el salto salía
-    // vertical, en el mismo lugar
-    let fwd = 0
-    let moveAng = 0 // en el parkour, hacia dónde se camina respecto de la cámara (el joystick mueve de lado)
+    let camY = 0 // la altura que sigue la cámara: en el parkour va un poco atrás de roamY, así en el salto se mueve la figura y no todo el cuadro
+    // Las teclas de moverse que están apretadas. En el parkour se camina con esto y no con la repetición de la
+    // tecla: al apretar espacio el teclado deja de repetir la flecha y el salto salía vertical, en el mismo lugar
+    const held = new Set<string>()
+    let moveAng = 0 // en el parkour, hacia dónde se camina respecto de la cámara (A, D y el joystick mueven de lado)
     let dragAt = -Infinity // la última vez que se deslizó el dedo para mirar (mientras, la cámara no se acomoda sola)
     let satFrom: { x: number; z: number } | null = null // jugando dominó: de dónde se vino a la silla (ahí vuelve al levantarse)
     let hallAt = { x: 0, z: 0, yaw: 0 } // en el pasillo, dónde se está (para que los del mismo nivel lo vean)
@@ -572,7 +571,7 @@ export default function Ascii3D({
     let scareReady = Infinity // antes de esto no hay susto (se arma al llegar al pasillo)
     let facingSign = 1 // hacia dónde se miraba la última vez que se miró derecho por el pasillo
     const sfx = createSfx() // el chillido del susto, la aparición y las puertas
-    setVoice(sfx.note, sfx.ready) // las notas del sonograma
+    setVoice(sfx.note, sfx.ready) // las notas del espectrograma
     // La aparición al fondo del pasillo es esporádica (si no, no deja disfrutar el recorrido)
     let appAt = -Infinity // segundo en que empezó la última (en el reloj t)
     let appNext = Infinity // cuándo puede salir la próxima
@@ -609,9 +608,9 @@ export default function Ascii3D({
         placeRoam(sc.camera)
       }
       if (sc.camera.walk?.roam?.parkour) {
-        // El sonograma: se empieza como persona, en el piso, y al ratito suena la pista
-        vy = 0
-        airborne = false
+        // El espectrograma: se empieza como persona, en el piso, y al ratito suena la pista
+        body.vx = body.vy = body.vz = 0
+        body.air = false
         resetParkour()
         playHint(1500)
       }
@@ -865,21 +864,29 @@ export default function Ascii3D({
           emoteK += ((poseRef.current >= 3 ? 1 : 0) - emoteK) * ease(0.15)
           const gait = poseRef.current === 1 ? CROUCH_X : running ? RUN_X : 1
           const maxStep = ((ROAM_SPEED * gait * (cam.walk.speed ?? 1)) / FPS) * fs
-          // En el parkour, a paso parejo hasta gastar lo empujado (con la cola corta, al soltar se para enseguida)
-          if (roam.parkour && fwd) roamRef.current = fwd * PARKOUR_QUEUE
-          let stepM = clamp(roam.parkour ? roamRef.current : roamRef.current * ease(0.12), -maxStep, maxStep)
+          // (el parkour no gasta pasos: va con velocidad, más abajo)
+          let stepM = roam.parkour ? 0 : clamp(roamRef.current * ease(0.12), -maxStep, maxStep)
           roamRef.current -= stepM
           if (Math.abs(roamRef.current) < 0.001) roamRef.current = 0
-          if (roam.parkour) {
-            // En el aire sigue con el impulso que traía (o más, si empuja): soltar la flecha no lo frena en seco
-            if (airborne && Math.abs(stepM) < Math.abs(carry * fs)) stepM = carry * fs
-            else if (!airborne) carry = stepM / fs
-          }
           // El avance solo, despacito, solo en primera persona (en tercera el avatar se queda quieto)
           if (!reduced && !thirdRef.current) stepM += (cam.walk.drift / FPS) * fs
-          // El joystick del parkour camina de lado sin girar; en el aire se sigue hacia donde se saltó
-          if (roam.parkour && now - joyRef.current.at < 120) moveAng = joyRef.current.ang
-          else if (!airborne) moveAng = 0
+          // En el parkour se empuja con el joystick, con WASD (A y D caminan de lado, sin girar) o con la cruceta
+          // de la pantalla (los metros que faltan), siempre respecto de la cámara. push: cuánto, de 0 a 1.
+          // Las flechas de costado giran la cámara, parejo mientras se aprietan
+          let push = 0
+          if (roam.parkour) {
+            const kx = +held.has("d") - +held.has("a")
+            const kz = +(held.has("w") || held.has("arrowup")) - +(held.has("s") || held.has("arrowdown"))
+            if (now - joyRef.current.at < 120) (moveAng = joyRef.current.ang), (push = joyRef.current.m)
+            else if (kx || kz) (moveAng = Math.atan2(-kx, kz)), (push = 1)
+            else if (roamRef.current) {
+              moveAng = roamRef.current > 0 ? 0 : Math.PI
+              push = 1
+              roamRef.current -= Math.sign(roamRef.current) * Math.min(Math.abs(roamRef.current), maxStep)
+            }
+            if (push && poseRef.current >= 2) (poseRef.current = 0), setPose(0) // moverse lo levanta
+            camera.look((+held.has("arrowright") - +held.has("arrowleft")) * KEY_TURN * (fs / FPS), 0, cam)
+          } else moveAng = 0
           const my = yaw + moveAng
           let nx = roamPos.x - Math.sin(my) * stepM
           let nz = roamPos.z - Math.cos(my) * stepM
@@ -895,12 +902,41 @@ export default function Ascii3D({
           // avanza algo) y si no, girando el paso de a poco para un lado y el otro, con menos avance
           // cuanto más se gira. Así los bordes en diagonal (el camino curvo de la cresta) no traban
           const floor = roam.floor
-          if (floor) {
+          if (floor && roam.parkour) {
+            // Salto de verdad, con velocidad (engine/physics.ts): el impulso, la gravedad, el aterrizaje y lo que
+            // se corrige en el aire. Se puede saltar un instante después de salirse del borde, y apretar un poco
+            // antes de aterrizar también salta al tocar el piso. Afuera del círculo es pared
+            const speed = ROAM_SPEED * gait * (cam.walk.speed ?? 1) * push
+            if (jumpRef.current !== jumpSeen) {
+              jumpSeen = jumpRef.current
+              body.pressAt = body.t - (now - jumpSeen)
+            }
+            body.x = roamPos.x
+            body.y = roamY
+            body.z = roamPos.z
+            const landed = stepBody(body, fs / FPS, -Math.sin(my) * speed, -Math.cos(my) * speed, (x, z) =>
+              Math.hypot(x - roam.center[0], z - roam.center[1]) > roam.radius ? Infinity : (floor(x, z) ?? -Infinity),
+            )
+            nx = body.x
+            nz = body.z
+            roamY = body.y
+            stepM = push ? Math.hypot(nx - roamPos.x, nz - roamPos.z) : 0 // hacia dónde mira la figura lo decide lo que se empuja
+            if (landed) landParkour(nx, nz)
+            if (roamY < FALL_Y) {
+              // Al vacío: de vuelta a la entrada, con un golpe de estática
+              placeRoam(cam)
+              nx = roamPos.x
+              nz = roamPos.z
+              body.vx = body.vy = body.vz = 0
+              fellAt = now
+              fellParkour()
+            }
+            staticAmt = Math.max(staticAmt, clamp(1 - (now - fellAt) / 600, 0, 1))
+          } else if (floor) {
             const here = floor(roamPos.x, roamPos.z) ?? roamY
-            // En el parkour no hay escalones: se pasa a lo que está a la altura de los pies o más abajo
             const ok = (x: number, z: number) => {
               const h = floor(x, z)
-              return h !== null && (roam.parkour ? h <= roamY + 0.05 : Math.abs(h - here) < 0.6) && Math.hypot(x - roam.center[0], z - roam.center[1]) <= roam.radius
+              return h !== null && Math.abs(h - here) < 0.6 && Math.hypot(x - roam.center[0], z - roam.center[1]) <= roam.radius
             }
             if (!ok(nx, nz)) {
               const tries: [number, number][] = [
@@ -915,41 +951,7 @@ export default function Ascii3D({
               nx = roamPos.x + (slide?.[0] ?? 0)
               nz = roamPos.z + (slide?.[1] ?? 0)
             }
-            if (roam.parkour) {
-              // Salto de verdad: el impulso al apretar, la gravedad y el aterrizaje. Para que se sienta justo:
-              // se puede saltar un instante después de salirse del borde (COYOTE_MS), y apretar un poco antes
-              // de aterrizar también salta al tocar el piso (BUFFER_MS)
-              const ground = floor(nx, nz) ?? roamY
-              if (jumpRef.current !== jumpSeen) pressAt = jumpSeen = jumpRef.current
-              if (now - pressAt < BUFFER_MS && (!airborne || now - groundAt < COYOTE_MS)) {
-                vy = Math.sqrt(2 * GRAVITY * PK_JUMP_H)
-                pressAt = -Infinity // este apretón ya se usó
-                groundAt = -Infinity // y no hay otro salto en el aire
-              }
-              const dt = fs / FPS
-              vy -= GRAVITY * dt
-              roamY += vy * dt
-              if (roamY <= ground) {
-                roamY = ground
-                vy = 0
-              }
-              // Aterrizó: estaba en el aire y ya no (a menos de 2 cm del piso también cuenta; antes solo al
-              // tocarlo desde el aire y esa nota a veces no sonaba)
-              const wasAir = airborne
-              airborne = roamY > ground + 0.02
-              if (wasAir && !airborne) landParkour(nx, nz)
-              if (!airborne) groundAt = now
-              if (roamY < FALL_Y) {
-                // Al vacío: de vuelta a la entrada, con un golpe de estática
-                placeRoam(cam)
-                nx = roamPos.x
-                nz = roamPos.z
-                vy = 0
-                fellAt = now
-                fellParkour()
-              }
-              staticAmt = Math.max(staticAmt, clamp(1 - (now - fellAt) / 600, 0, 1))
-            } else roamY += ((floor(nx, nz) ?? here) - roamY) * ease(0.3)
+            roamY += ((floor(nx, nz) ?? here) - roamY) * ease(0.3)
           }
           // Usando algo con vista propia (la hallaca): se para frente a eso, sin caminar, y mira lo que hace
           const view = craft ? cam.action?.view : undefined
@@ -983,6 +985,7 @@ export default function Ascii3D({
             const d = ((((my - w.yaw + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI
             w.yaw += d * ease(0.03) * Math.max(0, Math.cos(moveAng))
           }
+          camY = roam.parkour && Math.abs(roamY - camY) < 3 ? camY + (roamY - camY) * ease(0.2) : roamY
           const bob = reduced ? 0 : Math.sin(walk * 2.2) * 0.025
           // Al salir se empuja un poco hacia donde se mira
           const px = roamPos.x - Math.sin(face) * rush * 3
@@ -1001,7 +1004,7 @@ export default function Ascii3D({
           if (roam.parkour) hop = 0 // ahí el salto ya va en roamY
           const steady = 1 - thirdK // de lejos no se nota el bamboleo del paso
           const low = poseDrop(avatarLookRef.current, crouchK, sitK) // cuánto bajó el cuerpo
-          const eye: V3 = [px + Math.sin(walk * 1.1) * 0.04 * steady, roamY + hop + cam.target[1] + bob * steady - low, pz]
+          const eye: V3 = [px + Math.sin(walk * 1.1) * 0.04 * steady, camY + hop + cam.target[1] + bob * steady - low, pz]
           const tilt = pitch + THIRD_TILT * thirdK
           if (thirdK > 0.001) {
             const far = THIRD_BACK * viewRef.current
@@ -1013,8 +1016,8 @@ export default function Ascii3D({
                 const h = roam.cam ? 0 : roam.floor!(x, z)
                 // Lo frena el piso que sube por encima de donde iría la cámara (un escalón que sube, no uno
                 // que baja) o, salvo donde afuera es aire, salirse del piso
-                const camY = Math.max(roamY + 0.25, roamY + THIRD_AIM - low + Math.sin(tilt) * d)
-                if (roam.cam ? !roam.cam(x, z) : h === null ? !roam.open : h > camY - 0.15) {
+                const eyeY = Math.max(camY + 0.25, camY + THIRD_AIM - low + Math.sin(tilt) * d)
+                if (roam.cam ? !roam.cam(x, z) : h === null ? !roam.open : h > eyeY - 0.15) {
                   back = Math.max(0.6, d - 0.3)
                   break
                 }
@@ -1027,7 +1030,7 @@ export default function Ascii3D({
             const ch = Math.cos(tilt)
             const orbit: V3 = [
               px + Math.sin(face) * ch * back,
-              Math.max(roamY + 0.25, roamY + THIRD_AIM - low + Math.sin(tilt) * back),
+              Math.max(camY + 0.25, camY + THIRD_AIM - low + Math.sin(tilt) * back),
               pz + Math.cos(face) * ch * back,
             ]
             for (let k = 0; k < 3; k++) eye[k] += (orbit[k] - eye[k]) * thirdK
@@ -1270,7 +1273,7 @@ export default function Ascii3D({
           now,
           hall
             ? { x: hallAt.x, y: 0, z: hallAt.z, yaw: hallAt.yaw, walk: myWalk, pose: poseRef.current }
-            : { x: roamPos.x, y: roamY + hop, z: roamPos.z, yaw: charYaw, walk: myWalk, pose: cam.walk?.roam?.parkour ? 7 + parkourShape() : poseRef.current }, // en el sonograma la pose es la forma (7, 8, 9). shortcut: el salto les llega a los demás en la altura (cada SEND_MS, algo suave); si se ve flojo, mandarlo como gesto
+            : { x: roamPos.x, y: roamY + hop, z: roamPos.z, yaw: charYaw, walk: myWalk, pose: cam.walk?.roam?.parkour ? 7 + parkourShape() : poseRef.current }, // en el espectrograma la pose es la forma (7, 8, 9). shortcut: el salto les llega a los demás en la altura (cada SEND_MS, algo suave); si se ve flojo, mandarlo como gesto
         )
       const people = link?.avatars(dt) ?? []
       const room = inRoom ? (hall ? `${sc.id}${level}` : sc.id) : ""
@@ -1509,7 +1512,7 @@ export default function Ascii3D({
       // Sube de a poco por si la pantalla cambia (otro monitor, ahorro de batería)
       if (now - rafAt > 4) vsync = Math.min(vsync * 1.001, now - rafAt)
       rafAt = now
-      sfx.base(activeRef.current && !!sceneRef.current.camera.walk?.roam?.parkour) // el dron del sonograma
+      sfx.base(activeRef.current && !!sceneRef.current.camera.walk?.roam?.parkour) // el dron del espectrograma
       if (!activeRef.current) {
         // En 2D no se ocupa lugar en la sala; con el sampler abierto en el estudio sí (keepRoom)
         if (!keepRoomRef.current) {
@@ -1637,27 +1640,30 @@ export default function Ascii3D({
       e.preventDefault()
       zoomView(-e.deltaY * 0.0012)
     }
-    const isFwd = (e: KeyboardEvent) => (e.key === "ArrowUp" || e.key.toLowerCase() === "w" ? 1 : e.key === "ArrowDown" || e.key.toLowerCase() === "s" ? -1 : 0)
     const onKeyUp = (e: KeyboardEvent) => {
       if (e.key === "Shift") runRef.current.shift = false
-      if (isFwd(e) === fwd) fwd = 0
+      held.delete((e.key ?? "").toLowerCase())
     }
     const onBlur = () => {
       runRef.current.shift = false
-      fwd = 0
+      held.clear()
     }
     const onKey = (e: KeyboardEvent) => {
       if (!activeRef.current || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
       const walking = !!sceneRef.current.camera.walk
       const free = !!sceneRef.current.avatars && !!sceneRef.current.camera.walk?.roam
       const k = (e.key ?? "").toLowerCase()
-      if (sceneRef.current.camera.walk?.roam?.parkour && isFwd(e)) fwd = isFwd(e)
+      // En el parkour las teclas de moverse valen mientras están apretadas (el motor las lee en cada cuadro)
+      if (sceneRef.current.camera.walk?.roam?.parkour && MOVE_KEYS.includes(k)) {
+        held.add(k)
+        return
+      }
       if (e.key === "Shift") runRef.current.shift = true
       else if (free && k === " ") {
         e.preventDefault() // que no baje la página ni pulse el botón enfocado
         const at = performance.now()
         if (poseRef.current !== 2 && at - jumpRef.current > JUMP_MS) jumpRef.current = at // sentado no se salta; en el aire tampoco
-      } else if (free && k === "q" && sceneRef.current.camera.walk?.roam?.parkour) nextShape() // el sonograma: la siguiente forma
+      } else if (free && k === "q" && sceneRef.current.camera.walk?.roam?.parkour) nextShape() // el espectrograma: la siguiente forma
       else if (free && k === "c") togglePose(1)
       else if (free && k === "x") togglePose(2)
       // Los gestos también en el pasillo (ahí los ven los del mismo nivel)
@@ -1743,6 +1749,7 @@ export default function Ascii3D({
         jumpRef.current = performance.now()
       }}
       onClick={(e) => e.detail === 0 && (jumpRef.current = performance.now())} // con el teclado (Enter) también
+      data-tour="saltar"
       className={`ts-px-btn ts-px-btn--primary pointer-events-auto touch-none select-none lowercase ${size}`}
       aria-label={t("Saltar (espacio)", "Jump (space)")}
       title={t("Saltar (espacio)", "Jump (space)")}
@@ -1834,7 +1841,7 @@ export default function Ascii3D({
         {t("leer nota", "read the note")}
       </button>
 
-      {parkour && <Sonograma />}
+      {parkour && <Espectrograma />}
       {/* Celular: el joystick con el pulgar izquierdo y saltar, grande, con el derecho (los dos a la vez) */}
       {parkour && (
         <div className="pointer-events-none absolute bottom-3 right-3 z-20 hidden flex-col items-end gap-3 pointer-coarse:flex">
@@ -1866,11 +1873,13 @@ export default function Ascii3D({
             onMove={(x, y, dt) => {
               // En el espectrograma mueve hacia donde se empuja (de lado también); la cámara se gira deslizando el dedo
               if (parkour) {
-                const m = Math.min(1, Math.hypot(x, y))
-                if (!m) return
-                joyRef.current = { ang: Math.atan2(x, -y), at: performance.now() }
-                if (m > 0.8) runRef.current.joyAt = performance.now()
-                zoomBy(m * PAD_MOVE * dt)
+                // La perilla llega al cuadrado (suave al principio): acá se deshace, que si no en diagonal tira
+                // hacia el eje más cercano y la velocidad no va pareja con cuánto se empuja. A fondo es caminar:
+                // corriendo los saltos pasan de largo
+                const ux = Math.sign(x) * Math.sqrt(Math.abs(x))
+                const uy = Math.sign(y) * Math.sqrt(Math.abs(y))
+                const m = Math.min(1, Math.hypot(ux, uy))
+                if (m) joyRef.current = { ang: Math.atan2(-ux, -uy), m, at: performance.now() } // el yaw crece hacia la izquierda
                 return
               }
               if (y < -0.8) runRef.current.joyAt = performance.now() // a fondo hacia adelante, corre
@@ -1880,7 +1889,7 @@ export default function Ascii3D({
           />
           {/* Una fila: los gestos y reacciones (un botón que abre el panel), darse la vuelta y la cámara */}
           <div data-tour="gestos" className="flex items-end gap-1.5">
-            {/* En el sonograma no van los gestos (como forma no hay brazos) ni la cámara (se juega en tercera persona): en el celular no entraban */}
+            {/* En el espectrograma no van los gestos (como forma no hay brazos) ni la cámara (se juega en tercera persona): en el celular no entraban */}
             {scene.avatars &&
               !parkour &&
               (scene.camera.walk?.roam || scene.camera.doors) &&

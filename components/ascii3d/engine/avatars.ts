@@ -276,7 +276,7 @@ export type Avatar = {
   sit?: number // 0 de pie, 1 sentado en el piso (suavizado)
   emote?: number // el gesto: 3 saluda, 4 baila, 5 celebra (el último, aunque ya se esté apagando)
   emoteK?: number // cuánto del gesto (0..1, suavizado)
-  shape?: number // en el sonograma, transformado: 0 cubo, 1 esfera, 2 tetraedro (sin él, la figura de siempre)
+  shape?: number // en el espectrograma, transformado: 0 cubo, 1 esfera, 2 tetraedro (sin él, la figura de siempre)
 }
 
 // Lo que comparten el pase de los avatares y las escenas que los muestran: los uniforms de las figuras,
@@ -1001,7 +1001,7 @@ vec2 avatarsMap(vec2 r, vec3 p) {
     float c = cos(P.w);
     float s = sin(P.w);
     vec3 lq = vec3(d.x * c - d.z * s, d.y, d.x * s + d.z * c);
-    // Transformado en el sonograma (gesto 7, 8 o 9): una forma que gira sobre sus pies, en vez de la figura
+    // Transformado en el espectrograma (gesto 7, 8 o 9): una forma que gira sobre sus pies, en vez de la figura
     gAvX = uAvC[i].w;
     vec2 k = uAvB[i].z > 6.5 ? vec2(avShape(lq, uAvB[i].z - 7.0), 0.0) : avatarSdf(lq, uAvA[i], uAvB[i]);
     if (k.x < r.x) r = vec2(k.x, AV_MAT + float(i) + k.y * 0.05);
@@ -1129,7 +1129,7 @@ vec3 avatarShade(vec3 p, vec3 n, vec3 rd, float m, float cell) {
       G = uAvG[i];
     }
   }
-  // La forma del sonograma: entera de un color (cian, rosa, ámbar), con la luz de la escena y su propio brillo
+  // La forma del espectrograma: entera de un color (cian, rosa, ámbar), con la luz de la escena y su propio brillo
   if (B.z > 6.5) {
     float s = B.z - 7.0;
     vec3 col = s < 0.5 ? vec3(0.35, 0.9, 1.0) : (s < 1.5 ? vec3(1.0, 0.44, 0.77) : vec3(1.0, 0.75, 0.3));

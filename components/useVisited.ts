@@ -8,6 +8,8 @@ import { useSyncExternalStore } from "react"
 const KEY = "ts-salas"
 const FREE = ["pasillo", "anfiteatro"] // la entrada y el anfiteatro (el hub de los eventos) siempre se conocen
 const listeners = new Set<() => void>()
+// La sala se llamaba "sonograma": lo guardado con ese nombre (la sala, su nota, su logro) sigue valiendo
+const renamed = (id: string) => id.replace("sonograma", "espectrograma")
 
 // useSyncExternalStore pide la misma lista mientras no cambie: se guarda el texto leído y su lista
 let cache: { raw: string | null; ids: string[] } = { raw: null, ids: FREE }
@@ -22,7 +24,7 @@ export const readVisited = () => {
     let ids: string[] = []
     try {
       const v = JSON.parse(raw ?? "[]")
-      if (Array.isArray(v)) ids = v.filter((x) => typeof x === "string")
+      if (Array.isArray(v)) ids = v.filter((x) => typeof x === "string").map(renamed)
     } catch {}
     cache = { raw, ids: [...new Set([...FREE, ...ids])] }
   }
@@ -30,7 +32,8 @@ export const readVisited = () => {
 }
 
 // true si es nueva (para avisar del logro)
-export const unlockRoom = (id: string) => {
+export const unlockRoom = (old: string) => {
+  const id = renamed(old) // lo que viene de la cuenta
   const ids = readVisited()
   if (ids.includes(id)) return false
   const next = [...ids, id]
@@ -57,7 +60,7 @@ export const FEATS = [
   { id: "compartir", es: "compartiste tu primer loop", en: "you shared your first loop" },
   { id: "bailar", es: "bailaste con alguien", en: "you danced with someone" },
   { id: "hallaca", es: "hiciste tu primera hallaca", en: "you made your first hallaca" },
-  { id: "sonograma-pista", es: "tocaste una pista completa en el espectrograma", en: "you played a whole clue in the spectrogram" },
+  { id: "espectrograma-pista", es: "tocaste una pista completa en el espectrograma", en: "you played a whole clue in the spectrogram" },
   // Las notas escondidas de las salas (notes.ts)
   { id: "nota", es: "encontraste tu primera nota", en: "you found your first note" },
   { id: "notas-mitad", es: "llenaste medio diario", en: "you filled half your journal" },

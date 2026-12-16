@@ -4,7 +4,7 @@ import { useEffect, useState } from "react"
 import { useLang } from "../lang"
 import { PARKOUR_EVENT, ROWS, SHAPES, SHAPE_COLOR, TIER_Y, nextShape, parkourView, type ParkourView } from "./parkour"
 
-// El sonograma de la sala del parkour: una columna por fila de plataformas (el tiempo) y una línea por
+// El espectrograma de la sala del parkour: una columna por fila de plataformas (el tiempo) y una línea por
 // escalón (el tono: arriba agudo). La pista se ve en contorno; lo que sonó al saltar, relleno de su color
 // (en rojo si no era esa altura o esa forma). Se dibuja en SVG para no depender de la fuente
 const CELL = 18
@@ -38,6 +38,7 @@ export function ShapeButton() {
       onClick={() => nextShape()}
       aria-label={label}
       title={label}
+      data-tour="forma"
       className="ts-px-btn pointer-events-auto h-8 gap-1 px-2 lowercase pointer-coarse:h-12 pointer-coarse:px-3"
     >
       <svg viewBox={`0 0 ${CELL} ${CELL}`} className="h-4 w-4" aria-hidden>
@@ -48,7 +49,7 @@ export function ShapeButton() {
   )
 }
 
-export default function Sonograma() {
+export default function Espectrograma() {
   const en = useLang() === "en"
   const v = useParkour()
   const tiers = TIER_Y.length
@@ -70,7 +71,7 @@ export default function Sonograma() {
         ? "jump at the clue's height, in its shape. Q or the button changes shape."
         : "salta a la altura de la pista, con su forma. Q o el botón cambia de forma."
   return (
-    <div className="ts-win ts-os pointer-events-none absolute left-12 top-2 z-20 w-[min(11rem,calc(100%-7rem))] sm:w-[min(14rem,calc(100%-7rem))]">
+    <div data-tour="pista" className="ts-win ts-os pointer-events-none absolute left-12 top-2 z-20 w-[min(11rem,calc(100%-7rem))] sm:w-[min(14rem,calc(100%-7rem))]">
       <p className="ts-win-title ts-bold">{en ? "spectrogram" : "espectrograma"}</p>
       <div className="px-2 pb-2 pt-2">
         <svg viewBox={`0 0 ${w} ${h}`} className="block h-auto w-full bg-black" role="img" aria-label={en ? "Spectrogram of the clue" : "Espectrograma de la pista"}>

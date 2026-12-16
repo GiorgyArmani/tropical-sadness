@@ -140,7 +140,7 @@ const ART: Record<string, Art> = {
  |     |    |      |
  '-----'    '------'` },
   // plataformas sobre el vacío y las notas que sonaron
-  sonograma: { ink: "#d8e4ec", tint: { "#": "#59e6ff", o: "#ff6fc4", "^": "#ffbe4d" }, art: raw`
+  espectrograma: { ink: "#d8e4ec", tint: { "#": "#59e6ff", o: "#ff6fc4", "^": "#ffbe4d" }, art: raw`
        ^          o
    o        #   .....
   ###  ^^^ .....  |

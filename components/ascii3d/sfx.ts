@@ -312,7 +312,7 @@ export const createSfx = () => {
     } catch {}
   }
 
-  // El eco del sonograma: un retardo con realimentación y sin agudos, el aire vaporwave. Uno solo por
+  // El eco del espectrograma: un retardo con realimentación y sin agudos, el aire vaporwave. Uno solo por
   // audio, compartido por las notas y el dron
   let echo: GainNode | null = null
   const space = (ctx: AudioContext) => {
@@ -332,7 +332,7 @@ export const createSfx = () => {
     return echo
   }
 
-  // Una nota del sonograma (parkour.ts), en hiyaz de re (re, mi bemol, fa sostenido, sol, la): el escalón da
+  // Una nota del espectrograma (parkour.ts), en hiyaz de re (re, mi bemol, fa sostenido, sol, la): el escalón da
   // el tono (abajo grave, arriba agudo) y la forma el timbre. Cuadrado: armonio (dos cuadradas un poco
   // desafinadas, suaves). Círculo: flauta bansuri (seno con vibrato que entra tarde y un soplo). Triángulo:
   // oud punteado (sierra con el filtro que se cierra y la nota que cae un pelo al tono, el meend)
@@ -399,7 +399,7 @@ export const createSfx = () => {
     } catch {}
   }
 
-  // El sonido base del sonograma: un dron de tanpura en re (re grave, la, re) con el filtro que respira
+  // El sonido base del espectrograma: un dron de tanpura en re (re grave, la, re) con el filtro que respira
   // despacio y un vaivén de cinta (wow), que entra y sale suave. on: si debe sonar; se llama en cada cuadro
   // y solo hace algo cuando cambia. Sin audio todavía (nadie tocó la página) espera al próximo cuadro
   let drone: { g: GainNode; stop: () => void } | null = null

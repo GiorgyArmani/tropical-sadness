@@ -4,14 +4,15 @@ import { useEffect, useState, type ReactElement, type ReactNode } from "react"
 import PixelIcon from "./PixelIcon"
 import { useLang } from "./lang"
 import { RADIO_NAME } from "./MusicBar"
+import { ROWS } from "./ascii3d/parkour"
 
-// El tutorial de la página (la isla 2D y los espacios 3D, cada uno con el suyo), como el diálogo de un RPG: un guía habla en una caja con borde
+// El tutorial de la página (la isla 2D, los espacios 3D y el espectrograma, cada uno con el suyo), como el diálogo de un RPG: un guía habla en una caja con borde
 // doble, página por página (un toque, Enter o espacio sigue). Sale la primera vez que se entra y queda
 // anotado en el dispositivo. Va arriba, así los controles de abajo se pueden probar mientras se lee.
 // Cada página trae lo de la compu y lo del celular (pointer-coarse elige)
-type Mode = "2d" | "3d"
+type Mode = "2d" | "3d" | "espectrograma"
 // El del 3D cambió de clave al sumar páginas: quien ya lo vio lo ve una vez más con lo nuevo
-const KEY: Record<Mode, string> = { "2d": "ts-tutorial-2d", "3d": "ts-tutorial-2" }
+const KEY: Record<Mode, string> = { "2d": "ts-tutorial-2d", "3d": "ts-tutorial-2", espectrograma: "ts-tutorial-espectrograma" }
 const seen = (mode: Mode) => {
   try {
     return localStorage.getItem(KEY[mode]) === "1"
@@ -233,6 +234,77 @@ const pagesEn = (nick: string, total: number, avatar: boolean): ReactNode[] => [
   </span>,
 ]
 
+// El espectrograma: ahí se juega distinto (se camina de lado, se salta de verdad y hay una pista que seguir)
+const jumpPages = (): ReactNode[] => [
+  <span key="pk-hola">
+    esto es el <K>espectrograma</K>: un parkour sobre el vacío donde cada plataforma es una <K>nota</K>. mientras más alta, más aguda.
+  </span>,
+  <Both
+    key="pk-mover"
+    pc={
+      <>
+        muévete con <K>W</K> <K>A</K> <K>S</K> <K>D</K>: aquí <K>A</K> y <K>D</K> caminan de lado. <K>arrastra</K> el mouse (o usa <K>←</K> <K>→</K>) para girar la
+        cámara.
+      </>
+    }
+    phone={
+      <>
+        con el <K>joystick</K> caminas hacia donde empujas, también de lado. <K>desliza</K> el dedo para girar la cámara.
+      </>
+    }
+  />,
+  <span key="pk-saltar">
+    salta con <Both pc={<K>espacio</K>} phone={<>el botón <K>saltar</K></>} />. en el aire sigues mandando tú: empuja para llegar más lejos, <K>suelta</K> para caer
+    antes o empuja hacia <K>atrás</K> para frenar.
+  </span>,
+  <span key="pk-forma">
+    tu <K>forma</K> es el sonido: cuadrado, círculo o triángulo. cámbiala con el botón <K>forma</K>
+    <Both pc={<> (o la <K>Q</K>)</>} phone={null} />.
+  </span>,
+  <span key="pk-pista">
+    el <K>espectrograma</K> de arriba dibuja la pista: en cada fila, a qué <K>altura</K> caer y con qué <K>forma</K>. lo que suenas queda pintado ahí. en la
+    entrada puedes volver a <K>escucharla</K>.
+  </span>,
+  <span key="pk-fin">
+    si te caes, vuelves a la entrada. suena bien las <K>{ROWS}</K> notas y cruza el <K>portal</K> del final. con el <K>?</K> te lo repito. ¡suerte!
+  </span>,
+]
+
+const jumpPagesEn = (): ReactNode[] => [
+  <span key="pk-hola">
+    this is the <K>spectrogram</K>: a parkour over the void where every platform is a <K>note</K>. the higher it is, the higher it sounds.
+  </span>,
+  <Both
+    key="pk-mover"
+    pc={
+      <>
+        move with <K>W</K> <K>A</K> <K>S</K> <K>D</K>: here <K>A</K> and <K>D</K> walk sideways. <K>drag</K> the mouse (or use <K>←</K> <K>→</K>) to turn the camera.
+      </>
+    }
+    phone={
+      <>
+        the <K>joystick</K> walks where you push, sideways too. <K>swipe</K> to turn the camera.
+      </>
+    }
+  />,
+  <span key="pk-saltar">
+    jump with <Both pc={<K>space</K>} phone={<>the <K>jump</K> button</>} />. you stay in control in the air: push to go further, <K>let go</K> to drop sooner or
+    push <K>back</K> to brake.
+  </span>,
+  <span key="pk-forma">
+    your <K>shape</K> is the sound: square, circle or triangle. change it with the <K>shape</K> button
+    <Both pc={<> (or <K>Q</K>)</>} phone={null} />.
+  </span>,
+  <span key="pk-pista">
+    the <K>spectrogram</K> up top draws the clue: in each row, which <K>height</K> to land on and in which <K>shape</K>. what you play gets painted there. at the
+    entrance you can <K>hear it</K> again.
+  </span>,
+  <span key="pk-fin">
+    if you fall, you go back to the entrance. play all <K>{ROWS}</K> notes right and cross the <K>portal</K> at the end. tap the <K>?</K> and I&apos;ll go over it
+    again. good luck!
+  </span>,
+]
+
 // Website tour: cada página ilumina lo que explica (el elemento con data-tour), por el key de la página
 const AT: Record<string, string> = {
   mover: "rotar",
@@ -245,6 +317,10 @@ const AT: Record<string, string> = {
   direccion: "direccion",
   avatar: "avatar",
   logros: "logros",
+  "pk-mover": "controles",
+  "pk-saltar": "saltar",
+  "pk-forma": "forma",
+  "pk-pista": "pista",
 }
 
 // El foco: un marco sobre el elemento y el resto oscurecido. No atrapa toques, así se puede probar
@@ -252,9 +328,10 @@ function Spot({ at }: { at?: string }) {
   const [r, setR] = useState<DOMRect | null>(null)
   useEffect(() => {
     const measure = () => {
-      const el = at ? document.querySelector(`[data-tour="${at}"]`) : null
-      const b = el?.getBoundingClientRect()
-      setR(b && b.width > 0 ? b : null) // escondido (hidden, display: none): sin foco
+      // El primero que esté a la vista: algunos botones están dos veces (el de la compu y el del celular) y
+      // uno de los dos va escondido (hidden, display: none). Si no hay ninguno, sin foco
+      const boxes = at ? [...document.querySelectorAll(`[data-tour="${at}"]`)].map((el) => el.getBoundingClientRect()) : []
+      setR(boxes.find((b) => b.width > 0) ?? null)
     }
     measure()
     window.addEventListener("resize", measure)
@@ -289,7 +366,9 @@ export default function ControlsHelp({
   const lang = useLang()
   if (page < 0) return null
   const en = lang === "en"
-  const all = (mode === "2d" ? (en ? islaPagesEn : islaPages)(nick) : (en ? pagesEn : pages)(nick, total, avatar)).filter(Boolean)
+  const all = (
+    mode === "2d" ? (en ? islaPagesEn : islaPages)(nick) : mode === "espectrograma" ? (en ? jumpPagesEn : jumpPages)() : (en ? pagesEn : pages)(nick, total, avatar)
+  ).filter(Boolean)
   const last = page === all.length - 1
   const close = () => {
     try {

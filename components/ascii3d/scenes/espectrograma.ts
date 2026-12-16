@@ -2,14 +2,14 @@ import type { Scene3D } from "./types"
 import { g } from "./types"
 import { ABYSS, END, GAP, LANE, PAD, PORTAL, ROW0, ROWS, START, TIER_Y, floor } from "../parkour"
 
-// --- El sonograma: filas de plataformas sobre el vacío negro (parkour.ts). Cada plataforma es una
+// --- El espectrograma: filas de plataformas sobre el vacío negro (parkour.ts). Cada plataforma es una
 // columna cuadrada que baja hasta perderse, a una de cinco alturas. La que suena brilla del color de la
 // forma con que sonó. Se entra por una puerta suelta en la losa de la entrada; al fondo, sobre la otra
 // losa, un portal de luz devuelve al pasillo. Quien juega se ve en su forma en el pase de los avatares.
 // uRowsA, uRowsB: las alturas de las 8 filas (un número por fila: izquierda * 25 + centro * 5 + derecha,
 // el recorrido cambia con la pista); uPad: la plataforma que sonó (fila, carril, segundos, forma)
 
-const sonograma = /* glsl */ `
+const espectrograma = /* glsl */ `
 #define FOG 0.035
 #define MAXD 45.0
 
@@ -90,13 +90,13 @@ vec3 shade(vec3 p, vec3 n, vec3 rd, float m, float ao) {
 }
 `
 
-export const SONOGRAMA: Scene3D = {
-  id: "sonograma",
+export const ESPECTROGRAMA: Scene3D = {
+  id: "espectrograma",
   name: "espectrograma",
   label: "el espectrograma",
   blurb: "espacio 17 · salta de plataforma en plataforma: cada forma suena distinto, más arriba más agudo",
   en: { name: "spectrogram", blurb: "space 17 · jump from platform to platform: each shape sounds different, higher is higher-pitched", action: "hear the clue" },
-  glsl: sonograma,
+  glsl: espectrograma,
   exposure: 1.9,
   saturation: 0.8,
   grade: 0.15,

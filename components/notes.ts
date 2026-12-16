@@ -36,7 +36,7 @@ export const NOTES: Record<string, Note> = {
     es: "no camines hacia los ojos. camina hacia el fuego. lo enorme no muerde: solo mira, y recuerda todo lo que ve. yo ya estoy en su memoria. tú también, desde que entraste.",
     en: "don't walk toward the eyes. walk toward the fire. the huge thing doesn't bite: it only watches, and remembers everything it sees. i'm already in its memory. so are you, since you came in.",
   },
-  sonograma: {
+  espectrograma: {
     at: [2.3, 1.1, -21.2],
     hint: "al final, sobre la última losa, lejos del portal.",
     hintEn: "at the end, on the last slab, away from the portal.",

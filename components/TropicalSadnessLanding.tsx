@@ -137,7 +137,7 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
   // Los diálogos clave van en el idioma elegido (lang.ts)
   const lang = useLang()
   const t = (es: string, en: string) => (lang === "en" ? en : es)
-  const [helpAsk, setHelpAsk] = useState(0) // cuántas veces se pidió el tutorial con el "?"
+  const [helpAsk, setHelpAsk] = useState({ n: 0, mode: "" }) // cuántas veces se pidió el tutorial con el "?", y cuál fue el último
   const [found, setFound] = useState<{ name: string; guest: boolean; feat?: boolean; gift?: boolean } | null>(null)
   // Los logros especiales (bailar con alguien, compartir un loop) avisan igual que una sala
   useEffect(() => {
@@ -180,6 +180,7 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
   // El estudio: la radio se calla. El sampler se abre con el botón que aparece encima de él al acercarse
   // (camera.action de la escena). Con el panel abierto el 3D queda en pausa (no se ve y ahorra batería)
   const inStudio = mode === "3d" && placeId === "estudio"
+  const helpMode = mode === "3d" && placeId === "espectrograma" ? "espectrograma" : mode // qué tutorial toca
   // En qué visita al estudio está abierto el panel (al salir y volver a entrar arranca cerrado)
   const [openVisit, setOpenVisit] = useState<number | null>(null)
   const samplerOpen = inStudio && openVisit === place.visit
@@ -485,7 +486,7 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
                           ? (id) => id && setArcadeGame({ id, visit: place.visit })
                           : placeId === "bodegon"
                             ? (id) => (id === "cerveza" ? equip({ hand: 6 }) : id && setArcadeGame({ id, visit: place.visit })) // de la cava, una fría a la mano
-                          : placeId === "sonograma"
+                          : placeId === "espectrograma"
                             ? () => playHint()
                           : openSampler
                   }
@@ -525,10 +526,11 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
             {/* El "?" lo vuelve a abrir (cada pedido lo monta de nuevo, desde la primera página) */}
             {powered && nick && !samplerOpen && (
               <>
-                <ControlsHelp key={`${mode}${helpAsk}`} mode={mode} again={helpAsk > 0} nick={nick} total={SCENES_3D.length - 1} avatar={HAS_ROOMS} />
+                {/* El espectrograma tiene el suyo (ahí se juega distinto): sale la primera vez que se entra a la sala */}
+                <ControlsHelp key={`${helpMode}${helpAsk.n}`} mode={helpMode} again={helpAsk.mode === helpMode} nick={nick} total={SCENES_3D.length - 1} avatar={HAS_ROOMS} />
                 <button
                   type="button"
-                  onClick={() => setHelpAsk((n) => n + 1)}
+                  onClick={() => setHelpAsk((h) => ({ n: h.n + 1, mode: helpMode }))}
                   aria-label={t("Cómo funciona", "How it works")}
                   title={t("Cómo funciona", "How it works")}
                   className="ts-px-btn ts-bold absolute left-2 top-2 z-20 h-7 w-7 sm:left-3 sm:top-3"
@@ -641,8 +643,8 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
 
       {/* La barra de tareas: la radio a la izquierda; el chat y la hora a la derecha */}
       <div className="ts-taskbar ts-os">
-        {/* La radio se calla en el estudio, con el stream y en el sonograma (ahí el sonido base es el dron de la sala) */}
-        <MusicBar ref={radioRef} silenced={inStudio || streamSound || (mode === "3d" && placeId === "sonograma")} />
+        {/* La radio se calla en el estudio, con el stream y en el espectrograma (ahí el sonido base es el dron de la sala) */}
+        <MusicBar ref={radioRef} silenced={inStudio || streamSound || (mode === "3d" && placeId === "espectrograma")} />
         <div className="ml-auto flex shrink-0 items-center gap-1">
           {nick && <InmailToggle open={inboxOpen} onClick={() => setInboxOpen((o) => !o)} />}
           {nick && <ChatToggle open={chatOpen} onClick={() => setChatOpen((o) => !o)} />}

@@ -1,9 +1,9 @@
-// El sonograma: un parkour sobre el vacío donde cada salto es una nota. Hay filas de tres plataformas a
+// El espectrograma: un parkour sobre el vacío donde cada salto es una nota. Hay filas de tres plataformas a
 // distintas alturas. Tú eliges tu forma (Q o el botón): la forma da el timbre (cuadrado, círculo,
 // triángulo) y la altura de la plataforma el tono (abajo grave, arriba agudo). La pista dice, en cada
-// fila, qué altura pisar y con qué forma; lo que suena queda dibujado en el sonograma (Sonograma.tsx).
+// fila, qué altura pisar y con qué forma; lo que suena queda dibujado en el espectrograma (Espectrograma.tsx).
 // Al final, un portal lleva al pasillo. La pista es siempre la misma (course). Las medidas son las mismas
-// en el GLSL (scenes/sonograma.ts) y en floor().
+// en el GLSL (scenes/espectrograma.ts) y en floor().
 
 import { unlockFeat } from "../useVisited"
 
@@ -22,12 +22,7 @@ export const END = { x: 3, z0: -24, z1: -20.2, y: 0.6 } // la losa del final, co
 export const PORTAL: [number, number] = [0, -23]
 export const ABYSS = -8 // el fondo del vacío
 export const FALL_Y = -2.5 // más abajo que esto ya no hay vuelta: de nuevo a la entrada
-// El salto: como forma se salta más alto. Con 1.45 m, para subir de la losa de la entrada al escalón más
-// alto (1.25 m, la primera nota de la pista) había que despegar en una franja de 1 m: casi imposible
-export const JUMP_H = 1.75
-export const GRAVITY = 14 // m/s²
-export const COYOTE_MS = 120 // todavía se puede saltar un instante después de pisar el borde
-export const BUFFER_MS = 150 // y apretar justo antes de aterrizar también cuenta
+// (el salto y la gravedad están en engine/physics.ts)
 
 // Cada fila: la altura (escalón) de los tres carriles, y la nota de la pista: qué carril y con qué forma
 export type Row = { tiers: number[]; lane: number; shape: number }
@@ -66,7 +61,7 @@ const onEnd = (x: number, z: number) => Math.abs(x) <= END.x && z >= END.z0 && z
 export const floor = (x: number, z: number) => (onStart(x, z) ? 0 : onEnd(x, z) ? END.y : (padAt(x, z)?.y ?? ABYSS))
 
 // --- El juego: lo que sonó en cada fila, la forma que se tiene y la pista ---
-export const PARKOUR_EVENT = "ts-sonograma"
+export const PARKOUR_EVENT = "ts-espectrograma"
 export type Mark = { tier: number; shape: number; ok: boolean }
 export type ParkourView = { course: Row[]; marks: (Mark | null)[]; shape: number; hint: number; done: boolean; right: number }
 type Lit = { row: number; lane: number; shape: number; at: number }
@@ -117,7 +112,7 @@ export const playHint = (delay = 0) => {
   timers.push(setTimeout(() => ((hint = -1), emit()), delay + course.length * 520))
 }
 
-// Al entrar: el sonograma en blanco y en cuadrado
+// Al entrar: el espectrograma en blanco y en cuadrado
 export const resetParkour = () => {
   timers.forEach(clearTimeout)
   timers = []
@@ -128,14 +123,14 @@ export const resetParkour = () => {
   emit()
 }
 
-// Se cayó al vacío: de vuelta a la entrada, y el sonograma se borra (el recorrido y la forma siguen)
+// Se cayó al vacío: de vuelta a la entrada, y el espectrograma se borra (el recorrido y la forma siguen)
 export const fellParkour = () => {
   marks = course.map(() => null)
   done = false
   emit()
 }
 
-// Cayó parado en (x, z): suena la plataforma con la forma que se tiene y queda en el sonograma; en la losa
+// Cayó parado en (x, z): suena la plataforma con la forma que se tiene y queda en el espectrograma; en la losa
 // del final, el resultado
 export const landParkour = (x: number, z: number) => {
   const p = padAt(x, z)
@@ -148,7 +143,7 @@ export const landParkour = (x: number, z: number) => {
     done = true
     if (right() === ROWS) {
       chime?.()
-      unlockFeat("sonograma-pista")
+      unlockFeat("espectrograma-pista")
     }
     emit()
   }
