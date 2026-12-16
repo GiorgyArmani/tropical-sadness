@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState, useEffect, useImperativeHandle, useSyncExternalStore, type Ref } from "react"
+import { useRef, useState, useEffect, useLayoutEffect, useImperativeHandle, useSyncExternalStore, type Ref } from "react"
 import OsIcon from "./OsIcon"
 import { BOOTED_EVENT, POWER_EVENT } from "./power"
 
@@ -9,7 +9,7 @@ export const RADIO_NAME = "Tropicks FM"
 
 // Lo que está al aire (app/api/radio). Es una radio: no se elige tema ni se adelanta, se sintoniza.
 // start/end en milisegundos del reloj de este navegador (ya corregido contra el del servidor)
-export type OnAir = { url: string; kind: string; title: string; artist: string; start: number; end: number }
+export type OnAir = { url: string; kind: string; id: string; title: string; artist: string; start: number; end: number }
 let onAir: OnAir | null = null
 const listeners = new Set<() => void>()
 const setOnAir = (v: OnAir | null) => {
@@ -228,10 +228,27 @@ export default function MusicBar({ ref, silenced = false }: { ref?: Ref<RadioHan
 
   const label = [RADIO_NAME, air?.title, air?.artist].filter(Boolean).join(" · ")
 
+  // El tema que se está oyendo, para el sistema (pantalla de bloqueo, teclas de medios) y para web-scrobbler, que lo
+  // lee de aquí cuando cambia algo dentro de #player. Solo canciones y solo mientras suena: en pausa o con una
+  // cortina no hay nada que anotar. Con useLayoutEffect: el addon se entera del cambio del DOM antes de que corra un useEffect
+  const song = isPlaying && air?.title ? air : null
+  useLayoutEffect(() => {
+    if (!("mediaSession" in navigator)) return
+    navigator.mediaSession.metadata = song ? new MediaMetadata({ title: song.title, artist: song.artist }) : null
+  }, [song])
+
   // La radio es la parte de la barra de tareas que va a la izquierda: el botón de inicio conecta y
   // desconecta, el visor dice qué suena y al lado quedan el silencio y el volumen
   return (
-    <div role="region" aria-label={RADIO_NAME} data-tour="radio" hidden={silenced} className="flex min-w-0 flex-1 items-center gap-1">
+    <div
+      id="player" // (el nombre que busca el conector de web-scrobbler)
+      data-track-id={song?.id || undefined}
+      role="region"
+      aria-label={RADIO_NAME}
+      data-tour="radio"
+      hidden={silenced}
+      className="flex min-w-0 flex-1 items-center gap-1"
+    >
       <audio ref={audioRef} src={air?.url} preload="metadata" />
 
       <button

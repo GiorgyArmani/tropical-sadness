@@ -50,7 +50,8 @@ const HOLD = 0.85 // cuánto (en escalones de la rampa) tiene que moverse la luz
 const KNEE = 0.6 // desde qué luz lo claro se comprime en vez de recortarse (ver reveal)
 
 const FONT_PX = 8 // letra chica: más celdas, más detalle
-const CRYPTIC_PX = 4 // lo que se agranda la letra en el look críptico (ver cryptic): 12 px
+const CRYPTIC_PX = 6 // la letra del escenario en el look críptico en la compu (ver cryptic); los avatares van al doble
+const AVATAR_PX = 12 // la letra de los avatares en el look críptico (en el celular, 11): bloques de celdas, ver blocks
 const FONT_PX_SMALL = 7 // en pantallas angostas
 const FONT_PX_PHONE = 4 // en el celular, lo más chica que llega (arranca un punto más grande: ver coarse). Era 5: costaba distinguir cosas (15/12)
 const MAX_CELLS = 70000
@@ -157,8 +158,8 @@ export class AsciiFilm {
     private readonly parent: AsciiFilm | null = null,
     // El look críptico (pedido del equipo, 15/12: con la letra chica y la capa fina los avatares se veían "muy
     // anime"): el de antes, que era el nivel más bajo de la calidad automática. Sin 2x2, sin capa fina, sin
-    // esquinas ni fondo de celda, y el rango de color de antes; en la compu, además, letra de 12 px (el celular
-    // conserva su letra chica: allá costaba distinguir las cosas)
+    // esquinas ni fondo de celda, y el rango de color de antes. Los avatares van en letra de ~12 px y el
+    // escenario en letra chica, para que las salas tengan más detalle (16/12; en el celular ya era así)
     readonly cryptic = false,
   ) {
     this.octx = canvas.getContext("2d")!
@@ -197,7 +198,7 @@ export class AsciiFilm {
         this.glowCanvas.width = Math.ceil(W / 4)
         this.glowCanvas.height = Math.ceil(H / 4)
       }
-      let px = (this.phone ? FONT_PX_PHONE : (W < 640 ? FONT_PX_SMALL : FONT_PX) + (this.cryptic ? CRYPTIC_PX : 0)) + this.coarse
+      let px = (this.phone ? FONT_PX_PHONE : this.cryptic ? CRYPTIC_PX : W < 640 ? FONT_PX_SMALL : FONT_PX) + this.coarse
       const measure = () => {
         ctx.font = FONT(px)
         return ctx.measureText("M").width
@@ -209,8 +210,8 @@ export class AsciiFilm {
         this.cw = measure()
       }
       this.px = px
-      // En el celular el escenario conserva la letra chica (para distinguirlo) y los avatares van en letra de ~11 px
-      this.big = this.phone && this.cryptic ? Math.max(1, Math.round(11 / px)) : 1
+      // El escenario conserva la letra chica (para distinguirlo) y los avatares van en letra de ~12 px
+      this.big = this.cryptic ? Math.max(1, Math.round((this.phone ? AVATAR_PX - 1 : AVATAR_PX) / px)) : 1
       this.font = FONT(px)
       this.lh = Math.round(px * 1.1)
       this.cols = Math.ceil(W / this.cw)
@@ -762,7 +763,7 @@ export class AsciiFilm {
     this.present()
   }
 
-  // El look críptico en el celular: los avatares en letra grande. Cada bloque de big x big celdas que toca un
+  // El look críptico: los avatares en letra grande. Cada bloque de big x big celdas que toca un
   // avatar repite una de sus celdas (la primera que tenga letra), marcada con 128 para que la GPU estire esa
   // letra sobre el bloque entero (glyphs.ts). Las letras del atlas son menos de 128
   private blocks() {

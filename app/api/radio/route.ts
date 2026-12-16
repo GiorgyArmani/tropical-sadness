@@ -38,7 +38,8 @@ export async function GET() {
     // Como en la radio de verdad, el visor solo nombra las canciones; lo demás muestra solo la emisora
     const named = kind === "song"
     return NextResponse.json(
-      { url, kind, title: named ? title : "", artist: named ? artist : "", start: air.start, end: air.end, now },
+      // id: el archivo, para que web-scrobbler reconozca el mismo tema la próxima vez (ver MusicBar)
+      { url, kind, id: named ? key : "", title: named ? title : "", artist: named ? artist : "", start: air.start, end: air.end, now },
       { headers: noStore },
     )
   } catch (e) {

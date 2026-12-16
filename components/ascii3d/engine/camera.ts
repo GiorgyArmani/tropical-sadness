@@ -149,7 +149,7 @@ export class Camera {
     this.readMs = t1 - t0
     this.filmMs = performance.now() - t1
     const mark = !!avp && !!avatars && film.fineActive
-    const big = !!avp && film.bigAvatars // los avatares en letra grande (el celular): solo hace falta la marca
+    const big = !!avp && film.bigAvatars // los avatares en letra grande (el look críptico): solo hace falta la marca
     if (avp) {
       // Primero los avatares, a su imagen: con la capa fina, a su resolución (dos píxeles por celda) y
       // solo en el recuadro; si no, a la de la escena. Lo demás queda en cero (nada)
