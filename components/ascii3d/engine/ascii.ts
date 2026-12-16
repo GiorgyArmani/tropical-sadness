@@ -17,7 +17,7 @@
 // veces más letras que el resto de la escena. Es un extra de calidad: en el celular arranca apagado.
 
 import { clamp, dirChar, hash, ramp, rgb } from "../../ascii/math"
-import { AV_BIT, EDGE_MASK, EDGE_NONE, EMPTY_BIT, GLOW_BIT, RIM_BIT, type CellRect } from "./edges"
+import { AV_BIT, EDGE_MASK, EDGE_NONE, EMPTY_BIT, GLOW_BIT, RIM_BIT, SIDE_BIT, type CellRect } from "./edges"
 import { GlyphGL } from "./glyphs"
 
 export type AsciiDetail = "classic" | "fine"
@@ -38,6 +38,11 @@ const LIGHT_EDGE = 0.32
 
 // Los trazos, en el orden de los votos. La dirección sale de dirChar (math.ts)
 const STROKES = "-/|\\"
+// Letras con la tinta cargada hacia un lado, para las celdas donde la luz cae en una mitad (ver measureInk).
+// Sin los trazos: esos quedan para los bordes
+const SHAPES = "\"^_TYVPFLJ7()[]!<>bdqpuvn"
+// Cuánta de la luz de la celda queda del lado oscuro al buscar la letra con forma
+const SHAPE_LOW = 0.25
 const strokeOf = (dx: number, dy: number) => STROKES.indexOf(dirChar(dx, dy))
 const NONE = -1
 const CREASE = 4 // esquina sin dirección todavía: la decide la votación
@@ -45,8 +50,9 @@ const HOLD = 0.85 // cuánto (en escalones de la rampa) tiene que moverse la luz
 const KNEE = 0.6 // desde qué luz lo claro se comprime en vez de recortarse (ver reveal)
 
 const FONT_PX = 8 // letra chica: más celdas, más detalle
+const CRYPTIC_PX = 4 // lo que se agranda la letra en el look críptico (ver cryptic): 12 px
 const FONT_PX_SMALL = 7 // en pantallas angostas
-const FONT_PX_PHONE = 5 // en el celular, lo más chica que llega (arranca un punto más grande: ver coarse)
+const FONT_PX_PHONE = 4 // en el celular, lo más chica que llega (arranca un punto más grande: ver coarse). Era 5: costaba distinguir cosas (15/12)
 const MAX_CELLS = 70000
 const MAX_COARSE = 4
 
@@ -73,13 +79,14 @@ const gradeAt = (v: number): [number, number, number] => {
 const lightOf = (R: number, G: number, B: number) => Math.max(0.299 * R + 0.587 * G + 0.114 * B, 0.6 * Math.max(R, G, B)) / 255
 
 // Todas las letras que se usan, en el atlas de la GPU. La 0 es la celda vacía
-const GLYPHS = [...new Set(" " + RAMPS.fine + RAMPS.classic + STROKES + "@o")].join("")
+const GLYPHS = [...new Set(" " + RAMPS.fine + RAMPS.classic + STROKES + "@o" + SHAPES)].join("")
 const GLYPH_OF = new Map([...GLYPHS].map((ch, i) => [ch, i]))
 // El número de letra de cada escalón y de cada trazo, ya resuelto: buscarlo por celda (cadena + Map) era
 // una parte grande del revelado, que en un teléfono es lo que más cuesta de cada cuadro
 const glyphsOf = (s: string) => [...s].map((ch) => GLYPH_OF.get(ch) ?? 0)
 const STROKE_GLYPHS = glyphsOf(STROKES)
 const GLOW_GLYPHS = glyphsOf("@o")
+const SHAPE_GLYPHS = glyphsOf(SHAPES)
 // x^0.85 (la curva de los medios tonos) en una tabla: entre dos entradas se interpola
 const CURVE_N = 1024
 const CURVE = Float32Array.from({ length: CURVE_N + 2 }, (_, i) => Math.pow(Math.min(i / CURVE_N, 1), 0.85))
@@ -104,6 +111,7 @@ export class AsciiFilm {
   pixels = new Uint8Array(0) // de la GPU, de abajo hacia arriba: RGB color, A trazo y brillo (edges.ts)
   sub = 1 // píxeles de escena por celda, por lado (2 = bordes y color a más resolución)
   px = 8 // tamaño de la letra
+  private big = 1 // celdas por lado de la letra grande de los avatares (ver blocks); 1: no hay
   readonly fine: AsciiFilm | null = null // la capa fina de los avatares (la película hija)
   private cover = new Uint8Array(0) // celdas gruesas tapadas por la capa fina en este cuadro
   fineOn: boolean // la calidad automática la apaga si no alcanza (y en el celular la prende si sobra)
@@ -122,6 +130,7 @@ export class AsciiFilm {
   private creasesFailed = false // ya se probó y fue lento: no se vuelve a intentar
   private subFailed: boolean // lo mismo para el 2x2
   private cells = new Uint8Array(0) // lo que se dibuja: por celda RGB y número de letra (filas desde arriba)
+  private halo = new Uint8Array(0) // el fondo de cada celda (RGB): solo lo muy claro y lo que brilla (glyphs.ts)
   private glyphs: GlyphGL
   private octx: CanvasRenderingContext2D // el lienzo de encima (la lluvia, y las letras si no hay GPU)
   private overlaySized = false // el lienzo de encima solo ocupa memoria si alguien lo usa
@@ -136,6 +145,8 @@ export class AsciiFilm {
   private rampG = { fine: glyphsOf(RAMPS.fine), classic: glyphsOf(RAMPS.classic) }
   private rampInk = { fine: new Float32Array(RAMPS.fine.length).fill(1), classic: new Float32Array(RAMPS.classic.length).fill(1) }
   private strokeInk = 1 // la tinta media de los cuatro trazos
+  // La letra con forma de cada escalón: cuatro tiras seguidas (luz arriba, abajo, a la izquierda, a la derecha)
+  private shapeG = { fine: new Uint8Array(RAMPS.fine.length * 4), classic: new Uint8Array(RAMPS.classic.length * 4) }
 
   constructor(
     readonly canvas: HTMLCanvasElement, // el lienzo de encima: mide la pantalla y recibe la lluvia
@@ -144,14 +155,19 @@ export class AsciiFilm {
     readonly phone = false, // en el celular el color sale un poco más fuerte (la pantalla muestra más oscuro)
     fineCanvas: HTMLCanvasElement | null = null, // donde se estampa la capa fina (sin él, no hay capa fina)
     private readonly parent: AsciiFilm | null = null,
+    // El look críptico (pedido del equipo, 15/12: con la letra chica y la capa fina los avatares se veían "muy
+    // anime"): el de antes, que era el nivel más bajo de la calidad automática. Sin 2x2, sin capa fina, sin
+    // esquinas ni fondo de celda, y el rango de color de antes; en la compu, además, letra de 12 px (el celular
+    // conserva su letra chica: allá costaba distinguir las cosas)
+    readonly cryptic = false,
   ) {
     this.octx = canvas.getContext("2d")!
     this.glyphs = new GlyphGL(textCanvas)
-    if (fineCanvas) this.fine = new AsciiFilm(canvas, fineCanvas, null, phone, null, this)
-    this.fineOn = !phone
-    this.creases = !phone
+    if (fineCanvas && !cryptic) this.fine = new AsciiFilm(canvas, fineCanvas, null, phone, null, this)
+    this.fineOn = !phone && !cryptic
+    this.creases = !phone && !cryptic
     this.subFailed = phone
-    this.coarse = phone ? 1 : 0 // el celular arranca en 6 px y baja a 5 si sobra tiempo
+    this.coarse = phone ? 1 : 0 // el celular arranca en 5 px y baja a 4 si sobra tiempo
     this.gctx = glowCanvas?.getContext("2d") ?? null
   }
 
@@ -181,7 +197,7 @@ export class AsciiFilm {
         this.glowCanvas.width = Math.ceil(W / 4)
         this.glowCanvas.height = Math.ceil(H / 4)
       }
-      let px = (this.phone ? FONT_PX_PHONE : W < 640 ? FONT_PX_SMALL : FONT_PX) + this.coarse
+      let px = (this.phone ? FONT_PX_PHONE : (W < 640 ? FONT_PX_SMALL : FONT_PX) + (this.cryptic ? CRYPTIC_PX : 0)) + this.coarse
       const measure = () => {
         ctx.font = FONT(px)
         return ctx.measureText("M").width
@@ -193,6 +209,8 @@ export class AsciiFilm {
         this.cw = measure()
       }
       this.px = px
+      // En el celular el escenario conserva la letra chica (para distinguirlo) y los avatares van en letra de ~11 px
+      this.big = this.phone && this.cryptic ? Math.max(1, Math.round(11 / px)) : 1
       this.font = FONT(px)
       this.lh = Math.round(px * 1.1)
       this.cols = Math.ceil(W / this.cw)
@@ -206,6 +224,7 @@ export class AsciiFilm {
     this.edge = new Int8Array(n)
     this.held = new Uint8Array(n).fill(255)
     this.cells = new Uint8Array(n * 4)
+    this.halo = new Uint8Array(n * 4)
     this.measureInk()
     const { cols, rows, cw, lh, font, W, H } = this
     this.glyphs.resize({ cols, rows, W, H, cw, lh, font, glyphs: GLYPHS })
@@ -236,7 +255,18 @@ export class AsciiFilm {
     const d = g.getImageData(0, 0, cv.width, h).data
     cv.width = cv.height = 0 // el iPhone tarda en liberar lienzos
     const ink = new Float32Array(GLYPHS.length)
-    for (let i = 3, x = 0; i < d.length; i += 4, x = (x + 1) % (w * GLYPHS.length)) ink[(x / w) | 0] += d[i]
+    // Y por cuartos de celda (arriba izquierda, arriba derecha, abajo izquierda, abajo derecha), para las letras con forma
+    const quad = new Float32Array(GLYPHS.length * 4)
+    const wl = Math.ceil(w / 2)
+    const ht = Math.ceil(h / 2)
+    for (let y = 0, i = 3; y < h; y++) {
+      for (let x = 0; x < w * GLYPHS.length; x++, i += 4) {
+        const gi = (x / w) | 0
+        const lx = x - gi * w
+        ink[gi] += d[i]
+        quad[gi * 4 + (y < ht ? 0 : 2) + (lx < wl ? 0 : 1)] += d[i] / (255 * (lx < wl ? wl : w - wl) * (y < ht ? ht : h - ht))
+      }
+    }
     for (let i = 0; i < ink.length; i++) ink[i] /= 255 * w * h
     this.ink = ink
     for (const key of ["fine", "classic"] as const) {
@@ -255,8 +285,41 @@ export class AsciiFilm {
       }
       this.rampG[key] = sorted
       this.rampInk[key] = Float32Array.from(sorted, (gi) => ink[gi])
+      // Para cada lado y cada escalón, la letra cuya tinta por cuartos más se parece a la del escalón cargada
+      // hacia ese lado. Se mide, no se elige a ojo: con otra tipografía u otro tamaño cambian
+      const tab = this.shapeG[key]
+      const cands = [...sorted, ...SHAPE_GLYPHS]
+      const L = SHAPE_LOW
+      const pats = [[1, 1, L, L], [L, L, 1, 1], [1, L, 1, L], [L, 1, L, 1]]
+      pats.forEach((pat, side) => {
+        sorted.forEach((gi, step) => {
+          const k = (ink[gi] * 2) / (1 + L)
+          let best = gi
+          let bd = Infinity
+          for (const c of cands) {
+            let dist = 0
+            for (let q = 0; q < 4; q++) dist += (quad[c * 4 + q] - pat[q] * k) ** 2
+            if (dist < bd) {
+              bd = dist
+              best = c
+            }
+          }
+          tab[side * sorted.length + step] = best
+        })
+      })
     }
     this.strokeInk = STROKE_GLYPHS.reduce((t, gi) => t + ink[gi], 0) / STROKE_GLYPHS.length
+  }
+
+  // ¿Hay fondo en las celdas claras? Va con las esquinas: en el celular arranca apagado y la calidad
+  // automática lo prende si sobra tiempo (la hija sigue a la madre)
+  private get lit(): boolean {
+    return (this.parent ?? this).creases
+  }
+
+  // ¿Van los avatares en letra grande? (ver blocks)
+  get bigAvatars() {
+    return this.big > 1
   }
 
   // ¿Se dibuja la capa fina? (la calidad automática la apaga si no alcanza)
@@ -298,9 +361,9 @@ export class AsciiFilm {
     const size = coarse !== this.coarse
     this.coarse = coarse
     this.floor = step(q.floor)
-    this.sub = !this.phone && q.sub === 2 ? 2 : 1
-    this.fineOn = !!q.fine
-    this.creases = !!q.creases
+    this.sub = !this.phone && !this.cryptic && q.sub === 2 ? 2 : 1
+    this.fineOn = !this.cryptic && !!q.fine
+    this.creases = !this.cryptic && !!q.creases
     this.subFailed = this.phone || !!q.noSub
     this.fineFailed = !!q.noFine
     this.creasesFailed = !!q.noCreases
@@ -316,7 +379,7 @@ export class AsciiFilm {
   // se baja igual, y la letra que crezca por eso no vuelve a achicarse en esta sala.
   // Devuelve true si cambió.
   adapt(ms: number, late = false) {
-    const room = !late && ms < (this.phone ? 14 : 20)
+    const room = !this.cryptic && !late && ms < (this.phone ? 14 : 20) // (el look críptico no prende extras)
     if (ms > 24 || late) {
       if (this.sub > 1) {
         this.sub = 1
@@ -381,7 +444,7 @@ export class AsciiFilm {
         }
         const i = at(c, r)
         const gpu = pixels[i + 3] & EDGE_MASK
-        raw[k] = gpu === EDGE_NONE ? NONE : gpu
+        raw[k] = gpu >= EDGE_NONE ? NONE : gpu // 6 y 7 no son trazos: dicen hacia dónde carga la luz (edges.ts)
         if (raw[k] !== NONE || !fine) continue
         if (lightOf(pixels[i], pixels[i + 1], pixels[i + 2]) <= 0.06) continue
         // Borde de luz: donde la luz salta de un vecino al otro, el trazo lo dibuja del lado claro
@@ -496,7 +559,12 @@ export class AsciiFilm {
   private wipe() {
     const r = this.lastRect
     if (!r) return
-    for (let y = r.r0; y < r.r1; y++) for (let x = r.c0; x < r.c1; x++) this.cells[(y * this.cols + x) * 4 + 3] = 0
+    for (let y = r.r0; y < r.r1; y++) {
+      for (let x = r.c0; x < r.c1; x++) {
+        const o = (y * this.cols + x) * 4
+        this.cells[o + 3] = this.halo[o] = this.halo[o + 1] = this.halo[o + 2] = 0
+      }
+    }
   }
 
   // La hija, sin avatares a la vista: queda vacía
@@ -552,6 +620,10 @@ export class AsciiFilm {
     const held = this.held
     const RAMP_G = this.rampG[fine ? "fine" : "classic"]
     const RAMP_INK = this.rampInk[fine ? "fine" : "classic"]
+    const SHAPE_G = this.shapeG[fine ? "fine" : "classic"]
+    const halo = this.halo
+    const lit = this.lit
+    const flat = this.cryptic
     const last = RAMP_INK.length - 1
     const ink = this.ink
     const strokeInk = this.strokeInk
@@ -560,6 +632,7 @@ export class AsciiFilm {
       for (let c = c0; c < c1; c++) {
         const k = r * cols + c
         const o = k * 4
+        halo[o] = halo[o + 1] = halo[o + 2] = 0
         if (skip && skip(c, r)) {
           cells[o + 3] = 0
           held[k] = 255
@@ -584,12 +657,20 @@ export class AsciiFilm {
         const was = held[k]
         if (was !== 255 && Math.abs(lv - (was + 0.5)) < HOLD) step = was
         held[k] = isEdge ? 255 : step
-        let ch = isEdge ? STROKE_GLYPHS[edge[k]] : RAMP_G[step]
+        // Sin trazo y con la luz cargada hacia una mitad de la celda (lo avisa la GPU con el 2x2): la letra de ese
+        // escalón con la tinta de ese lado. Los bordes suaves y lo chico ganan media celda de precisión
+        const mark = pixels[i + 3]
+        const eg = mark & EDGE_MASK
+        const side = isEdge || eg < EDGE_NONE ? 0 : mark & SIDE_BIT ? (eg === EDGE_NONE ? 3 : 4) : eg - EDGE_NONE
+        let ch = isEdge ? STROKE_GLYPHS[edge[k]] : side ? SHAPE_G[(side - 1) * RAMP.length + step] : RAMP_G[step]
         // Casi monocromo: el color se insinúa, la luz manda. El tono sale a brillo pleno dividiendo
         // por el canal más fuerte (sin pasar por HSB) y después se oscurece según la luz de la celda:
         // así un azul o un rojo puro no se pasan de 255 en un canal y no cambian de tono al recortarse
         const m = Math.max(R, G, B, 1)
-        let kc = (0.3 + 0.95 * v) * colorK
+        // La sombra baja casi a negro (antes nunca menos de 0.3: todo quedaba parejo) y la luz llega entera a 0.75:
+        // el brillo lo lleva el color, y un charco de luz se despega de lo oscuro. Los avatares (marcados en la
+        // capa fina) siguen con el piso de antes: con ropa oscura se perdía el cuerpo y quedaba solo el contorno
+        let kc = (flat || mark & AV_BIT ? 0.3 + 0.95 * v : 0.16 + 1.12 * v) * colorK
         // Compensa la tinta de la letra: la celda pesa lo que pediría una rampa continua en lv (entre los dos
         // escalones vecinos), no lo que enciende la letra que tocó. Un trazo flaco ("-") sale más claro que uno gordo
         if (isEdge) kc *= 1.25 * clamp(strokeInk / Math.max(ink[ch], 1e-3), 0.75, 1.35)
@@ -612,13 +693,14 @@ export class AsciiFilm {
           cG += (g[1] * gk - cG) * gr
           cB += (g[2] * gk - cB) * gr
         }
-        if (pixels[i + 3] & GLOW_BIT) {
+        if (mark & GLOW_BIT) {
           // Brillo marcado por la escena (ojos): color puro y carácter lleno
           ch = GLOW_GLYPHS[R + G + B > 330 ? 0 : 1]
+          // (sin teñir: con el verde y el azul al 70 % los ojos grises o azules de un avatar salían rosados)
           cR = R
-          cG = G * 0.7
-          cB = B * 0.7
-        } else if (pixels[i + 3] & RIM_BIT) {
+          cG = G
+          cB = B
+        } else if (mark & RIM_BIT) {
           // El aura de un avatar (el trazo del contorno y las chispas del halo): el color de su brillo a
           // pleno, sin la paleta de la sala (por ella salía casi gris)
           cR = (R * 255) / m
@@ -632,6 +714,14 @@ export class AsciiFilm {
         cells[o + 1] = cG * f
         cells[o + 2] = cB * f
         cells[o + 3] = ch
+        // El fondo: lo que brilla (ojos, lámparas, el aura) y lo claro encienden también el hueco de la celda.
+        // Sube con el cubo de la luz: en la penumbra no se ve (el fondo negro sigue siendo el look) y no hay escalón
+        const hk = !lit ? 0 : mark & GLOW_BIT ? 0.55 : mark & RIM_BIT ? 0.4 : 0.3 * v * v * v
+        if (hk > 0.01) {
+          halo[o] = cR * f * hk
+          halo[o + 1] = cG * f * hk
+          halo[o + 2] = cB * f * hk
+        }
       }
     }
   }
@@ -661,6 +751,7 @@ export class AsciiFilm {
     const st = this.staticAt(amount, tick)
     if (this.W <= 0 || !st) return
     this.fine?.blank()
+    this.halo.fill(0)
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
         const o = (r * cols + c) * 4
@@ -671,11 +762,47 @@ export class AsciiFilm {
     this.present()
   }
 
+  // El look críptico en el celular: los avatares en letra grande. Cada bloque de big x big celdas que toca un
+  // avatar repite una de sus celdas (la primera que tenga letra), marcada con 128 para que la GPU estire esa
+  // letra sobre el bloque entero (glyphs.ts). Las letras del atlas son menos de 128
+  private blocks() {
+    const { cells, pixels, cols, rows, big } = this
+    for (let r0 = 0; r0 < rows; r0 += big) {
+      const r1 = Math.min(r0 + big, rows)
+      for (let c0 = 0; c0 < cols; c0 += big) {
+        const c1 = Math.min(c0 + big, cols)
+        let pick = -1
+        for (let r = r0; r < r1; r++) {
+          for (let c = c0; c < c1; c++) {
+            if (!(pixels[((rows - 1 - r) * cols + c) * 4 + 3] & (AV_BIT | RIM_BIT))) continue
+            const o = (r * cols + c) * 4
+            if (pick < 0 || (!(cells[pick + 3] & 127) && cells[o + 3] & 127)) pick = o
+          }
+        }
+        if (pick < 0) continue
+        const R = cells[pick]
+        const G = cells[pick + 1]
+        const B = cells[pick + 2]
+        const ch = (cells[pick + 3] & 127) | 128
+        for (let r = r0; r < r1; r++) {
+          for (let c = c0; c < c1; c++) {
+            const o = (r * cols + c) * 4
+            cells[o] = R
+            cells[o + 1] = G
+            cells[o + 2] = B
+            cells[o + 3] = ch
+          }
+        }
+      }
+    }
+  }
+
   // Muestra las celdas: las estampa la GPU; si no puede, se escriben con fillText en el lienzo de
   // encima, juntando en una tira las celdas seguidas del mismo color
   private present() {
     this.clear()
-    if (this.glyphs.draw(this.cells)) return
+    if (this.big > 1) this.blocks()
+    if (this.glyphs.draw(this.cells, this.lit ? this.halo : null, this.big)) return
     const { cells, cols, rows, cw, lh } = this
     const ctx = this.ctx
     for (let r = 0; r < rows; r++) {
@@ -684,7 +811,7 @@ export class AsciiFilm {
       let runStart = 0
       for (let c = 0; c <= cols; c++) {
         const o = (r * cols + c) * 4
-        const g = c < cols ? cells[o + 3] : 0
+        const g = c < cols ? cells[o + 3] & 127 : 0 // (sin la marca de letra grande: escritas a mano van todas chicas)
         const color = g ? rgb([cells[o], cells[o + 1], cells[o + 2]]) : ""
         if (!g || color !== runColor) {
           if (run.trim()) {

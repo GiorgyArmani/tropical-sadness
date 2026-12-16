@@ -47,13 +47,15 @@ const FPS_HI = 60 // en la compu, si la escena va holgada, se dibuja al doble pa
 // siguen a todo ritmo y lo que se mueve en la sala va a 10 por segundo (Camera.shoot). Apagado: los
 // delfines, las ballenas, el agua y las camionetas se veían a saltos. Solo se prende con ?quieta=1
 const HOLD_MS = 100
-// Los cuadros llegan tarde si entre uno y otro pasa más de esto (unos 27 por segundo o menos). Con la CPU
-// sobrada, la que no llega es la GPU, que no se puede medir: se prueba bajar la calidad y, si no ayuda, se deshace
-const LATE_MS = (1000 / FPS) * 1.12
+// Los cuadros llegan tarde si entre uno y otro pasa más de esto. Con la CPU sobrada, la que no llega es la GPU,
+// que no se puede medir: se prueba bajar la calidad y, si no ayuda, se deshace. vsync: cada cuántos ms refresca
+// la pantalla. Se dibuja en el primer refresco que pasa de 30 ms: a 60 Hz cada 33 ms, pero a 75 Hz (o 50, o 100)
+// cada 40. Con un límite fijo de 37 ms esas pantallas iban "tarde" siempre y la letra quedaba agrandada
+const lateMs = (vsync: number) => Math.ceil((1000 / FPS - 3) / vsync) * vsync * 1.12
 // La calidad a la que llegó cada sala en este dispositivo: la próxima vez arranca ahí en vez de probar de
 // nuevo. Vale una semana (después se le da otra oportunidad a lo que no alcanzó) y para una ventana de
 // tamaño parecido (girar el teléfono cambia cuánto cuesta)
-const QUALITY_KEY = "ts-calidad"
+const QUALITY_KEY = "ts-calidad2" // 2: lo guardado antes pudo quedar con la letra agrandada por el límite fijo (ver lateMs)
 const QUALITY_MS = 7 * 864e5
 type SavedQuality = { q: Quality; noLate: boolean; area: number; at: number }
 const readQualities = (): Record<string, SavedQuality> => {
@@ -327,7 +329,10 @@ export default function Ascii3D({
     const layer = layerRef.current!
     // preserveDrawingBuffer: la foto de la escena se lee un cuadro después (Camera.shoot) y tiene que
     // seguir ahí. El lienzo es chico (una celda por píxel), así que no cuesta
-    const gl = document.createElement("canvas").getContext("webgl", { premultipliedAlpha: false, antialias: false, alpha: true, preserveDrawingBuffer: true }) as GL | null
+    // WebGL2 si hay: los shaders son los mismos y la lectura de la foto no hace esperar (edges.ts)
+    const glCanvas = document.createElement("canvas")
+    const glOpts = { premultipliedAlpha: false, antialias: false, alpha: true, preserveDrawingBuffer: true }
+    const gl = (glCanvas.getContext("webgl2", glOpts) ?? glCanvas.getContext("webgl", glOpts)) as GL | null
     if (!gl) {
       if (failRef.current) failRef.current.hidden = false
       return
@@ -336,7 +341,7 @@ export default function Ascii3D({
     // En el celular (sobre todo Android) la pantalla muestra más oscuro: se abre más la luz
     const phone = window.matchMedia("(pointer: coarse)").matches || /Android/i.test(navigator.userAgent)
     let hitch = false // este cuadro terminó un shader: no cuenta para la calidad automática
-    const shaders = createShaderCache<Scene3D>(gl, (s) => buildShader(s.avatars ? withAvatars(s.glsl) : s.glsl), () => (hitch = true))
+    const shaders = createShaderCache<Scene3D>(gl, (s) => (phone ? "#define PHONE\n" : "") + buildShader(s.avatars ? withAvatars(s.glsl) : s.glsl), () => (hitch = true))
     const { request, ready, parallel } = shaders
     // Los avatares son un programa aparte, uno solo para todas las salas: tarda en compilar, pero una vez
     // por visita (antes cada sala compilaba el suyo y uno tardaba hasta un minuto en verse)
@@ -400,7 +405,9 @@ export default function Ascii3D({
     let cost = 0
     let costAt = performance.now()
     let settled = false // la calidad automática ya no tiene nada que ajustar en esta sala: recién ahí se guarda la sala quieta
-    let pace = 0 // ms reales entre un cuadro y el siguiente (promedio): ver LATE_MS
+    let pace = 0 // ms reales entre un cuadro y el siguiente (promedio): ver lateMs
+    let vsync = 1000 / 60 // cada cuánto refresca la pantalla: el menor tiempo entre dos avisos (ver el loop)
+    let rafAt = -Infinity
     let noLate = false // en esta sala bajar la calidad no arregló el atraso: no se insiste
     // Lo último que se bajó por llegar tarde: la calidad de antes y cómo venía, para deshacerlo si no mejoró
     let trial: { q: Quality; pace: number; held: boolean; waits: number } | null = null
@@ -433,7 +440,7 @@ export default function Ascii3D({
         ...(sceneRef.current.camera.walk?.roam?.parkour ? [`pista ${parkourCourse().map((c) => `${c.tiers.join("")}:${c.lane}${c.shape}`).join(" ")}`] : []),
         `esquinas ${yes(film.creases)} · capa fina ${yes(film.fineActive)} · 2x2 ${yes(film.sub > 1)}`,
         `sala quieta ${Math.round((perf.held * 100) / perf.n)}%${holdMs ? "" : " (apagada)"} · calidad medida con ${cost.toFixed(1)} ms`,
-        `entre cuadros ${pace.toFixed(1)} ms${trial ? " · probando si bajar ayuda" : noLate ? " · bajar no ayudó" : pace > LATE_MS && fpsCap === FPS ? " · tarde" : ""}`,
+        `entre cuadros ${pace.toFixed(1)} ms${trial ? " · probando si bajar ayuda" : noLate ? " · bajar no ayudó" : pace > lateMs(vsync) && fpsCap === FPS ? " · tarde" : ""} · pantalla ${Math.round(1000 / vsync)} Hz`,
         `${sceneRef.current.id} compiló en ${secs(shaders.took(sceneRef.current.id))} · avatares en ${secs(avShaders.took(AVATAR_PASS.id))}`,
         gpuName,
       ].join("\n")
@@ -626,7 +633,7 @@ export default function Ascii3D({
     const phoneBoost = phone ? 1.3 : 1
     rig.shadows = !phone // las sombras suaves cuestan: en el celular no
     // La película de la cámara: donde la foto se revela en ASCII
-    const film = new AsciiFilm(canvas, textRef.current!, glowCanvas, phone, fineRef.current)
+    const film = new AsciiFilm(canvas, textRef.current!, glowCanvas, phone, fineRef.current, null, true) // el look críptico
     const start = performance.now()
     // Si se carga directo en el pasillo no hay llegada (arrive): la primera aparición se programa aquí (t arranca en 0)
     if (sceneRef.current.camera.doors) appNext = appForced !== null ? 12 : APP_FIRST[0] + Math.random() * APP_FIRST[1]
@@ -1499,6 +1506,9 @@ export default function Ascii3D({
 
     const loop = (now: number) => {
       frame = requestAnimationFrame(loop)
+      // Sube de a poco por si la pantalla cambia (otro monitor, ahorro de batería)
+      if (now - rafAt > 4) vsync = Math.min(vsync * 1.001, now - rafAt)
+      rafAt = now
       sfx.base(activeRef.current && !!sceneRef.current.camera.walk?.roam?.parkour) // el dron del sonograma
       if (!activeRef.current) {
         // En 2D no se ocupa lugar en la sala; con el sampler abierto en el estudio sí (keepRoom)
@@ -1534,6 +1544,8 @@ export default function Ascii3D({
         const ms = performance.now() - t0
         // Los cuadros que terminaron un shader son lentos una sola vez: no deben bajar la calidad. Los de
         // la sala guardada son baratos y tampoco cuentan: la calidad se decide con la sala calculada entera
+        // Tampoco mientras se compila algo en segundo plano: la GPU contesta tarde y no es culpa de la sala
+        if (shaders.busy() || avShaders.busy()) hitch = true
         if (!hitch && !camera.held) cost = cost ? cost * 0.9 + ms * 0.1 : ms
         // Lo que de verdad pasa entre cuadros (sin los que terminaron un shader ni las pausas de la pestaña)
         if (!hitch && now - last < 250) pace = pace ? pace * 0.9 + (now - last) * 0.1 : now - last
@@ -1544,7 +1556,7 @@ export default function Ascii3D({
           costAt = now
           const held = seen.held * 2 > seen.n
           seen = { n: 0, held: 0 }
-          const late = fpsCap === FPS && !noLate && pace > LATE_MS
+          const late = fpsCap === FPS && !noLate && pace > lateMs(vsync)
           if (trial) {
             // Se bajó algo porque los cuadros llegaban tarde: si siguen igual de tarde no era eso, se deshace
             // y en esta sala no se insiste. Con la sala quieta antes y ahora no (o al revés) las dos medidas

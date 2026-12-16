@@ -9,6 +9,7 @@
 
 import type { AsciiFilm, AsciiLook } from "./ascii"
 import { avatarTarget, edgePass, finePass, holdTarget, type CellRect } from "./edges"
+import { bindAvatarHead } from "./avatars"
 import type { Program } from "./shader"
 
 export type V3 = [number, number, number]
@@ -148,6 +149,7 @@ export class Camera {
     this.readMs = t1 - t0
     this.filmMs = performance.now() - t1
     const mark = !!avp && !!avatars && film.fineActive
+    const big = !!avp && film.bigAvatars // los avatares en letra grande (el celular): solo hace falta la marca
     if (avp) {
       // Primero los avatares, a su imagen: con la capa fina, a su resolución (dos píxeles por celda) y
       // solo en el recuadro; si no, a la de la escena. Lo demás queda en cero (nada)
@@ -162,6 +164,7 @@ export class Camera {
       avp.f1("uAspect", film.cw / film.lh)
 
       avp.i1("uLoops", 99)
+      bindAvatarHead(avp)
       this.upload(avp)
       gl.drawArrays(gl.TRIANGLES, 0, 3)
       gl.disable(gl.SCISSOR_TEST)
@@ -177,7 +180,7 @@ export class Camera {
     p.f2("uRes", cols * sub, rows * sub)
     p.f1("uAspect", film.cw / film.lh) // las celdas no son cuadradas
     p.f1("uCrease", film.creases ? 1 : 0)
-    p.f1("uAvMark", mark ? 1 : 0)
+    p.f1("uAvMark", mark || big ? 1 : 0)
     p.f1("uAvOnly", 0)
     p.f1("uCell", sub)
     p.i1("uLoops", 99)
@@ -213,7 +216,7 @@ export class Camera {
     // La escena va a una imagen aparte de sub x sub píxeles por celda; edges.ts la resume en celdas
     pass.begin(cols, rows, sub)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
-    pass.render(cols, rows, sub, mark)
+    pass.render(cols, rows, sub, mark || (big ? 2 : false))
     if (mark && fp && avatars) {
       // La capa fina: el recuadro de los avatares a dos píxeles por celda gruesa, por lado. Con el 2x2
       // la escena ya está a esa resolución y se reusa; si no, se vuelve a dibujar solo ese recuadro

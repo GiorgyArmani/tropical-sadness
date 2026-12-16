@@ -246,8 +246,10 @@ void main() {
         gAO = ao;
         vec3 sc = shade(p, n, rd, m, ao);
 #ifdef AVATARS
-        vec4 ground = avatarGround(p); // la sombra de contacto y el aura en el piso
+        vec4 ground = avatarGround(p, n); // la sombra de contacto y el aura en el piso
         sc = sc * ground.w + ground.rgb;
+        // La luz que lleva cada avatar, casi blanca: solo se nota donde está oscuro (de día no cambia nada)
+        sc += (sc * 3.0 + vec3(0.15, 0.15, 0.165)) * min(gAvLamp, 1.0) * (1.0 - smoothstep(0.1, 0.45, max(sc.r, max(sc.g, sc.b))));
 #endif
         col = mix(sc, sk, fogK);
       }
@@ -427,6 +429,8 @@ export const createShaderCache = <S extends ShaderSource>(gl: GL, build: (s: S) 
     parallel: !!parallel,
     request,
     ready,
+    // ¿Hay algo compilándose en segundo plano? Mientras, la GPU contesta tarde: no es momento de medir la calidad
+    busy: () => !!parallel && [...pending.values()].some((p) => !gl.getProgramParameter(p, parallel.COMPLETION_STATUS_KHR)),
     has: (id: string) => programs.has(id),
     took: (id: string) => (programs.has(id) ? times.get(id) : undefined), // ms desde que se pidió hasta que estuvo listo
     get: (id: string) => programs.get(id) ?? null,

@@ -3,6 +3,9 @@
 // con un píxel por celda (RGB = color, A = qué letra) y acá una sola pasada de la GPU estampa cada
 // letra desde un atlas: una imagen con todos los caracteres ya dibujados con la misma tipografía.
 //
+// El fondo (uHalo): lo muy claro pinta también el hueco de su celda y se corre un poco a las vecinas. La
+// letra tapa como mucho un 40% de la celda: sin fondo, lo encendido nunca se ve más claro que eso.
+//
 // Si el navegador no da este segundo WebGL, o lo pierde (el celular puede cortarlo por memoria),
 // ok queda en false y la película vuelve a escribir con fillText mientras tanto.
 
@@ -19,15 +22,32 @@ uniform vec2 uCell; // tamaño de una celda en píxeles del lienzo
 uniform float uH; // alto del lienzo
 uniform vec2 uAtlasSize;
 uniform float uSlot; // ancho del casillero de cada letra en el atlas
+uniform sampler2D uHalo; // una celda por píxel: el color del fondo (casi todo negro). Se lee suavizado
+uniform float uLit; // 1: hay fondo
+uniform float uBig; // celdas por lado de una letra grande (las celdas marcadas con 128 en A); 1: no hay
 void main() {
   vec2 p = vec2(gl_FragCoord.x, uH - gl_FragCoord.y); // desde arriba, como el texto
   vec2 cell = floor(p / uCell);
   vec4 c = texture2D(uCells, (cell + 0.5) / uGrid);
   float g = floor(c.a * 255.0 + 0.5);
   vec2 local = p - cell * uCell;
+  // Letra grande: todas las celdas de su bloque traen lo mismo, y cada una dibuja su parte de la letra estirada
+  if (g > 127.5) {
+    g -= 128.0;
+    local = floor((p - floor(cell / uBig) * uBig * uCell) / uBig) + 0.5; // al centro del píxel del atlas: la letra crece en cuadritos nítidos, no borrosa
+  }
   float cov = texture2D(uAtlas, vec2(g * uSlot + 1.0 + local.x, local.y) / uAtlasSize).a;
   if (g < 0.5) cov = 0.0;
-  gl_FragColor = vec4(c.rgb * cov, cov);
+  vec3 bg = vec3(0.0);
+  if (uLit > 0.5) {
+    // La celda propia y cuatro puntos a una celda y pico: un halo de dos celdas alrededor de lo que brilla
+    vec2 q = p / (uGrid * uCell);
+    vec2 d = 1.3 / uGrid;
+    bg = texture2D(uHalo, q).rgb * 0.44 + 0.14 * (texture2D(uHalo, q + d).rgb + texture2D(uHalo, q - d).rgb
+      + texture2D(uHalo, q + vec2(d.x, -d.y)).rgb + texture2D(uHalo, q + vec2(-d.x, d.y)).rgb);
+  }
+  float ba = max(bg.r, max(bg.g, bg.b)) * (1.0 - cov);
+  gl_FragColor = vec4(c.rgb * cov + bg * (1.0 - cov), cov + ba);
 }
 `
 
@@ -40,6 +60,7 @@ export class GlyphGL {
   private loc: Record<string, WebGLUniformLocation | null> = {}
   private cellsTex: WebGLTexture | null = null
   private atlasTex: WebGLTexture | null = null
+  private haloTex: WebGLTexture | null = null
   private size: Size | null = null
   private sized = false
 
@@ -82,7 +103,7 @@ export class GlyphGL {
     this.prog = prog
     gl.useProgram(prog)
     this.loc = Object.fromEntries(
-      ["uCells", "uAtlas", "uGrid", "uCell", "uH", "uAtlasSize", "uSlot"].map((n) => [n, gl.getUniformLocation(prog, n)]),
+      ["uCells", "uAtlas", "uGrid", "uCell", "uH", "uAtlasSize", "uSlot", "uHalo", "uLit", "uBig"].map((n) => [n, gl.getUniformLocation(prog, n)]),
     )
     const buf = gl.createBuffer()
     gl.bindBuffer(gl.ARRAY_BUFFER, buf)
@@ -101,8 +122,10 @@ export class GlyphGL {
     }
     this.cellsTex = tex(0, gl.NEAREST)
     this.atlasTex = tex(1, gl.LINEAR)
+    this.haloTex = tex(2, gl.LINEAR)
     gl.uniform1i(this.loc.uCells, 0)
     gl.uniform1i(this.loc.uAtlas, 1)
+    gl.uniform1i(this.loc.uHalo, 2)
     this.ok = true
   }
 
@@ -145,6 +168,9 @@ export class GlyphGL {
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlas)
     atlas.width = atlas.height = 0 // ya está en la GPU: se suelta (el iPhone tarda en liberar lienzos)
+    gl.activeTexture(gl.TEXTURE2)
+    gl.bindTexture(gl.TEXTURE_2D, this.haloTex)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, s.cols, s.rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
     gl.activeTexture(gl.TEXTURE0)
     gl.bindTexture(gl.TEXTURE_2D, this.cellsTex)
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, s.cols, s.rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
@@ -157,14 +183,22 @@ export class GlyphGL {
     this.sized = true
   }
 
-  // Dibuja las celdas (cols * rows * 4, filas de arriba hacia abajo). Devuelve false si no pudo
-  draw(cells: Uint8Array) {
+  // Dibuja las celdas (cols * rows * 4, filas de arriba hacia abajo). halo: el fondo de cada celda, del
+  // mismo tamaño (null: sin fondo). big: ver uBig. Devuelve false si no pudo
+  draw(cells: Uint8Array, halo: Uint8Array | null = null, big = 1) {
     if (!this.ok || !this.size) return false
     if (!this.sized) this.apply()
     const gl = this.gl!
     gl.activeTexture(gl.TEXTURE0)
     gl.bindTexture(gl.TEXTURE_2D, this.cellsTex)
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.size.cols, this.size.rows, gl.RGBA, gl.UNSIGNED_BYTE, cells)
+    gl.uniform1f(this.loc.uLit, halo ? 1 : 0)
+    gl.uniform1f(this.loc.uBig, big)
+    if (halo) {
+      gl.activeTexture(gl.TEXTURE2)
+      gl.bindTexture(gl.TEXTURE_2D, this.haloTex)
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.size.cols, this.size.rows, gl.RGBA, gl.UNSIGNED_BYTE, halo)
+    }
     gl.drawArrays(gl.TRIANGLES, 0, 3)
     return true
   }
@@ -185,6 +219,7 @@ export class GlyphGL {
     if (gl && !gl.isContextLost()) {
       gl.deleteTexture(this.cellsTex)
       gl.deleteTexture(this.atlasTex)
+      gl.deleteTexture(this.haloTex)
       gl.deleteProgram(this.prog)
       gl.clearColor(0, 0, 0, 0)
       gl.clear(gl.COLOR_BUFFER_BIT)

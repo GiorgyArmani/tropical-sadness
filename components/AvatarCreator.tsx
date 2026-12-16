@@ -16,7 +16,7 @@ import { useDragWindow } from "./useDragWindow"
 import { ACCOUNT_STATUS, ACCOUNT_STATUS_EN, account, changeNick, sendReset, setPassword, setPromo, signIn, signOut, signUp } from "./profile"
 import { AUTH_EVENT, HAS_SUPABASE } from "./supabase"
 import { NICK_LEN, cleanNick } from "./ChatRoom"
-import { LOOK_COLORS, LOOK_PARTS, LOOK_PRESETS, lookOf, presetLook, randomLook, type Look } from "./ascii3d/engine/avatars"
+import { LOOK_COLORS, LOOK_EXTRAS, LOOK_PARTS, LOOK_PRESETS, lookOf, presetLook, randomLook, type Look } from "./ascii3d/engine/avatars"
 import { useVisited } from "./useVisited"
 import { giftOf } from "./inmailData"
 import Cromos from "./Cromos"
@@ -54,6 +54,9 @@ const SLOTS_LEFT: Part[] = ["crown", "hair", "dress", "body"]
 const SLOTS_RIGHT: Part[] = ["wings", "hand", "face", "tail"]
 // El color que se elige junto con cada parte (la paleta va arriba de sus casillas)
 const PART_COLOR: Partial<Record<Part, keyof typeof LOOK_COLORS>> = { body: "skin", hair: "hairColor", dress: "cloth", wings: "glow" }
+// Los atributos de cada pestaña (LOOK_EXTRAS): no son piezas de la mochila, se pasan con < y >
+const PART_EXTRAS: Partial<Record<Part, (keyof typeof LOOK_EXTRAS)[]>> = { face: ["eyes", "gaze", "beard", "mark", "blush"], hair: ["streak"], dress: ["neck", "legs"] }
+const EXTRA_LABELS: Record<keyof typeof LOOK_EXTRAS, string> = { eyes: "ojos", gaze: "mirada", beard: "barba", mark: "marca", blush: "rubor", streak: "mechas", neck: "cuello", legs: "piernas" }
 // En estas la primera opción es "nada": su casilla se ve vacía
 const EMPTY_FIRST: Part[] = ["wings", "crown", "tail", "hand", "face"]
 // La rejilla siempre trae casillas de sobra, como una mochila; en el celular, solo dos filas
@@ -104,6 +107,7 @@ export default function AvatarCreator({
   const [sel, setSel] = useState<Part | "cuenta" | "logros">(toAccount ? "cuenta" : "hair")
   // El nombre de la pieza bajo el cursor va al recuadro de descripción, como en un RPG
   const [peek, setPeek] = useState<string | null>(null)
+  const [bust, setBust] = useState(false) // la figura de cerca: cara y hombros
   // La cuenta va en el idioma elegido (lang.ts); el resto del creador, en español
   const lang = useLang()
   const t = (es: string, en: string) => (lang === "en" ? en : es)
@@ -247,7 +251,10 @@ export default function AvatarCreator({
           {/* En logros no se viste: la figura se esconde (sin desmontarla, para no recompilar al volver) */}
           <div className={`flex shrink-0 flex-col gap-[3px] sm:w-[46%] ${sel === "logros" ? "hidden" : ""}`}>
             <div className="ts-well relative bg-black sm:flex-1">
-              <AvatarPreview look={look} className="h-[30dvh] w-full sm:h-full sm:min-h-[400px] sm:short:min-h-[58dvh]" />
+              <AvatarPreview look={look} bust={bust} className="h-[30dvh] w-full sm:h-full sm:min-h-[400px] sm:short:min-h-[58dvh]" />
+              <button type="button" aria-pressed={bust} onClick={() => setBust((b) => !b)} className={`ts-px-btn absolute bottom-1 left-1/2 h-7 -translate-x-1/2 px-2 ${bust ? "ts-px-btn--on" : ""}`}>
+                {bust ? t("cuerpo", "body") : t("cara", "face")}
+              </button>
               <div className="absolute inset-y-0 left-1 flex flex-col justify-center gap-1.5">{SLOTS_LEFT.map(slot)}</div>
               <div className="absolute inset-y-0 right-1 flex flex-col justify-center gap-1.5">{SLOTS_RIGHT.map(slot)}</div>
             </div>
@@ -293,10 +300,16 @@ export default function AvatarCreator({
                       </p>
                       {/* La paleta arriba de las piezas, como en Los Sims */}
                       {c && (
-                        <div role="group" aria-label={COLOR_LABELS[c]} className="flex flex-wrap items-center gap-1.5">
-                          <span className="mr-1 text-[11px]" aria-hidden="true">
+                        // (el nombre en su columna y los colores en casillas parejas: una fila en la compu, achicándose si
+                        // hace falta, y dos en el teléfono, para que el dedo acierte. Sueltos, los que no cabían caían debajo del nombre)
+                        <div role="group" aria-label={COLOR_LABELS[c]} className="grid grid-cols-[auto_1fr] items-start gap-x-2">
+                          <span className="text-[11px] leading-5" aria-hidden="true">
                             {COLOR_LABELS[c]}
                           </span>
+                          <div
+                            style={{ "--n": LOOK_COLORS[c].length, "--half": Math.ceil(LOOK_COLORS[c].length / 2) } as React.CSSProperties}
+                            className="grid grid-cols-[repeat(var(--half),minmax(0,1.25rem))] gap-1.5 p-0.5 sm:grid-cols-[repeat(var(--n),minmax(0,1.25rem))] sm:gap-1"
+                          >
                           {LOOK_COLORS[c].map((sw, i) => (
                             <button
                               key={sw.name}
@@ -308,12 +321,13 @@ export default function AvatarCreator({
                               aria-pressed={look[c] === i}
                               title={sw.name}
                               style={{ background: css(sw.rgb) }}
-                              className={`h-5 w-5 outline-offset-1 ${look[c] === i ? "outline outline-2 outline-[var(--os-text)]" : "outline outline-1 outline-[var(--os-shadow)]"}`}
+                              className={`aspect-square w-full outline-offset-1 ${look[c] === i ? "outline outline-2 outline-[var(--os-text)]" : "outline outline-1 outline-[var(--os-shadow)]"}`}
                             />
                           ))}
+                          </div>
                         </div>
                       )}
-                      {/* El cuerpo no es una pieza: es la complexión, de flaca a gorda, y lo demás lo ponen los accesorios */}
+                      {/* El cuerpo no es una pieza: es la complexión, una barra de delgada a robusta, y lo demás lo ponen los accesorios */}
                       {k === "body" && (
                         <label className="grid gap-1">
                           <span className="text-[11px]">complexión</span>
@@ -359,6 +373,26 @@ export default function AvatarCreator({
                           )
                         })}
                       </div>}
+                      {PART_EXTRAS[k]?.map((x) => {
+                        const list = LOOK_EXTRAS[x]
+                        const v = look[x] ?? 0
+                        return (
+                          <div key={x} role="group" aria-label={EXTRA_LABELS[x]} className="flex items-center gap-1 text-[11px]">
+                            <span className="w-12 shrink-0" aria-hidden="true">
+                              {EXTRA_LABELS[x]}
+                            </span>
+                            <button type="button" onClick={() => set(x, (v + list.length - 1) % list.length)} aria-label={`${EXTRA_LABELS[x]}: anterior`} className="ts-px-btn h-6 w-6 shrink-0">
+                              {"<"}
+                            </button>
+                            <span aria-live="polite" className="ts-well min-w-0 flex-1 truncate bg-black px-1 py-0.5 text-center text-[#ececec]">
+                              {list[v]}
+                            </span>
+                            <button type="button" onClick={() => set(x, (v + 1) % list.length)} aria-label={`${EXTRA_LABELS[x]}: siguiente`} className="ts-px-btn h-6 w-6 shrink-0">
+                              {">"}
+                            </button>
+                          </div>
+                        )
+                      })}
                       {/* El recuadro de descripción: lo que se señala, la pista de lo bloqueado o lo que lleva puesto */}
                       <p role="status" className="ts-well min-h-9 bg-black px-2 py-1 text-center text-[11px] leading-tight text-[#ececec]">
                         {peek ?? hint ?? items[look[k] ?? 0]}

@@ -10,10 +10,16 @@
 // GPU es lo caro, sobre todo en el celular: cada lectura espera a que la GPU termine):
 //   RGB -> color de la celda (si hay un brillo marcado por la escena, el color puro del brillo)
 //   A   -> el trazo en los bits 0-2 (0 "-", 1 "/", 2 "|", 3 "\", 4 esquina sin dirección, 5 nada)
+//          sin trazo y con 2x2, hacia dónde carga la luz adentro de la celda: 6 arriba, 7 abajo; con el
+//          bit 7 (SIDE_BIT), 5 a la izquierda y 6 a la derecha. La película elige una letra con esa forma
 //          y en el bit 3 (GLOW_BIT) si la celda tiene un brillo marcado (los ojos)
 //          y en el bit 4 (AV_BIT) si toca un avatar (solo con la marca prendida: ver la capa fina en ascii.ts)
 //          y en el bit 5 (EMPTY_BIT) si el píxel se descartó por no tener avatar cerca (marca 253, uAvOnly)
 //          y en el bit 6 (RIM_BIT) si es el contorno de un avatar o su halo: va con su color puro (el aura)
+//
+// Con WebGL2 la lectura no espera: se pide a un búfer de la GPU apenas se dibuja y se recoge en el cuadro
+// siguiente (queue / fetch). Medido en una RTX 4060: la GPU tardaba 2-5 ms por cuadro y readPixels esperaba
+// de 4 a 30 ms igual, y con esa espera la calidad automática agrandaba la letra sin necesidad.
 //
 // La capa fina de los avatares usa una segunda pasada (finePass) que resume solo el recuadro donde
 // están, a celdas de la mitad de tamaño, en una imagen aparte que se lee por pedazos.
@@ -26,6 +32,7 @@ export const GLOW_BIT = 8
 export const AV_BIT = 16
 export const EMPTY_BIT = 32
 export const RIM_BIT = 64
+export const SIDE_BIT = 128
 
 // Un recuadro de celdas: columnas c0..c1 y filas r0..r1 (sin incluir c1 ni r1), las filas desde arriba
 export type CellRect = { c0: number; r0: number; c1: number; r1: number }
@@ -37,7 +44,7 @@ precision highp float;
 uniform sampler2D uScene;
 uniform vec2 uSrc; // tamaño de la imagen de la escena (celdas * sub)
 uniform float uSub;
-uniform float uMark; // 1: el bit bajo de la profundidad marca avatar (no esquina)
+uniform float uMark; // 1: el bit bajo de la profundidad marca avatar (no esquina); 2: igual, y los brillos sueltos (lámparas) no cuentan como avatar
 
 vec4 px(vec2 q) {
   q = clamp(q, vec2(0.0), uSrc - 1.0);
@@ -63,6 +70,10 @@ void main() {
   vec3 rim = vec3(0.0);
   float rimAny = 0.0;
   float n = 0.0;
+  float top = 0.0;
+  float bot = 0.0;
+  float lft = 0.0;
+  float rgt = 0.0;
   for (int j = 0; j < 2; j++) {
     for (int i = 0; i < 2; i++) {
       if (float(i) >= uSub || float(j) >= uSub) continue;
@@ -76,13 +87,16 @@ void main() {
       }
       sum += c.rgb;
       n += 1.0;
+      float l = lightOf(c.rgb);
+      if (j == 1) top += l; else bot += l; // la imagen de WebGL va de abajo hacia arriba
+      if (i == 1) rgt += l; else lft += l;
       if (a == 254.0) {
         glowAny = 1.0;
         if (dot(c.rgb, vec3(1.0)) > dot(glow, vec3(1.0))) glow = c.rgb;
       }
       // Con la marca, el avatar (y lo que brilla, como su contorno y sus ojos) va a la capa fina
-      if (uMark > 0.5 && (a == 254.0 || (a < 252.0 && (a >= 248.0 || mod(a, 2.0) == 1.0)))) avAny = 1.0;
-      if (lightOf(c.rgb) <= 0.06) continue;
+      if (uMark > 0.5 && ((a == 254.0 && uMark < 1.5) || (a < 252.0 && (a >= 248.0 || mod(a, 2.0) == 1.0)))) avAny = 1.0;
+      if (l <= 0.06) continue;
       // El contorno de un avatar: el trazo ya viene decidido (shader.ts) y pesa doble
       // (252 es su halo: el mismo color, sin trazo)
       if (a >= 248.0 && a < 252.5) {
@@ -120,7 +134,19 @@ void main() {
   if (votes.z > best) { best = votes.z; code = 2.0; }
   if (votes.w > best) { best = votes.w; code = 3.0; }
   if (best == 0.0 && crease > 0.0) code = 4.0;
-  gl_FragColor = vec4(glowAny > 0.0 ? glow : (rimAny > 0.0 ? rim : sum / n), (code + glowAny * ${GLOW_BIT}.0 + avAny * ${AV_BIT}.0 + rimAny * ${RIM_BIT}.0) / 255.0);
+  // Sin trazo: si una mitad de la celda tiene bastante más luz que la otra (casi el doble), se avisa cuál.
+  // En lo oscuro no (el piso de 0.08 lo apaga): ahí la diferencia es ruido
+  float side = 0.0;
+  if (uSub > 1.5 && code == ${EDGE_NONE}.0 && glowAny + rimAny < 0.5) {
+    float dv = (top - bot) / max(top + bot, 0.08);
+    float dh = (rgt - lft) / max(rgt + lft, 0.08);
+    if (abs(dv) > 0.3 && abs(dv) >= abs(dh)) code = dv > 0.0 ? 6.0 : 7.0;
+    else if (abs(dh) > 0.3) {
+      side = 1.0;
+      code = dh < 0.0 ? 5.0 : 6.0;
+    }
+  }
+  gl_FragColor = vec4(glowAny > 0.0 ? glow : (rimAny > 0.0 ? rim : sum / n), (code + glowAny * ${GLOW_BIT}.0 + avAny * ${AV_BIT}.0 + rimAny * ${RIM_BIT}.0 + side * ${SIDE_BIT}.0) / 255.0);
 }
 `
 
@@ -148,6 +174,9 @@ class EdgePass {
   private oh = 0
   private rect: CellRect | null = null // el recuadro que dejó el último render() fuera de pantalla
   private tmp = new Uint8Array(0)
+  private gl2: WebGL2RenderingContext | null
+  private pbo: WebGLBuffer | null = null
+  private sync: WebGLSync | null = null
 
   constructor(
     readonly gl: GL,
@@ -159,6 +188,7 @@ class EdgePass {
       gl.compileShader(s)
       return s
     }
+    this.gl2 = typeof WebGL2RenderingContext !== "undefined" && gl instanceof WebGL2RenderingContext ? gl : null
     const prog = gl.createProgram()!
     gl.attachShader(prog, sh(gl.VERTEX_SHADER, VERT))
     gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FRAG))
@@ -183,6 +213,32 @@ class EdgePass {
     gl.scissor(r.c0 * k, h - r.r1 * k, (r.c1 - r.c0) * k, (r.r1 - r.r0) * k)
   }
 
+  // WebGL2: pide la lectura de ese recuadro de la imagen en uso; no espera a la GPU
+  private queue(x: number, y: number, w: number, h: number) {
+    const gl = this.gl2
+    if (!gl) return
+    const n = w * h * 4
+    this.pbo ??= gl.createBuffer()
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.pbo)
+    // Memoria nueva en cada cuadro: reusando la anterior, Chrome descarta su copia y avisa por consola en cada cuadro
+    gl.bufferData(gl.PIXEL_PACK_BUFFER, n, gl.STREAM_READ)
+    gl.readPixels(x, y, w, h, gl.RGBA, gl.UNSIGNED_BYTE, 0)
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
+    // Con la marca, Chrome deja la copia del lado de la página cuando la GPU termina: recogerla no hace esperar
+    if (this.sync) gl.deleteSync(this.sync)
+    this.sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+    gl.flush()
+  }
+
+  // WebGL2: recoge lo pedido con queue() (n bytes). Si la GPU todavía no terminó, espera como readPixels
+  private fetch(out: Uint8Array, n: number) {
+    const gl = this.gl2!
+    if (this.sync) gl.clientWaitSync(this.sync, 0, 0) // le hace notar a Chrome que la copia ya llegó
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.pbo)
+    gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, out, 0, n)
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
+  }
+
   // Deja todo listo para que la escena se dibuje a su imagen (cols * sub por rows * sub). Con rect,
   // solo adentro de ese recuadro de celdas
   begin(cols: number, rows: number, sub: number, rect: CellRect | null = null) {
@@ -205,7 +261,7 @@ class EdgePass {
   // Resume la escena en celdas sobre el lienzo (cols x rows). No la lee todavía: ver read().
   // mark: los píxeles de avatar vienen marcados. Fuera de pantalla resume solo rect, y src es la
   // imagen de la escena si no es la propia (la del revelado grueso, cuando ya está a esta resolución)
-  render(cols: number, rows: number, sub: number, mark: boolean, rect: CellRect | null = null, src: WebGLTexture | null = null) {
+  render(cols: number, rows: number, sub: number, mark: boolean | 2, rect: CellRect | null = null, src: WebGLTexture | null = null) {
     const { gl, loc } = this
     if (this.outFb) {
       if (cols !== this.ow || rows !== this.oh) {
@@ -234,9 +290,11 @@ class EdgePass {
     gl.uniform1i(loc.uScene, 0)
     gl.uniform2f(loc.uSrc, cols * sub, rows * sub)
     gl.uniform1f(loc.uSub, sub)
-    gl.uniform1f(loc.uMark, mark ? 1 : 0)
+    gl.uniform1f(loc.uMark, Number(mark))
     gl.drawArrays(gl.TRIANGLES, 0, 3)
     gl.disable(gl.SCISSOR_TEST)
+    if (!this.outFb) this.queue(0, 0, cols, rows)
+    else if (rect) this.queue(rect.c0, rows - rect.r1, rect.c1 - rect.c0, rect.r1 - rect.r0)
   }
 
   // Fuera de pantalla: lee el recuadro del render() anterior y lo copia en su lugar de out (la imagen
@@ -249,8 +307,11 @@ class EdgePass {
     const w = r.c1 - r.c0
     const h = r.r1 - r.r0
     if (this.tmp.length < w * h * 4) this.tmp = new Uint8Array(w * h * 4)
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.outFb)
-    gl.readPixels(r.c0, rows - r.r1, w, h, gl.RGBA, gl.UNSIGNED_BYTE, this.tmp)
+    if (this.gl2) this.fetch(this.tmp, w * h * 4)
+    else {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.outFb)
+      gl.readPixels(r.c0, rows - r.r1, w, h, gl.RGBA, gl.UNSIGNED_BYTE, this.tmp)
+    }
     for (let j = 0; j < h; j++) out.set(this.tmp.subarray(j * w * 4, (j + 1) * w * 4), ((rows - r.r1 + j) * cols + r.c0) * 4)
     return r
   }
@@ -262,8 +323,11 @@ class EdgePass {
     if (this.pending !== cols * 65536 + rows) return false
     this.pending = -1
     const gl = this.gl
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
-    gl.readPixels(0, 0, cols, rows, gl.RGBA, gl.UNSIGNED_BYTE, out)
+    if (this.gl2) this.fetch(out, cols * rows * 4)
+    else {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+      gl.readPixels(0, 0, cols, rows, gl.RGBA, gl.UNSIGNED_BYTE, out)
+    }
     return true
   }
   private pending = -1

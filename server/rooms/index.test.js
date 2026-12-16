@@ -52,7 +52,7 @@ test("salas", async (t) => {
     a.send({ t: "p", x: 1, y: 0, z: -5, yaw: 0.5, walk: 2, pose: 1 }) // corriendo y agachado
     const j = await b.next((m) => m.t === "join" && m.id === wa.id)
     assert.equal(j.nick, "ana")
-    assert.deepEqual(j.look, { ...look, hand: 0, face: 0 }) // un avatar de antes (sin mano ni cara) llega con las dos vacías
+    assert.deepEqual(j.look, { ...look, hand: 0, face: 0, mark: 0, eyes: 0, neck: 0, legs: 0, streak: 0, beard: 0, blush: 0, gaze: 0 }) // un avatar de antes (sin mano, cara ni atributos) llega con todo vacío
     const s = await b.next((m) => m.t === "s" && m.p.some((r) => r[0] === wa.id))
     assert.deepEqual(s.p.find((r) => r[0] === wa.id), [wa.id, 1, 0, -5, 0.5, 2, 1])
     a.ws.close()
@@ -197,7 +197,10 @@ test("limpieza de datos", () => {
   assert.equal(cleanPos({ x: 0, y: 0, z: 0, yaw: 0, walk: 0, pose: 4 }).pose, 4) // baila
   assert.equal(cleanPos({ x: 0, y: 0, z: 0, yaw: 0, walk: 0, pose: 2.5 }).pose, 0)
   const ok = { body: 1, hair: 3, dress: 3, wings: 3, crown: 3, tail: 1, skin: 4, cloth: 5, hairColor: 5, glow: 5 }
-  assert.deepEqual(cleanLook({ ...ok, extra: "x" }), { ...ok, hand: 0, face: 0 })
+  const none = { mark: 0, eyes: 0, neck: 0, legs: 0, streak: 0, beard: 0, blush: 0, gaze: 0 } // los atributos, vacíos
+  assert.deepEqual(cleanLook({ ...ok, extra: "x" }), { ...ok, hand: 0, face: 0, ...none })
+  assert.equal(cleanLook({ ...ok, beard: 4, eyes: 13 })?.beard, 4) // barba larga y ojos de dos colores
+  assert.equal(cleanLook({ ...ok, beard: 7 }), null)
   assert.equal(cleanLook({ ...ok, hand: 1 })?.hand, 1) // con la hallaca en la mano
   assert.equal(cleanLook({ ...ok, hand: 4 })?.hand, 4) // el farol de la orilla
   assert.equal(cleanLook({ ...ok, hand: 5, face: 2 })?.face, 2) // el porro y la máscara con hojas
@@ -206,11 +209,13 @@ test("limpieza de datos", () => {
   assert.equal(cleanLook({ ...ok, face: 3 })?.face, 3) // la máscara de conejo
   assert.equal(cleanLook({ ...ok, face: 5 })?.face, 5) // los lentes amarillos
   assert.equal(cleanLook({ ...ok, face: 6 }), null)
-  assert.equal(cleanLook({ ...ok, wings: 8 }), null)
+  assert.equal(cleanLook({ ...ok, wings: 8 })?.wings, 8) // serafín
+  assert.equal(cleanLook({ ...ok, wings: 9 }), null)
   assert.equal(cleanLook({ ...ok, body: 4 })?.body, 4) // complexión ancha
   assert.equal(cleanLook({ ...ok, body: 5 }), null)
   assert.equal(cleanLook({ ...ok, crown: 7, wings: 7 })?.crown, 7) // astas de reno y bufanda
-  assert.equal(cleanLook({ ...ok, dress: 6 }), null)
+  assert.equal(cleanLook({ ...ok, dress: 7 })?.dress, 7) // short
+  assert.equal(cleanLook({ ...ok, dress: 8 }), null)
   assert.equal(cleanLook({ ...ok, hair: 1.5 }), null)
   assert.equal(cleanLook({ ...ok, glow: "1" }), null)
   assert.equal(cleanLook(null), null)

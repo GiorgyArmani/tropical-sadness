@@ -131,6 +131,24 @@ ${TRUCKS.map(([x, z, rx, rz, w, ph]) => `    r = truck(p, vec2(${g(x)}, ${g(z)})
   return r;
 }
 
+// La sombra que tiran el obelisco, los bloques, las camionetas, las pirámides y las dunas con el sol (o la
+// luna). Pasos largos: las pirámides miden 30 m. El tope del bucle viene de afuera (uLoops) para que el
+// compilador no copie el mundo en cada vuelta. En el celular ni se compila (PHONE): la sala tardaba un 35 % más en abrir
+#ifndef PHONE
+float sunShadow(vec3 ro, vec3 rd) {
+  float res = 1.0;
+  float t = 0.1;
+  for (int i = 0; i < 28; i++) {
+    if (i >= uLoops) break;
+    float h = map(ro + rd * t).x;
+    res = min(res, 10.0 * h / t);
+    t += clamp(h, 0.08, 6.0);
+    if (res < 0.02 || t > 90.0) break;
+  }
+  return clamp(res, 0.0, 1.0);
+}
+#endif
+
 // Cuánto es de día pleno (al amanecer y al atardecer manda el cielo en vivo)
 float dayK() { return smoothstep(0.45, 0.85, uLight); }
 
@@ -168,6 +186,9 @@ vec3 shade(vec3 p, vec3 n, vec3 rd, float m, float ao) {
   vec3 L = uSunDir;
   float day = dayK();
   float dif = max(dot(n, L), 0.0);
+#ifndef PHONE
+  if (uShadows > 0.5 && dif > 0.0) dif *= sunShadow(p + n * 0.05, L);
+#endif
   // Sombras duras de día; de noche un azul de luna que deja leer todo
   vec3 lit = uLightCol * dif * (0.5 + 0.9 * uLight) + mix(uSkyTop, uSkyHor, 0.5) * 0.35 + vec3(0.16, 0.19, 0.32) * (1.0 - uLight * 0.7);
   // De día la arena encandilada rebota la luz: lo que queda a la sombra se ve tibio, nunca negro

@@ -33,18 +33,20 @@ const CAM_TAN = Math.tan((24 * Math.PI) / 360)
 const SHOT_FRAME = 20 // la foto se saca con la figura ya dibujada y un poco girada
 
 // onShot: si se pasa, recibe una sola vez una foto (JPEG, como data URL) de la figura. Es la que va en el
-// correo de bienvenida (WelcomeMail)
-export default function AvatarPreview({ look, className = "", onShot }: { look: Look; className?: string; onShot?: (jpeg: string) => void }) {
+// correo de bienvenida (WelcomeMail). bust: la cámara se acerca a la cara y los hombros
+export default function AvatarPreview({ look, className = "", onShot, bust = false }: { look: Look; className?: string; onShot?: (jpeg: string) => void; bust?: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const textRef = useRef<HTMLCanvasElement>(null)
   const fineRef = useRef<HTMLCanvasElement>(null) // la capa fina del avatar (ascii.ts)
   const layerRef = useRef<HTMLDivElement>(null)
   const lookRef = useRef(look)
   const shotRef = useRef(onShot)
+  const bustRef = useRef(bust)
   useEffect(() => {
     lookRef.current = look
     shotRef.current = onShot
-  }, [look, onShot])
+    bustRef.current = bust
+  }, [look, onShot, bust])
 
   useEffect(() => {
     const canvas = canvasRef.current!
@@ -56,8 +58,8 @@ export default function AvatarPreview({ look, className = "", onShot }: { look: 
     const phone = window.matchMedia("(pointer: coarse)").matches || /Android/i.test(navigator.userAgent)
     const shaders = createShaderCache<ShaderSource>(gl, (s) => buildShader(withAvatars(s.glsl)))
     const avShaders = createShaderCache(gl, buildAvatarShader)
-    const film = new AsciiFilm(canvas, text, null, phone, fineRef.current)
-    film.fineOn = true // la figura llena el cuadro y el cuadro es chico: alcanza también en el celular
+    // El mismo look críptico de las salas (pedido del 15/12: el editor también, y en el celular también)
+    const film = new AsciiFilm(canvas, text, null, phone, fineRef.current, null, true)
     film.resize()
     const camera = new Camera()
     const rig = new LightRig()
@@ -69,6 +71,7 @@ export default function AvatarPreview({ look, className = "", onShot }: { look: 
     let last = 0
     let frame = 0
     let shown = 0 // cuadros con la figura, para la foto
+    let near = bustRef.current ? 1 : 0 // 0 el cuerpo entero, 1 el busto: la cámara va de uno a otro sin saltar
 
     let drag: { x: number } | null = null
     const onDown = (e: PointerEvent) => {
@@ -122,8 +125,9 @@ export default function AvatarPreview({ look, className = "", onShot }: { look: 
         rig.upload(p)
         uploadAvatars(p, [avatar])
       }
-      // Entra de pies a aureola, también el espectro que flota y las alas abiertas
-      camera.orbit([0, 1.12, 0], yaw, 0.1, 5.6, CAM_TAN)
+      // Entra de pies a aureola, también el espectro que flota y las alas abiertas; de cerca, la cara y los hombros
+      near += ((bustRef.current ? 1 : 0) - near) * 0.2
+      camera.orbit([0, 1.12 + 0.36 * near, 0], yaw, 0.1 - 0.07 * near, 5.6 - 3.7 * near, CAM_TAN)
       camera.shoot(program, film, { exposure: 1.25, saturation: 0.8, grade: 0.12, detail: "fine" }, 0, tick, { c0: 0, r0: 0, c1: film.cols, r1: film.rows }, avp)
       // La foto se copia acá mismo: las letras las estampa la GPU y, pasado el cuadro, ese lienzo ya está en blanco
       if (shotRef.current && ++shown === SHOT_FRAME) {
