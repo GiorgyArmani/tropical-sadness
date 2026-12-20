@@ -764,8 +764,8 @@ export class AsciiFilm {
   }
 
   // El look críptico: los avatares en letra grande. Cada bloque de big x big celdas que toca un
-  // avatar repite una de sus celdas (la primera que tenga letra), marcada con 128 para que la GPU estire esa
-  // letra sobre el bloque entero (glyphs.ts). Las letras del atlas son menos de 128
+  // avatar repite la letra de una de sus celdas (la primera que tenga), marcada con 128 para que la GPU estire esa
+  // letra sobre el bloque entero (glyphs.ts). Las letras del atlas son menos de 128. El color va por celda
   private blocks() {
     const { cells, pixels, cols, rows, big } = this
     for (let r0 = 0; r0 < rows; r0 += big) {
@@ -788,10 +788,13 @@ export class AsciiFilm {
         for (let r = r0; r < r1; r++) {
           for (let c = c0; c < c1; c++) {
             const o = (r * cols + c) * 4
+            cells[o + 3] = ch
+            // Las celdas del avatar conservan su color: la letra sigue grande, pero de cerca se leen los ojos, el
+            // estampado y el borde del pelo (antes el bloque entero tomaba un solo color y esos detalles se perdían)
+            if (pixels[((rows - 1 - r) * cols + c) * 4 + 3] & (AV_BIT | RIM_BIT)) continue
             cells[o] = R
             cells[o + 1] = G
             cells[o + 2] = B
-            cells[o + 3] = ch
           }
         }
       }
