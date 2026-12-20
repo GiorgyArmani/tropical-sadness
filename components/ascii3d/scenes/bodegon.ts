@@ -119,7 +119,7 @@ vec3 shade(vec3 p, vec3 n, vec3 rd, float m, float ao) {
     // Granito en damero, rojo ladrillo y crema (de lejos se apaga en el promedio)
     float ch = mod(floor(p.x * 2.0) + floor(p.z * 2.0), 2.0);
     vec3 col = mix(vec3(0.45, 0.2, 0.15), vec3(0.75, 0.72, 0.66), ch) * (0.9 + 0.1 * noise2(p.xz * 9.0));
-    float far = smoothstep(0.02, 0.06, cellAt(p, n, rd));
+    float far = 1.0 - seen(0.5, cellAt(p, n, rd)); // la baldosa (0.5 m) se apaga recién cuando ya no ocupa unas 2 letras
     return mix(col, vec3(0.6, 0.46, 0.4), far) * lit;
   }
   if (m < 2.5) return vec3(0.5, 0.5, 0.48) * (0.85 + 0.15 * noise2(p.xz * 1.5)) * lit;
