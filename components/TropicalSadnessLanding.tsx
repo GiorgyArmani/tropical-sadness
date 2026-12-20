@@ -34,9 +34,11 @@ import { STREAM_SOUND_EVENT, closeStream } from "./ascii3d/stream"
 import ConfirmLink from "./ConfirmLink"
 import ControlsHelp from "./ControlsHelp"
 import HallacaGame from "./HallacaGame"
+import { DOMINO_CALL_EVENT } from "./domino/store"
 // Los juegos del arcade se bajan recién al jugar uno
 const ArcadeGame = dynamic(() => import("./arcade/ArcadeGame"), { ssr: false })
 const DominoGame = dynamic(() => import("./domino/DominoGame"), { ssr: false })
+const Torneo = dynamic(() => import("./domino/Torneo"), { ssr: false })
 import { setLang, useLang } from "./lang"
 
 // El sampler pesa (motor de audio y su interfaz): se baja recién al entrar al estudio
@@ -193,6 +195,12 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
   // El arcade y las mesas de dominó del bodegón: lo que se está jugando, en esa visita (con el juego abierto el 3D queda en pausa, como con el sampler)
   const [arcadeGame, setArcadeGame] = useState<{ id: string; visit: number } | null>(null)
   const playing = mode === "3d" && (placeId === "arcade" || placeId === "bodegon") && arcadeGame?.visit === place.visit ? arcadeGame.id : null
+  // Su cruce del torneo de dominó ya tiene mesa (el servidor lo sentó): se abre esa mesa
+  useEffect(() => {
+    const on = (e: Event) => setArcadeGame({ id: `domino${(e as CustomEvent<number>).detail}`, visit: place.visit })
+    window.addEventListener(DOMINO_CALL_EVENT, on)
+    return () => window.removeEventListener(DOMINO_CALL_EVENT, on)
+  }, [place.visit])
   // El stream del anfiteatro en grande y con sonido (la radio se calla mientras). Se abre en el anfiteatro y viaja
   // contigo: sigue abierta en las otras salas y en el 2D hasta que la cierras
   const [streamOpen, setStreamOpen] = useState(false)
@@ -520,7 +528,13 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
             <Inmail open={inboxOpen} onOpenChange={setInboxOpen} nick={nick} onGift={equip} />
 
             {powered && streamOpen && <StreamWindow onClose={() => setStreamOpen(false)} />}
-            {playing?.startsWith("domino") ? <DominoGame table={Number(playing.slice(6))} onClose={() => setArcadeGame(null)} /> : playing && <ArcadeGame game={playing} onClose={() => setArcadeGame(null)} />}
+            {playing === "torneo" ? (
+              <Torneo nick={nick} onTable={(k) => setArcadeGame({ id: `domino${k}`, visit: place.visit })} onClose={() => setArcadeGame(null)} />
+            ) : playing?.startsWith("domino") ? (
+              <DominoGame table={Number(playing.slice(6))} onClose={() => setArcadeGame(null)} />
+            ) : (
+              playing && <ArcadeGame game={playing} onClose={() => setArcadeGame(null)} />
+            )}
             {hallacaOpen && nick && <HallacaGame nick={nick} holding={look?.hand === 1} onEquip={equipHallaca} onClose={() => setHallacaVisit(null)} />}
             {/* La primera vez en la isla y la primera en el 3D, ya con nombre y el sistema encendido: cómo funciona cada uno */}
             {/* El "?" lo vuelve a abrir (cada pedido lo monta de nuevo, desde la primera página) */}

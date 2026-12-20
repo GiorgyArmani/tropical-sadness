@@ -35,6 +35,11 @@ const rand = (seed: number) => () => {
 export const GAP: Record<Kind, number> = { song: 4 * 3600, cortina: Infinity, publicidad: 3 * 3600, skit: 3600, entrevista: 4 * 3600 }
 const ALWAYS: Kind[] = ["song", "cortina"]
 
+// Cada cuánto se corta la música: una tanda tras BREAK_AFTER temas o más (unos 40 min) y, entre tandas, una cortina
+// suelta tras uno de cada diez temas. Las cortinas son pocas y no se saltan: más seguido, la misma suena decenas de veces al día
+const BREAK_AFTER = 12
+const LOOSE_CORTINA = 0.1
+
 // Desde este día la programación es continua: los mazos y lo que sonó pasan de un día al siguiente, así lo que cerró
 // anoche no abre hoy. Los días anteriores (solo en pruebas) se arman sueltos
 export const ANCHOR = Date.UTC(2026, 11, 1) / 1000 / DAY
@@ -94,9 +99,9 @@ function playDay(tracks: Track[], newcomers: Track[], day: number, st: State): S
     st.sinceBreak++
     st.sinceTalk++
     if (t >= DAY) break
-    // Pausa tras 8 temas o más: publicidades y un skit o una entrevista, lo que esté disponible
+    // Pausa tras BREAK_AFTER temas o más: publicidades y un skit o una entrevista, lo que esté disponible
     const pause: Track[] = []
-    if (st.sinceBreak >= 8 && rng() < 0.8) {
+    if (st.sinceBreak >= BREAK_AFTER && rng() < 0.8) {
       const take = (k: Kind) => {
         const x = draw(k, base + t)
         if (x) pause.push(x)
@@ -115,7 +120,7 @@ function playDay(tracks: Track[], newcomers: Track[], day: number, st: State): S
         play(x)
         play(draw("cortina", base + t))
       }
-    } else if (rng() < 0.4) play(draw("cortina", base + t)) // en los tramos de solo música, a veces una cortina entre temas
+    } else if (rng() < LOOSE_CORTINA) play(draw("cortina", base + t)) // en los tramos de solo música, a veces una cortina entre temas
     if (t === t0) break // catálogo vacío
   }
   return out

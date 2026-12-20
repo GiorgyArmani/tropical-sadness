@@ -9,6 +9,8 @@ export type DomView = {
   seats: (string | null)[]
   you: number // -1: mirando (mesa llena)
   score: [number, number]
+  goal?: number // a cuántos puntos va la partida (un servidor de antes no lo manda: 100)
+  match?: boolean // un cruce de torneo: los puestos no se eligen
   hand: {
     mine: Tile[]
     counts: number[]
@@ -21,19 +23,40 @@ export type DomView = {
 }
 export type DomSend = { a: "sit"; table: number; seat?: number } | { a: "stand" } | { a: "start" } | { a: "play"; tile: Tile; side: 0 | 1 } | { a: "pass" }
 
+// El torneo de la sala, como lo manda el servidor (server/rooms/torneo.js): la inscripción por parejas y las llaves
+export type TorView = {
+  goal: number
+  phase: "open" | "on" | "done"
+  pairs: [string, string | null][] // sin compañero: juega con un bot
+  rounds: { p: [number | null, number | null]; win: 0 | 1 | null; table: number | null }[][] // p: números de pareja
+  champ: number | null
+}
+// Lo del torneo viaja por el mismo camino que las jugadas, con su propio t (ver net.ts domino)
+export type TorSend = { t: "tor"; a: "join"; mate?: string } | { t: "tor"; a: "leave" } | { t: "tor"; a: "open"; key: string; goal: number } | { t: "tor"; a: "go" | "end"; key: string }
+
 export const DOMINO_SEND_EVENT = "ts-domino-send"
+export const DOMINO_CALL_EVENT = "ts-domino-call" // el servidor sentó a uno en la mesa de su cruce del torneo: se abre esa mesa (detail: cuál)
 let asked: number | null = null // la mesa en la que se pidió puesto por última vez
-export const sendDomino = (m: DomSend) => {
+export const sendDomino = (m: DomSend | TorSend) => {
   if (m.a === "sit") {
     asked = m.table
     set({ full: null }) // lo de una vez anterior no cuenta
-  }
+  } else if ("t" in m) set({ torErr: null })
   window.dispatchEvent(new CustomEvent(DOMINO_SEND_EVENT, { detail: m }))
 }
 
 // open: la mesa cuya ventana está abierta (con sala o contra bots), para sentar al avatar en su silla.
 // full: la mesa que estaba llena (solo esa: las otras se pueden pedir igual)
-let state: { online: boolean; table: number | null; view: DomView | null; full: number | null; open: number | null } = { online: false, table: null, view: null, full: null, open: null }
+// tor: el torneo de la sala (null: no hay); torErr: lo que el servidor le contestó al organizador ("key", "pairs")
+let state: { online: boolean; table: number | null; view: DomView | null; full: number | null; open: number | null; tor: TorView | null; torErr: string | null } = {
+  online: false,
+  table: null,
+  view: null,
+  full: null,
+  open: null,
+  tor: null,
+  torErr: null,
+}
 const subs = new Set<() => void>()
 const set = (next: Partial<typeof state>) => {
   state = { ...state, ...next }
@@ -47,10 +70,15 @@ export const dominoSeat = () => {
   const seat = state.table === state.open ? (state.view?.you ?? 0) : 0
   return seat < 0 ? null : { table: state.open, seat } // quien mira (-1) se queda de pie
 }
-export const setDominoOnline = (online: boolean) => set(online ? { online } : { online, table: null, view: null })
+export const setDominoOnline = (online: boolean) => set(online ? { online } : { online, table: null, view: null, tor: null, torErr: null })
 // Lo que llega del servidor: { table, view } (table null: ya no está sentado; full: la mesa estaba llena)
-export const setDominoView = (m: { table?: unknown; view?: unknown; full?: unknown }) =>
+export const setDominoView = (m: { table?: unknown; view?: unknown; full?: unknown; call?: unknown }) => {
   set({ table: typeof m.table === "number" ? m.table : null, view: m.view && typeof m.view === "object" ? (m.view as DomView) : null, full: m.full === true ? asked : null })
+  if (m.call === true && typeof m.table === "number") window.dispatchEvent(new CustomEvent(DOMINO_CALL_EVENT, { detail: m.table }))
+}
+// Lo que llega del torneo: { view } (null: no hay) o { err }
+export const setTorneo = (m: { view?: unknown; err?: unknown }) =>
+  set(typeof m.err === "string" ? { torErr: m.err } : { tor: m.view && typeof m.view === "object" ? (m.view as TorView) : null, torErr: null })
 
 export const useDomino = () =>
   useSyncExternalStore(

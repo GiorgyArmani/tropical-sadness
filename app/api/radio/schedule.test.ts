@@ -41,14 +41,14 @@ test("nada se repite antes de su separación, tampoco al pasar la medianoche", (
   }
   // Nada suena pegado a sí mismo: ni la misma cortina alrededor de una pieza, ni la misma pieza dos veces en una tanda
   slots.forEach((s, i) => assert.ok(i < 2 || slots[i - 2].track.key !== s.track.key, `${s.track.key} repetido en ${i}`))
-  // Publicidad y programas (skit o entrevista) suenan seguido: la tanda llega tras 8 temas o más, y a veces sin programa
+  // Publicidad y programas (skit o entrevista) no desaparecen: la tanda llega tras 12 temas o más (unos 45 min), y a veces sin programa
   const maxGap = (kinds: Kind[]) => {
     const at = slots.filter((s) => kinds.includes(s.track.kind)).map((s) => s.at)
     return Math.max(...at.slice(1).map((x, i) => x - at[i]))
   }
   // Con una sola publicidad, vuelve en cuanto se cumple su separación (más una tanda o dos)
   assert.ok(maxGap(["publicidad"]) < GAP.publicidad + 3600, `publicidad cada ${maxGap(["publicidad"])} s`)
-  assert.ok(maxGap(["skit", "entrevista"]) < 5400, `programas cada ${maxGap(["skit", "entrevista"])} s`)
+  assert.ok(maxGap(["skit", "entrevista"]) < 7200, `programas cada ${maxGap(["skit", "entrevista"])} s`)
   // Es determinista sin importar desde dónde se pida: armar el día d+1 desde cero da lo mismo
   const before = slots.filter((s) => s.at >= (d + 1) * DAY).map((s) => s.track.key)
   assert.deepEqual(buildDay([...real], d + 1).map((s) => s.track.key), before)
@@ -83,4 +83,13 @@ test("onAir ubica el instante dentro del tema y corta a la medianoche", () => {
   const mid = Date.UTC(2026, 11, 6, 4, 0, 0) // medianoche en Venezuela
   assert.ok(onAir(tracks, mid - 1000)!.end <= mid)
   assert.equal(onAir([], now), null)
+})
+
+test("lo que sigue (como lo pide route.ts) arranca donde termina lo que suena, también a medianoche", () => {
+  for (const now of [Date.UTC(2026, 11, 5, 18, 0, 0), Date.UTC(2026, 11, 6, 4, 0, 0) - 1000]) {
+    const air = onAir(tracks, now)!
+    const next = onAir(tracks, air.end + 1)!
+    assert.notEqual(next.track.key, air.track.key)
+    assert.ok(Math.abs(next.start - air.end) < 2, `hueco de ${next.start - air.end} ms`)
+  }
 })

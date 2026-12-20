@@ -209,6 +209,8 @@ export const BODEGON: Scene3D = {
     machines: [
       { id: "cerveza", at: [-1.5, 1.2, -12.1], near: 2, label: "agarrar una fría", en: "grab a cold one" },
       ...[-2.5, -6.5, -10.5].map((z, k) => ({ id: `domino${k}`, at: [2.4, 1.0, z] as [number, number, number], near: 1.9, label: "jugar dominó", en: "play dominoes" })),
+      // En la barra se anota el torneo de dominó: la inscripción y las llaves (components/domino/Torneo)
+      { id: "torneo", at: [-3.4, 1.1, -6], near: 1.9, label: "ver el torneo de dominó", en: "see the domino tournament" },
     ],
   },
 }

@@ -12,7 +12,11 @@ Cada sala admite hasta 8 personas; si se llena, se abre otra igual.
    ```
    PORT=8080
    ALLOWED_ORIGINS=https://tu-dominio.com,https://www.tu-dominio.com
+   TOURNEY_KEY=una-clave-larga-que-solo-conoce-el-equipo
    ```
+   `TOURNEY_KEY` es la clave para organizar torneos de dominó en el bodegón (se escribe en la pizarra del
+   torneo, en "organizar"). Si queda vacía, no hay torneos. Que sea larga y al azar: quien la tenga puede
+   ocupar las mesas.
    Ahí van los dominios exactos de la web, con `https://` y sin `/` al final. Si queda vacío, cualquier
    página podría conectarse: déjalo así solo para probar.
 4. **Domains:** un subdominio (ej. `salas.tu-dominio.com`) → puerto **8080**, con HTTPS (Let's Encrypt).

@@ -313,14 +313,15 @@ export default function DominoGame({ table, onClose }: { table: number; onClose:
         : t(`sale ${name(g.turn)}.`, `${name(g.turn)} leads.`)
   const turnSaid = !g || g.end ? "" : myTurn ? (canPlay ? t("te toca.", "your turn.") : t("no llevas: toca la mesa para pasar.", "you can't play: knock on the table to pass.")) : t(`juega ${name(g.turn)}…`, `${name(g.turn)} is playing…`)
   const mine = (base % 2) as 0 | 1
-  const won = v && (v.score[0] >= GOAL || v.score[1] >= GOAL) ? (v.score[mine] >= GOAL ? "us" : "them") : null
+  const goal = v?.goal ?? GOAL // en un cruce de torneo lo elige el organizador
+  const won = v && (v.score[0] >= goal || v.score[1] >= goal) ? (v.score[mine] >= goal ? "us" : "them") : null
 
   // El color de cada pareja (el mismo en el marcador y en las sillas): así se ve de qué lado está cada quien
   const teamDot = (team: number) => <span aria-hidden className={`inline-block h-2 w-2 shrink-0 ${team === mine ? "bg-[#7fd6ff]" : "bg-[#ff7aa8]"}`} />
   // El nombre de cada silla, fuera del tablero: tu puesto marcado, quién se sienta (bot o persona) y, si está libre
   // (entre manos, en vivo), el botón para sentarse ahí: así se arman las parejas, enfrente de quien quieras
   const seatLabel = (s: number, className = "max-w-[7.5rem]") => {
-    const free = mode === "online" && (!g || g.end) && !v?.seats[s] && s !== you
+    const free = mode === "online" && !v?.match && (!g || g.end) && !v?.seats[s] && s !== you // (en un cruce de torneo cada quien tiene su puesto)
     return (
       <div className={`flex flex-col items-center gap-0.5 text-[11px] ${className}`}>
         <span
@@ -391,6 +392,7 @@ export default function DominoGame({ table, onClose }: { table: number; onClose:
         <OsIcon name="tv" />
         <p id="ts-domino-title" className="min-w-0 flex-1 truncate">
           {t(`bodegón - mesa ${table + 1}`, `bodegón - table ${table + 1}`)}
+          {v?.match ? t(" · torneo", " · tournament") : ""}
           {mode === "local" ? t(" · contra bots", " · vs bots") : watching ? t(" · mirando", " · watching") : mode === "online" ? t(" · en vivo", " · live") : ""}
         </p>
         <button type="button" onClick={onClose} aria-label={t("Cerrar", "Close")} className="ts-win-ctl">
@@ -406,7 +408,7 @@ export default function DominoGame({ table, onClose }: { table: number; onClose:
             {watching ? t("pareja 1", "team 1") : t("nosotros", "us")}: {v?.score[mine] ?? 0}
           </span>
           <span className="opacity-70">
-            {t("a", "to")} {GOAL}
+            {t("a", "to")} {goal}
           </span>
           <span className="flex items-center gap-1">
             {teamDot(1 - mine)}
@@ -478,7 +480,7 @@ export default function DominoGame({ table, onClose }: { table: number; onClose:
                 </span>
               </Fragment>
             ))}
-            <span className="col-span-2 text-xs opacity-70">{won ? t("partida terminada", "match over") : t(`gana la primera pareja que llegue a ${GOAL}`, `first team to ${GOAL} wins`)}</span>
+            <span className="col-span-2 text-xs opacity-70">{won ? t("partida terminada", "match over") : t(`gana la primera pareja que llegue a ${goal}`, `first team to ${goal} wins`)}</span>
           </div>
         )}
         {/* Tu mano: las que casan se pueden tomar */}
@@ -521,10 +523,13 @@ export default function DominoGame({ table, onClose }: { table: number; onClose:
           {g?.end && !watching && (
             <span className="flex items-center gap-2">
               <span className="ts-bold">{won === "us" ? t("¡ganaron la partida!", "you won the match!") : won === "them" ? t("perdieron la partida.", "you lost the match.") : ""}</span>
-              <button type="button" onClick={() => send({ a: "start" })} className="ts-px-btn ts-px-btn--primary h-7 gap-1.5 px-3 text-black">
-                {won ? t("otra partida", "new match") : t("otra mano", "next hand")}
-                <PixelIcon name="right" className="h-2.5 w-2.5" />
-              </button>
+              {/* Ganado un cruce de torneo no hay otra mano: el servidor anota quién pasa de ronda */}
+              {!(won && v?.match) && (
+                <button type="button" onClick={() => send({ a: "start" })} className="ts-px-btn ts-px-btn--primary h-7 gap-1.5 px-3 text-black">
+                  {won ? t("otra partida", "new match") : t("otra mano", "next hand")}
+                  <PixelIcon name="right" className="h-2.5 w-2.5" />
+                </button>
+              )}
             </span>
           )}
         </div>

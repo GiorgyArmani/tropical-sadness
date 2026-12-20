@@ -3,7 +3,9 @@ import assert from "node:assert/strict"
 import WebSocket from "ws"
 
 process.env.ALLOWED_ORIGINS = "https://ejemplo.test"
-const { start, cleanNick, cleanPos, cleanLook, cleanSay, cleanLoop, ROOM_MAX, EVENT_MAX, roomMax } = await import("./index.js")
+process.env.TOURNEY_KEY = "clave-de-prueba"
+const KEY = process.env.TOURNEY_KEY
+const { rooms, domAuto, start, cleanNick, cleanPos, cleanLook, cleanSay, cleanLoop, ROOM_MAX, EVENT_MAX, roomMax } = await import("./index.js")
 const PORT = 18080
 const URL = `ws://127.0.0.1:${PORT}`
 
@@ -176,6 +178,73 @@ test("salas", async (t) => {
   await t.test("el anfiteatro admite más gente por sala", () => {
     assert.equal(roomMax("anfiteatro"), EVENT_MAX)
     assert.equal(roomMax("escalera"), ROOM_MAX)
+  })
+
+  await t.test("un torneo de dominó: clave, inscripción, mesa para el cruce, reconexión y campeón", async () => {
+    const enterRoom = async (nick) => {
+      const c = await client()
+      c.send({ t: "hi", scene: "bodegon", nick })
+      await c.next((m) => m.t === "welcome")
+      c.send({ t: "p", x: 2, y: 0, z: -1, yaw: 0, walk: 0, pose: 0 })
+      return c
+    }
+    const a = await enterRoom("ana")
+    const b = await enterRoom("beto")
+    const c = await enterRoom("caro")
+    a.send({ t: "tor", a: "open", key: "mala", goal: 50 })
+    assert.equal((await a.next((m) => m.t === "tor")).err, "key")
+    a.send({ t: "tor", a: "open", key: KEY, goal: 60 }) // esa meta no existe: se descarta
+    a.send({ t: "tor", a: "open", key: KEY, goal: 50 })
+    assert.equal((await c.next((m) => m.t === "tor" && m.view)).view.goal, 50)
+    a.send({ t: "tor", a: "go", key: KEY })
+    assert.equal((await a.next((m) => m.t === "tor" && m.err === "pairs")).err, "pairs") // sin parejas no arranca
+    a.send({ t: "tor", a: "join" })
+    await a.next((m) => m.t === "tor" && m.view?.pairs.length === 1)
+    b.send({ t: "tor", a: "join", mate: "ana" })
+    c.send({ t: "tor", a: "join" })
+    await a.next((m) => m.t === "tor" && m.view?.pairs.length === 2 && m.view.pairs[0][1] === "beto")
+    c.send({ t: "tor", a: "go", key: "mala" }) // sin la clave no se arranca
+    assert.equal((await c.next((m) => m.t === "tor" && m.err)).err, "key")
+    a.send({ t: "tor", a: "go", key: KEY })
+    // A cada quien lo sientan en la mesa de su cruce, la pareja frente a frente, y la partida va a lo que eligió el organizador
+    const called = await b.next((m) => m.t === "dom" && m.call)
+    assert.equal(called.table, 0)
+    assert.equal(called.view.match, true)
+    assert.equal(called.view.goal, 50)
+    const full = await c.next((m) => m.t === "dom" && m.view?.seats.filter(Boolean).length === 3)
+    const seat = (n) => full.view.seats.indexOf(n)
+    assert.equal((seat("ana") + 2) % 4, seat("beto"))
+    assert.equal(full.view.seats[(seat("caro") + 2) % 4], null) // caro juega con un bot
+    const on = await c.next((m) => m.t === "tor" && m.view?.phase === "on")
+    assert.deepEqual(on.view.rounds.map((r) => r.length), [1])
+    assert.equal(on.view.rounds[0][0].table, 0)
+    // En un cruce no se cambia de puesto, y quien no juega ahí mira
+    c.send({ t: "dom", a: "sit", table: 0, seat: (seat("caro") + 2) % 4 })
+    const d = await enterRoom("dani")
+    assert.ok((await d.next((m) => m.t === "tor")).view) // quien llega ve el torneo
+    d.send({ t: "dom", a: "sit", table: 0 })
+    const watching = await d.next((m) => m.t === "dom" && m.view)
+    assert.equal(watching.view.you, -1)
+    assert.equal(watching.view.seats[seat("caro")], "caro")
+    // Se le cae la conexión a ana: al volver (otra conexión, el mismo nick) la sientan otra vez en su puesto
+    a.ws.close()
+    await b.next((m) => m.t === "dom" && m.view.seats[seat("ana")] === null)
+    const a2 = await enterRoom("ana")
+    assert.equal((await a2.next((m) => m.t === "dom" && m.call)).view.you, seat("ana"))
+    // La partida entera, jugando el bot por todos: la pareja que gana es la campeona y la mesa queda libre
+    const room = rooms.get("bodegon#1")
+    for (let i = 0; room.tourney.phase === "on"; i++) {
+      assert.ok(i < 5000)
+      domAuto(room, 0)
+    }
+    const done = await b.next((m) => m.t === "tor" && m.view?.phase === "done")
+    const side = room.tables[0].score[0] >= 50 ? 0 : 1
+    assert.equal(done.view.champ, done.view.rounds[0][0].p[side])
+    assert.equal(done.view.pairs[done.view.champ].includes("ana"), seat("ana") % 2 === side)
+    assert.equal(room.tables[0].match, undefined)
+    a2.send({ t: "tor", a: "end", key: KEY })
+    assert.equal((await d.next((m) => m.t === "tor" && m.view === null)).view, null)
+    for (const x of [a2, b, c, d]) x.ws.close()
   })
 
   await t.test("otro dominio no entra", async () => {

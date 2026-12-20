@@ -31,17 +31,20 @@ export async function GET() {
   if (!s3) return NextResponse.json({ ok: false }, { status: 503, headers: noStore })
   try {
     const now = Date.now()
-    const air = onAir(await loadTracks(s3), now)
+    const tracks = await loadTracks(s3)
+    const air = onAir(tracks, now)
     if (!air) return NextResponse.json({ ok: false }, { status: 503, headers: noStore })
-    const { key, kind, title, artist } = air.track
-    const url = await getSignedUrl(s3, new GetObjectCommand({ Bucket, Key: key }), { expiresIn: 6 * 3600 })
-    // Como en la radio de verdad, el visor solo nombra las canciones; lo demás muestra solo la emisora
-    const named = kind === "song"
-    return NextResponse.json(
+    const entry = async (a: NonNullable<ReturnType<typeof onAir>>) => {
+      const { key, kind, title, artist } = a.track
+      const url = await getSignedUrl(s3, new GetObjectCommand({ Bucket, Key: key }), { expiresIn: 6 * 3600 })
+      // Como en la radio de verdad, el visor solo nombra las canciones; lo demás muestra solo la emisora
+      const named = kind === "song"
       // id: el archivo, para que web-scrobbler reconozca el mismo tema la próxima vez (ver MusicBar)
-      { url, kind, id: named ? key : "", title: named ? title : "", artist: named ? artist : "", start: air.start, end: air.end, now },
-      { headers: noStore },
-    )
+      return { url, kind, id: named ? key : "", title: named ? title : "", artist: named ? artist : "", start: a.start, end: a.end }
+    }
+    // next: lo que sigue, para que el cambio de tema no espere a este pedido (ver MusicBar)
+    const next = onAir(tracks, air.end + 1)
+    return NextResponse.json({ ...(await entry(air)), next: next && (await entry(next)), now }, { headers: noStore })
   } catch (e) {
     console.error("[radio]", e)
     return NextResponse.json({ ok: false }, { status: 502, headers: noStore })

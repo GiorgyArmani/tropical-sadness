@@ -88,8 +88,10 @@ export const botMove = (g) => {
 }
 
 // --- La mesa: puestos, la mano en juego y el marcador ---
-// seats: quién está en cada puesto ({ id, nick }) o null (lo juega un bot); watchers: los ids de quienes miran (mesa llena)
-export const newTable = () => ({ seats: [null, null, null, null], watchers: [], hand: null, score: [0, 0], lead: -1, turnAt: 0 })
+// seats: quién está en cada puesto ({ id, nick }) o null (lo juega un bot); watchers: los ids de quienes miran (mesa llena);
+// goal: a cuántos puntos va la partida (en un torneo lo elige el organizador). El servidor le pone match a la mesa
+// donde se juega un cruce de torneo (index.js)
+export const newTable = (goal = GOAL) => ({ seats: [null, null, null, null], watchers: [], hand: null, score: [0, 0], lead: -1, turnAt: 0, goal })
 export const humans = (tb) => tb.seats.filter(Boolean).length
 
 // Sienta a alguien en el puesto que pidió (want) si está libre, si no en el primero libre. Quien ya está sentado
@@ -116,7 +118,7 @@ export const stand = (tb, id) => {
 // Reparte una mano nueva (si no hay una en juego). Ganada la partida, el marcador vuelve a cero
 export const start = (tb, now, rand = Math.random) => {
   if (tb.hand && !tb.hand.end) return false
-  if (tb.score[0] >= GOAL || tb.score[1] >= GOAL) tb.score = [0, 0]
+  if (tb.score[0] >= tb.goal || tb.score[1] >= tb.goal) tb.score = [0, 0]
   tb.hand = deal(tb.lead < 0 || !tb.hand ? null : (tb.lead + 1) % 4, rand) // la salida rueda: sale el de la derecha
   tb.lead = tb.hand.turn
   tb.turnAt = now
@@ -169,6 +171,8 @@ export const viewFor = (tb, seat) => {
     seats: tb.seats.map((s) => (s ? s.nick : null)),
     you: seat,
     score: tb.score,
+    goal: tb.goal,
+    match: !!tb.match, // un cruce de torneo: los puestos no se eligen
     hand: g && {
       mine: seat >= 0 ? g.hands[seat] : [],
       counts: g.hands.map((h) => h.length),

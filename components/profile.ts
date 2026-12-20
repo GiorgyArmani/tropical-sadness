@@ -13,24 +13,29 @@ import { readLook, saveLook } from "./useSavedLook"
 import { readNick, saveNick } from "./useSavedNick"
 import { readVisited, unlockRoom } from "./useVisited"
 
-// Sube el nick y el avatar de este dispositivo a la sesión que haya (sin sesión no hay a dónde subir)
+// ¿Es una cuenta de verdad (con email)? La sesión anónima del chat no guarda nada: ni perfil ni nombre
+const isAccount = (user: { email?: string; is_anonymous?: boolean } | undefined) => !!user?.email && !user.is_anonymous
+
+// Sube el nick y el avatar de este dispositivo a la cuenta (sin cuenta no se guarda nada)
 export const pushProfile = async () => {
   const nick = readNick()
   if (!nick || !maybeSession()) return
   const sb = await getClient()
   if (!sb) return
   const { session } = (await sb.auth.getSession()).data
-  if (!session) return
+  if (!session || !isAccount(session.user)) return
   const look = readLook()
   await sb.from("profiles").upsert({ user_id: session.user.id, nick, ...(look ? { look } : {}) })
 }
 
-// Cambia el nombre si está libre (supabase/nombres.sql): con sesión, el perfil lo guarda y, si es una cuenta, lo reserva;
-// sin sesión solo se pregunta. "taken": tiene dueño. Si no se puede comprobar (sin red, sin el SQL), se guarda igual
+// Cambia el nombre si está libre (supabase/nombres.sql): con cuenta, el perfil lo guarda y lo reserva; sin cuenta (sin
+// sesión, o con la anónima del chat) solo se pregunta y queda en el dispositivo. "taken": tiene dueño. Si no se puede
+// comprobar (sin red, sin el SQL), se guarda igual
 export const changeNick = async (nick: string) => {
   const sb = await getClient()
   if (sb) {
-    const session = maybeSession() ? (await sb.auth.getSession()).data.session : null
+    const any = maybeSession() ? (await sb.auth.getSession()).data.session : null
+    const session = isAccount(any?.user) ? any : null
     const taken = session
       ? (await sb.from("profiles").upsert({ user_id: session.user.id, nick })).error?.message.match(/nick_tomado|nicks_pkey/) != null
       : (await sb.rpc("nick_libre", { n: nick })).data === false
@@ -57,7 +62,7 @@ export const WELCOME_EVENT = "ts-bienvenida"
 const pullProfile = async () => {
   const sb = await getClient()
   const session = sb ? (await sb.auth.getSession()).data.session : null
-  if (!sb || !session) return
+  if (!sb || !session || !isAccount(session.user)) return
   const { data: row, error } = await sb.from("profiles").select("nick,look").maybeSingle()
   if (error) return
   if (!row) await pushProfile()

@@ -42,6 +42,7 @@ export const DUCK_EVENT = "ts-duck"
 export default function MusicBar({ ref, silenced = false }: { ref?: Ref<RadioHandle>; silenced?: boolean }) {
   const audioRef = useRef<HTMLAudioElement>(null)
   const syncPending = useRef(false)
+  const retune = useRef(() => {}) // volver a preguntar qué está al aire (al volver a la pestaña, al volver la red, si el audio falla)
   const [isPlaying, setIsPlaying] = useState(false)
   const [tuning, setTuning] = useState(false)
   const [volume, setVolume] = useState(70)
@@ -53,20 +54,40 @@ export default function MusicBar({ ref, silenced = false }: { ref?: Ref<RadioHan
   useEffect(() => {
     let timer = 0
     let alive = true
+    let seq = 0 // tune se llama también desde fuera: solo cuenta el último pedido
+    let queued: OnAir | null = null // lo que sigue, vino con el pedido anterior
+    const file = (x: OnAir) => x.url.split("?")[0] // la URL firmada cambia en cada pedido; el archivo no
     const tune = async () => {
+      const my = ++seq
+      // Lo que sigue entra sin esperar a la red. En el teléfono, con Chrome en segundo plano, ese rato sin sonido
+      // entre temas es cuando Android duerme la pestaña y la radio se cae
+      if (queued && Date.now() >= queued.start - 50) {
+        if (Date.now() < queued.end) setOnAir(queued)
+        queued = null
+      }
+      let cur: OnAir | null = null
       let next: OnAir | null = null
       try {
         const r = await fetch("/api/radio", { cache: "no-store" })
         if (r.ok) {
-          const j = await r.json()
+          const { next: n, ...j } = await r.json()
           const skew = Date.now() - j.now
-          next = { ...j, start: j.start + skew, end: j.end + skew }
+          const local = (x: OnAir) => ({ ...x, start: x.start + skew, end: x.end + skew })
+          cur = local(j)
+          next = n ? local(n) : null
         }
       } catch {}
-      if (!alive) return
-      setOnAir(next)
-      timer = window.setTimeout(tune, next ? Math.max(next.end - Date.now(), 500) : 15000) // sin señal: reintenta
+      if (!alive || my !== seq) return
+      if (cur) {
+        queued = next
+        // Si ya suena ese archivo no se toca (cargarlo de nuevo cortaría el audio), salvo que el audio haya fallado
+        if (!onAir || file(onAir) !== file(cur) || audioRef.current?.error) setOnAir(cur)
+      } else if (onAir && Date.now() >= onAir.end) setOnAir(null) // sin señal: lo que suena sigue hasta terminar
+      clearTimeout(timer) // recién aquí: mientras llega la respuesta, el cambio de tema pendiente sigue en pie
+      const left = onAir ? Math.max(onAir.end - Date.now(), 500) : 15000
+      timer = window.setTimeout(tune, cur ? left : Math.min(left, 15000)) // sin señal: reintenta
     }
+    retune.current = tune
     tune()
     return () => {
       alive = false
@@ -106,10 +127,36 @@ export default function MusicBar({ ref, silenced = false }: { ref?: Ref<RadioHan
     if (!air || !audio || !wantOn.current) return
     syncPending.current = true
     setTuning(true)
+    if (audio.error) audio.load() // falló y la URL es la misma: sin esto no la vuelve a pedir
     audio.play().catch(() => setTuning(false))
   }, [air])
 
   useImperativeHandle(ref, () => ({ connect, disconnect }))
+
+  // Al volver a la pestaña o a tener red, la radio se pone al día: mientras Chrome estuvo en segundo plano el teléfono
+  // pudo dormir la pestaña o pausar el audio (una llamada, otra app). Si el visitante la tenía conectada, vuelve al vivo
+  useEffect(() => {
+    const back = () => {
+      if (document.visibilityState !== "visible") return
+      // Si lo que sonaba ya terminó, no se reconecta aquí: lo hace sonar el cambio de tema
+      const audio = audioRef.current
+      if (wantOn.current && audio?.paused && !audio.ended && onAir && Date.now() < onAir.end) connect()
+      retune.current()
+    }
+    const online = () => retune.current()
+    document.addEventListener("visibilitychange", back)
+    window.addEventListener("online", online)
+    // Los botones de la notificación del teléfono hacen lo mismo que el de la barra: pausar es desconectar (si no,
+    // volvía sola con el tema siguiente) y reproducir salta al vivo
+    navigator.mediaSession?.setActionHandler("play", () => connect())
+    navigator.mediaSession?.setActionHandler("pause", () => disconnect())
+    return () => {
+      document.removeEventListener("visibilitychange", back)
+      window.removeEventListener("online", online)
+      navigator.mediaSession?.setActionHandler("play", null)
+      navigator.mediaSession?.setActionHandler("pause", null)
+    }
+  }, [])
 
   useEffect(() => {
     silencedRef.current = silenced
@@ -143,13 +190,24 @@ export default function MusicBar({ ref, silenced = false }: { ref?: Ref<RadioHan
     }
     const onWaiting = () => setTuning(true)
     const onPlaying = () => setTuning(false)
+    // Se cayó la red a mitad de tema: sin esto quedaba muda hasta el tema siguiente.
+    // shortcut: reintenta cada 3 s sin espaciar; si el bucket se cae seguido y eso pesa en /api/radio, espaciar los reintentos
+    let retry = 0
+    const onError = () => {
+      setTuning(false)
+      clearTimeout(retry)
+      retry = window.setTimeout(() => retune.current(), 3000)
+    }
 
+    audio.addEventListener("error", onError)
     audio.addEventListener("loadedmetadata", onMeta)
     audio.addEventListener("play", onPlay)
     audio.addEventListener("pause", onPause)
     audio.addEventListener("waiting", onWaiting)
     audio.addEventListener("playing", onPlaying)
     return () => {
+      clearTimeout(retry)
+      audio.removeEventListener("error", onError)
       audio.removeEventListener("loadedmetadata", onMeta)
       audio.removeEventListener("play", onPlay)
       audio.removeEventListener("pause", onPause)
