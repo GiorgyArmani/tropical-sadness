@@ -47,7 +47,7 @@ const ORIGINS = (process.env.ALLOWED_ORIGINS ?? "")
   .split(",")
   .map((s) => s.trim())
   .filter(Boolean)
-export const ROOM_MAX = 20 // igual que MAX_AVATARS en components/ascii3d/engine/avatars.ts: todos los de la sala se ven
+export const ROOM_MAX = 40 // igual que MAX_AVATARS en components/ascii3d/engine/avatars.ts: todos los de la sala se ven
 // El anfiteatro (los sets en vivo) junta a más gente en una sala; cada quien dibuja solo los MAX_AVATARS más cercanos
 export const EVENT_MAX = 100
 const EVENT_SCENE = "anfiteatro"

@@ -51,6 +51,12 @@ type Mode = "2d" | "3d"
 
 // El ícono de cada lugar (en la barra de dirección y en el botón que lleva a él); los demás, una puerta
 const PLACE_ICON: Record<string, OsIconName> = { isla: "island", cementerio: "grave" }
+// Las salas públicas: siempre a un toque, desde cualquier lado (y conocidas desde el principio: FREE en useVisited)
+const HUBS: { id: string; icon: OsIconName; es: string; en: string; title: string; titleEn: string }[] = [
+  { id: "anfiteatro", icon: "tv", es: "eventos", en: "events", title: "ir al anfiteatro", titleEn: "go to the amphitheater" },
+  { id: "bodegon", icon: "domino", es: "bodegón", en: "bodegón", title: "ir al bodegón", titleEn: "go to the bodegón" },
+  { id: "arcade", icon: "joystick", es: "arcade", en: "arcade", title: "ir al arcade", titleEn: "go to the arcade" },
+]
 
 // La puerta del pasillo que lleva a un espacio 3D: por ella se vuelve al salir de él
 const doorTo = (id: string): Entry => {
@@ -448,13 +454,15 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
                 avatar
               </button>
             )}
-            {/* El anfiteatro es el hub de los eventos: siempre a un toque, desde cualquier lado */}
-            {placeId !== "anfiteatro" || mode !== "3d" ? (
-              <button type="button" onClick={() => goTo("tropi://3d/anfiteatro")} title={t("ir al anfiteatro", "go to the amphitheater")} className="ts-px-btn h-7 gap-1.5 px-1.5">
-                <OsIcon name="tv" />
-                {t("eventos", "events")}
-              </button>
-            ) : null}
+            {/* Las salas públicas (HUBS). En pantallas angostas, solo el ícono: tres nombres no caben junto a la dirección */}
+            {HUBS.map((h) =>
+              placeId !== h.id || mode !== "3d" ? (
+                <button key={h.id} type="button" onClick={() => goTo(`tropi://3d/${h.id}`)} title={t(h.title, h.titleEn)} aria-label={t(h.title, h.titleEn)} className="ts-px-btn h-7 gap-1.5 px-1.5">
+                  <OsIcon name={h.icon} />
+                  <span className="hidden md:inline">{t(h.es, h.en)}</span>
+                </button>
+              ) : null,
+            )}
             <AddressBar
               address={address}
               icon={PLACE_ICON[here.id] ?? "door"}

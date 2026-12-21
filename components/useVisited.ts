@@ -6,7 +6,9 @@ import { useSyncExternalStore } from "react"
 // desbloquean al entrar por una puerta del pasillo y quedan en el historial del navegador para volver.
 // Se guardan en el dispositivo, como el nick y el avatar
 const KEY = "ts-salas"
-const FREE = ["pasillo", "anfiteatro"] // la entrada y el anfiteatro (el hub de los eventos) siempre se conocen
+// La entrada y las salas públicas (el anfiteatro de los eventos, el bodegón y el arcade) siempre se conocen:
+// tienen su botón en la barra (HUBS en TropicalSadnessLanding)
+const FREE = ["pasillo", "anfiteatro", "bodegon", "arcade"]
 const listeners = new Set<() => void>()
 // La sala se llamaba "sonograma": lo guardado con ese nombre (la sala, su nota, su logro) sigue valiendo
 const renamed = (id: string) => id.replace("sonograma", "espectrograma")

@@ -2,7 +2,8 @@
 
 Servidor WebSocket chiquito que reparte las posiciones de los avatares entre las personas de una misma
 escena. Todo vive en memoria: nada va a la base y, si se reinicia, los navegadores se reconectan solos.
-Cada sala admite hasta 8 personas; si se llena, se abre otra igual.
+Cada sala admite hasta 40 personas y todas se ven; si se llena, se abre otra igual. El anfiteatro admite
+100 y cada quien ve dibujadas a las 40 más cercanas.
 
 ## Desplegar en Dokploy
 
@@ -39,7 +40,7 @@ Para probar en local: `npm install && npm start` aquí, y `NEXT_PUBLIC_ROOMS_URL
 
 ## Límites (en index.js)
 
-- 8 personas por sala, 500 conexiones en total, 12 por IP.
+- 40 personas por sala (100 en el anfiteatro), 500 conexiones en total, 80 por IP.
 - Hasta 20 mensajes por segundo por conexión (la web manda unos 5); con más del doble, se corta.
 - Mensajes de 1 KB como máximo; nick, color, estilo y posición se validan en el servidor.
 - Un ping cada 30 s cierra las conexiones muertas.

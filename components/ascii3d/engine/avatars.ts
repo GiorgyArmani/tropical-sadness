@@ -13,7 +13,7 @@
 // escalera). Por eso el raymarch (shader.ts) los traza aparte, después del mundo y solo hasta donde el
 // mundo chocó (avatarsTrace, que también saca la normal), su luz sin sombras (avatarShade), los
 // ojos (avatarAura) y la sombra y el aura en el piso (avatarGround). Las figuras llegan cada cuadro
-// por uniforms (uploadAvatars); un programa sin avatares ignora esos uniforms.
+// por uniforms y una imagen chica de datos (uploadAvatars); un programa sin avatares los ignora.
 //
 // Usa del mundo (world.ts) uSunDir, uLightCol, uLight, uSkyHor y uSkyTop: así un avatar se lee
 // también afuera, de día o de noche, aunque la escena no tenga luces dinámicas. Una escena con su
@@ -23,7 +23,7 @@ import { AVATAR_HEAD } from "./avatarHead"
 import type { V3 } from "./camera"
 import type { Program } from "./shader"
 
-export const MAX_AVATARS = 20 // igual que ROOM_MAX en server/rooms/index.js: todos los de la sala se ven
+export const MAX_AVATARS = 40 // igual que ROOM_MAX en server/rooms/index.js: todos los de la sala se ven
 export const STRIDE = 5.5 // radianes de paso por metro caminado (el balanceo de piernas y brazos)
 
 // --- Cómo se ve alguien: cada campo es el número de una opción ---
@@ -255,7 +255,7 @@ export const lookOf = (nick: string) => {
 // de 2: dividir por ellas es exacto en cualquier GPU. El pelo pasó de 16: su quinto bit va arriba de todo
 // (2^22), y con él el número sigue bajo 2^23 (avDigit le suma 0.5)
 const lookCode = (l: Look) => (l.hair % 16) + 4194304 * (l.hair >> 4) + 16 * l.dress + 128 * l.wings + 2048 * l.crown + 32768 * l.tail + 65536 * l.body + 524288 * (l.face ?? 0)
-// Lo demás va en un segundo número (uAvC.w): la piel (su color lo da avSkin), la mano, la marca de la cara
+// Lo demás va en un segundo número (avC, en w): la piel (su color lo da avSkin), la mano, la marca de la cara
 // (3 bits), el cuello (2), las piernas (3), las mechas (4), la barba (3) y el rubor (1). Son 23 bits y no más:
 // avDigit le suma 0.5, y de 2^23 para arriba un float ya no guarda medios
 const lookCode2 = (l: Look) =>
@@ -287,10 +287,16 @@ const GLSL_AV_COMMON = /* glsl */ `
 uniform int uAvN;
 uniform vec4 uAvP[MAX_AV]; // xyz los pies, w hacia dónde mira
 uniform vec4 uAvA[MAX_AV]; // x el paso, y cuánto camina, z las partes (lookCode), w semilla
-uniform vec4 uAvC[MAX_AV]; // rgb la ropa, w el segundo número de partes (lookCode2)
-uniform vec4 uAvH[MAX_AV]; // rgb el pelo, w el tinte del ojo izquierdo (0 = el brillo) + 16 si la mirada es afilada
-uniform vec4 uAvG[MAX_AV]; // rgb el brillo, w el tinte del ojo derecho
-uniform vec4 uAvB[MAX_AV]; // x agachado, y sentado (0..1), z el gesto (3 saluda, 4 baila, 5 celebra), w cuánto
+uniform vec4 uAvS[MAX_AV]; // la esfera que lo envuelve: xyz el centro, w el radio (avSphere, en uploadAvatars)
+// Lo demás va en una imagen de MAX_AV x 4 (una columna por avatar): seis arreglos de 40 no caben en los uniforms
+// de un teléfono (hay 224 vec4 por programa). Como uniforms quedan los que se leen en cada paso del rayo;
+// estos se leen una vez por píxel o ya encima de la figura
+uniform sampler2D uAvData;
+vec4 avRow(float i, float row) { return texture2D(uAvData, vec2((i + 0.5) / float(MAX_AV), (row + 0.5) / 4.0)); }
+vec4 avC(float i) { return avRow(i, 0.0); } // rgb la ropa, w el segundo número de partes (lookCode2)
+vec4 avH(float i) { return avRow(i, 1.0); } // rgb el pelo, w el tinte del ojo izquierdo (0 = el brillo) + 16 si la mirada es afilada
+vec4 avG(float i) { return avRow(i, 2.0); } // rgb el brillo, w el tinte del ojo derecho
+vec4 avB(float i) { return avRow(i, 3.0); } // x agachado, y sentado (0..1), z el gesto (3 saluda, 4 baila, 5 celebra), w cuánto
 uniform vec4 uAvSun; // el sol fijo de la escena (xyz), si lo tiene (w = 1)
 // Material: AV_MAT + número de avatar + parte / 20
 // partes: 0 piel, 1 ropa, 2 pelo, 3 alas, 4 brillo (aureola, llamas), 5 cuernos y cola, 6 blanco, 7 rojo,
@@ -322,13 +328,6 @@ float avKanji(vec2 uv, float k) {
   return mod(floor(row / exp2(7.0 - floor(uv.x * 8.0))), 2.0);
 }
 float avHover(float dress, float seed) { return dress > 1.5 && dress < 2.5 ? 0.3 + 0.05 * sin(uTime * 1.7 + seed) : 0.0; }
-// La esfera que envuelve a cada avatar: x la altura del centro sobre los pies, y el radio. Con alas llega más lejos
-// (medido: 1.05 m a cada lado, 0.68 m atrás y 1.98 m de alto); si flota, sube con él
-vec2 avBound(vec4 a) {
-  float w = avDigit(a.z, 128.0, 16.0);
-  float big = step(0.5, w) * step(0.5, abs(w - 7.0)); // la 7 (bufanda) no es un ala
-  return vec2(mix(1.05, 1.2, big) + avHover(avDigit(a.z, 16.0, 8.0), a.w), mix(1.3, 1.45, big));
-}
 
 // Dónde entra y sale el rayo de las esferas que envuelven a los avatares (t0, t1; t1 < t0 si no toca
 // ninguna). El pase de los avatares guarda la distancia del choque dentro de ese tramo, y la escena
@@ -338,10 +337,9 @@ vec2 avRange(vec3 rd) {
   float t1 = -1.0;
   for (int i = 0; i < MAX_AV; i++) {
     if (i >= uAvN) break;
-    vec2 bd = avBound(uAvA[i]);
-    vec3 oc = uRo - (uAvP[i].xyz + vec3(0.0, bd.x, 0.0));
+    vec3 oc = uRo - uAvS[i].xyz;
     float b = dot(oc, rd);
-    float h = b * b - dot(oc, oc) + bd.y * bd.y;
+    float h = b * b - dot(oc, oc) + uAvS[i].w * uAvS[i].w;
     if (h < 0.0) continue;
     h = sqrt(h);
     t0 = min(t0, max(-b - h, 0.0));
@@ -376,7 +374,7 @@ vec4 avatarGround(vec3 p, vec3 n) {
     g.w *= 1.0 - shade * (0.55 - lift * 0.8);
     float x = (rr - 0.42) / 0.045;
     float k = exp(-x * x) * (0.75 + 0.25 * sin(uTime * 2.5 + uAvA[i].w)) + 0.25 * exp(-r2 / 0.06);
-    g.rgb += uAvG[i].rgb * k * 0.45 * (1.0 - smoothstep(0.05, 0.3, abs(d.y)));
+    g.rgb += avG(float(i)).rgb * k * 0.45 * (1.0 - smoothstep(0.05, 0.3, abs(d.y)));
   }
   return g;
 }
@@ -991,19 +989,20 @@ float avShape(vec3 q, float s) {
 vec2 avatarsMap(vec2 r, vec3 p) {
   for (int i = 0; i < MAX_AV; i++) {
     if (i >= uAvN) break;
-    vec4 P = uAvP[i];
-    vec3 d = p - P.xyz;
-    // Lejos (o detrás de algo más cerca): alcanza con la esfera que lo envuelve (alas y vuelo incluidos)
-    vec2 bd = avBound(uAvA[i]);
-    float bound = length(d - vec3(0.0, bd.x, 0.0)) - bd.y;
+    // Lejos (o detrás de algo más cerca): alcanza con la esfera que lo envuelve (alas y vuelo incluidos).
+    // Es lo que más se repite del shader (cada avatar, en cada paso de cada rayo): solo una resta y un largo
+    float bound = length(p - uAvS[i].xyz) - uAvS[i].w;
     if (bound > r.x) continue;
     if (bound > 0.3) { r = vec2(bound, AV_MAT + float(i)); continue; }
+    vec4 P = uAvP[i];
+    vec3 d = p - P.xyz;
     float c = cos(P.w);
     float s = sin(P.w);
     vec3 lq = vec3(d.x * c - d.z * s, d.y, d.x * s + d.z * c);
     // Transformado en el espectrograma (gesto 7, 8 o 9): una forma que gira sobre sus pies, en vez de la figura
-    gAvX = uAvC[i].w;
-    vec2 k = uAvB[i].z > 6.5 ? vec2(avShape(lq, uAvB[i].z - 7.0), 0.0) : avatarSdf(lq, uAvA[i], uAvB[i]);
+    gAvX = avC(float(i)).w;
+    vec4 B = avB(float(i));
+    vec2 k = B.z > 6.5 ? vec2(avShape(lq, B.z - 7.0), 0.0) : avatarSdf(lq, uAvA[i], B);
     if (k.x < r.x) r = vec2(k.x, AV_MAT + float(i) + k.y * 0.05);
   }
   return r;
@@ -1066,13 +1065,7 @@ float avatarsTrace(vec3 rd, float tmax, float pxA, out float am, out vec3 an) {
 
 // El color del brillo del avatar de ese material (para el contorno)
 vec3 avatarGlow(float m) {
-  float idx = floor(m - AV_MAT + 0.01);
-  vec3 g = vec3(1.0);
-  for (int i = 0; i < MAX_AV; i++) {
-    if (i >= uAvN) break;
-    if (abs(float(i) - idx) < 0.5) g = uAvG[i].rgb;
-  }
-  return g;
+  return avG(floor(m - AV_MAT + 0.01)).rgb;
 }
 
 
@@ -1112,21 +1105,17 @@ float avatarPart(float m) { return floor(fract(m - AV_MAT + 0.005) * 20.0); }
 vec3 avatarShade(vec3 p, vec3 n, vec3 rd, float m, float cell) {
   float idx = floor(m - AV_MAT + 0.01);
   float part = avatarPart(m);
-  vec4 C = vec4(0.8);
-  vec4 H = vec4(0.8);
-  vec4 G = vec4(1.0);
+  vec4 C = avC(idx);
+  vec4 H = avH(idx);
+  vec4 G = avG(idx);
+  vec4 B = avB(idx);
   vec4 P = vec4(0.0);
   vec4 A = vec4(0.0);
-  vec4 B = vec4(0.0);
   for (int i = 0; i < MAX_AV; i++) {
     if (i >= uAvN) break;
     if (abs(float(i) - idx) < 0.5) {
       P = uAvP[i];
       A = uAvA[i];
-      B = uAvB[i];
-      C = uAvC[i];
-      H = uAvH[i];
-      G = uAvG[i];
     }
   }
   // La forma del espectrograma: entera de un color (cian, rosa, ámbar), con la luz de la escena y su propio brillo
@@ -1405,11 +1394,19 @@ vec3 avatarAura(vec3 rd, float tHit, float pxA) {
   vec3 sum = vec3(0.0);
   for (int i = 0; i < MAX_AV; i++) {
     if (i >= uAvN) break;
+    // Los ojos están bien adentro de la esfera del avatar: si el rayo no la toca, no hay nada que sumar
+    vec3 sc = uAvS[i].xyz - uRo;
+    float st = dot(sc, rd);
+    if (dot(sc, sc) - st * st > uAvS[i].w * uAvS[i].w) continue;
+    // ...y de la esfera, solo la columna del cuerpo: los ojos nunca se alejan medio metro del eje del avatar
+    vec3 ax = cross(rd, vec3(0.0, 1.0, 0.0));
+    float ad = dot(sc, ax);
+    if (ad * ad > 0.25 * dot(ax, ax)) continue;
     vec4 P = uAvP[i];
     vec4 A = uAvA[i];
-    vec4 B = uAvB[i];
     if (fract(uTime * 0.23 + A.w * 0.37) < 0.03) continue; // parpadea cada tanto
     if (abs(avDigit(A.z, 524288.0, 8.0) - 4.5) < 0.6) continue; // con lentes (plateados o amarillos) no se le ven
+    vec4 B = avB(float(i));
     float c = cos(P.w);
     float s = sin(P.w);
     vec3 fw = vec3(-s, 0.0, -c);
@@ -1429,7 +1426,8 @@ vec3 avatarAura(vec3 rd, float tHit, float pxA) {
       if (tp < 0.0 || tp > tHit + 0.06) continue;
       float d2 = dot(oe, oe) - tp * tp;
       float wd = max(0.012, tp * pxA * 0.6);
-      sum += 1.3 * avTint(e == 0 ? mod(uAvH[i].w, 16.0) : uAvG[i].w, uAvG[i].rgb) * exp(-d2 / (wd * wd));
+      vec4 G = avG(float(i));
+      sum += 1.3 * avTint(e == 0 ? mod(avH(float(i)).w, 16.0) : G.w, G.rgb) * exp(-d2 / (wd * wd));
     }
   }
   return sum;
@@ -1480,10 +1478,35 @@ export const withAvatars = (glsl: string) => glsl + GLSL_AV_SCENE
 
 const P = new Float32Array(MAX_AVATARS * 4)
 const A = new Float32Array(MAX_AVATARS * 4)
-const C = new Float32Array(MAX_AVATARS * 4)
-const H = new Float32Array(MAX_AVATARS * 4)
-const G = new Float32Array(MAX_AVATARS * 4)
-const B = new Float32Array(MAX_AVATARS * 4)
+const S = new Float32Array(MAX_AVATARS * 4)
+const D = new Float32Array(MAX_AVATARS * 4 * 4) // la imagen de datos (uAvData): filas C, H, G y B, una columna por avatar
+
+// La imagen de datos, una por contexto de WebGL, en la unidad 5 (que nadie más usa). Lleva números tal cual
+// (códigos de partes de varios dígitos): hace falta una textura de floats
+const dataTex = new WeakMap<WebGLRenderingContext, WebGLTexture>()
+const bindAvatarData = (program: Program) => {
+  const gl = program.gl
+  gl.activeTexture(gl.TEXTURE5)
+  let tex = dataTex.get(gl)
+  if (!tex) {
+    tex = gl.createTexture()!
+    dataTex.set(gl, tex)
+    gl.bindTexture(gl.TEXTURE_2D, tex)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+    // WebGL2 las trae; WebGL1 (el creador de avatares, o un navegador viejo) con una extensión que tienen casi todos.
+    // shortcut: sin ella los avatares salen sin su color ni sus partes; si aparece un caso, repartir C, H, G y B en bytes
+    const rgba32f = (gl as unknown as { RGBA32F?: number }).RGBA32F
+    if (!rgba32f) gl.getExtension("OES_texture_float")
+    gl.texImage2D(gl.TEXTURE_2D, 0, rgba32f ?? gl.RGBA, MAX_AVATARS, 4, 0, gl.RGBA, gl.FLOAT, null)
+  }
+  gl.bindTexture(gl.TEXTURE_2D, tex)
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, MAX_AVATARS, 4, gl.RGBA, gl.FLOAT, D)
+  gl.activeTexture(gl.TEXTURE0)
+  program.i1("uAvData", 5)
+}
 
 // El volumen de la cabeza, como imagen (una por contexto de WebGL): se deja en la unidad 4, que nadie más
 // usa, para el pase de los avatares (uAvHead)
@@ -1509,6 +1532,14 @@ export const bindAvatarHead = (program: Program) => {
   program.i1("uAvHead", 4)
 }
 
+// La esfera que envuelve a un avatar: el centro sobre los pies y el radio. Con alas llega más lejos (medido: 1.05 m
+// a cada lado, 0.68 m atrás y 1.98 m de alto). El que flota (el espectro, avHover: de 0.25 a 0.35 m) sube con ella
+const avSphere = (a: Avatar): [number, number, number, number] => {
+  const big = a.look.wings > 0 && a.look.wings !== 7 // la 7 (bufanda) no es un ala
+  const hover = a.look.dress === 2
+  return [a.pos[0], a.pos[1] + (big ? 1.2 : 1.05) + (hover ? 0.3 : 0), a.pos[2], (big ? 1.45 : 1.3) + (hover ? 0.05 : 0)]
+}
+
 export const uploadAvatars = (program: Program, list: readonly Avatar[]) => {
   const n = Math.min(list.length, MAX_AVATARS)
   for (let i = 0; i < n; i++) {
@@ -1517,16 +1548,15 @@ export const uploadAvatars = (program: Program, list: readonly Avatar[]) => {
     const [eyeL, eyeR] = eyeTints(l)
     P.set([a.pos[0], a.pos[1], a.pos[2], a.yaw], i * 4)
     A.set([a.phase, a.walk, lookCode(l), a.seed], i * 4)
-    C.set([...LOOK_COLORS.cloth[l.cloth].rgb, lookCode2(l)], i * 4)
-    H.set([...LOOK_COLORS.hairColor[l.hairColor].rgb, eyeL + 16 * (l.gaze ?? 0)], i * 4)
-    G.set([...LOOK_COLORS.glow[l.glow].rgb, eyeR], i * 4)
-    B.set([a.crouch ?? 0, a.sit ?? 0, a.shape !== undefined && a.shape >= 0 ? 7 + a.shape : (a.emote ?? 0), a.emoteK ?? 0], i * 4)
+    S.set(avSphere(a), i * 4)
+    D.set([...LOOK_COLORS.cloth[l.cloth].rgb, lookCode2(l)], i * 4)
+    D.set([...LOOK_COLORS.hairColor[l.hairColor].rgb, eyeL + 16 * (l.gaze ?? 0)], (MAX_AVATARS + i) * 4)
+    D.set([...LOOK_COLORS.glow[l.glow].rgb, eyeR], (2 * MAX_AVATARS + i) * 4)
+    D.set([a.crouch ?? 0, a.sit ?? 0, a.shape !== undefined && a.shape >= 0 ? 7 + a.shape : (a.emote ?? 0), a.emoteK ?? 0], (3 * MAX_AVATARS + i) * 4)
   }
   program.i1("uAvN", n)
   program.v4("uAvP", P)
   program.v4("uAvA", A)
-  program.v4("uAvC", C)
-  program.v4("uAvH", H)
-  program.v4("uAvG", G)
-  program.v4("uAvB", B)
+  program.v4("uAvS", S)
+  bindAvatarData(program)
 }
