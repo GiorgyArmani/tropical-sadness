@@ -116,13 +116,16 @@ export default function DominoGame({ table, onClose }: { table: number; onClose:
 
   // Mientras la ventana está abierta, el avatar se sienta en su silla de esta mesa (Ascii3D)
   useEffect(() => (setDominoOpen(table), () => setDominoOpen(null)), [table])
+  // Sentado en otra mesa: la ventana está por cambiar a esa (el siguiente cruce del torneo) o falta la respuesta de haberse
+  // levantado. Pedir puesto aquí en ese momento lo levantaría de la otra
+  const elsewhere = dom.table !== null && dom.table !== table
   // Al abrir con sala: pedir puesto; si no llega la mesa a tiempo, contra bots. Al cerrar: levantarse
   useEffect(() => {
-    if (mode !== "wait") return
+    if (mode !== "wait" || elsewhere) return
     sendDomino({ a: "sit", table })
     const id = window.setTimeout(() => setGaveUp(true), WAIT_MS)
     return () => window.clearTimeout(id)
-  }, [mode, table])
+  }, [mode, table, elsewhere])
   // Al cerrar la ventana (no al pasar de esperar a jugar): levantarse de la mesa del servidor
   const modeRef = useRef(mode)
   useEffect(() => {
@@ -522,7 +525,10 @@ export default function DominoGame({ table, onClose }: { table: number; onClose:
           )}
           {g?.end && !watching && (
             <span className="flex items-center gap-2">
-              <span className="ts-bold">{won === "us" ? t("¡ganaron la partida!", "you won the match!") : won === "them" ? t("perdieron la partida.", "you lost the match.") : ""}</span>
+              <span className="ts-bold">
+                {won === "us" ? t("¡ganaron la partida!", "you won the match!") : won === "them" ? t("perdieron la partida.", "you lost the match.") : ""}
+                {won && v?.match ? t(" volviendo al torneo…", " back to the tournament…") : ""}
+              </span>
               {/* Ganado un cruce de torneo no hay otra mano: el servidor anota quién pasa de ronda */}
               {!(won && v?.match) && (
                 <button type="button" onClick={() => send({ a: "start" })} className="ts-px-btn ts-px-btn--primary h-7 gap-1.5 px-3 text-black">

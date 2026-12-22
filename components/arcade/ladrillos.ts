@@ -1,8 +1,9 @@
-import { H, W, type Game, type Input, type Sound } from "./types"
+import { H, W, type Game, type Input, type Sound, type Versus } from "./types"
 
 // Ladrillos: piezas de cuatro bloques caen en un pozo de 10 x 18; se giran y se acomodan, y cada fila llena
 // se derrumba. Los bloques son los ladrillos rojos de la torre de david, con sus ventanas encendidas.
-// Flechas: mover; arriba: girar; abajo: bajar rápido; disparo: soltarla de una
+// Flechas: mover; arriba: girar; abajo: bajar rápido; disparo: soltarla de una.
+// En un duelo (vs), tumbar dos filas o más le manda filas grises al rival, que suben desde el fondo cuando fija su pieza
 const COLS = 10
 const ROWS = 18
 const C = 7 // píxeles por bloque
@@ -19,12 +20,13 @@ const SHAPES: [number, number][][] = [
   [[1, 0], [0, 1], [1, 1], [2, 1]],
   [[0, 0], [1, 0], [1, 1], [2, 1]],
 ]
-const COLORS = ["#c8553d", "#d9774b", "#a8402e", "#e39b5c", "#8c3a2b", "#cf6a4a", "#b84f36"]
+const COLORS = ["#c8553d", "#d9774b", "#a8402e", "#e39b5c", "#8c3a2b", "#cf6a4a", "#b84f36", "#6b6670"] // la última, las filas del rival
+const ATTACK = [0, 0, 1, 2, 4] // las filas que se mandan, según cuántas se tumban
 const SCORE = [0, 100, 300, 500, 800]
 
 type Piece = { k: number; cells: [number, number][]; x: number; y: number }
 
-export function createLadrillos(sfx: (s: Sound) => void, en: boolean): Game {
+export function createLadrillos(sfx: (s: Sound) => void, en: boolean, vs?: Versus): Game {
   const grid: number[][] = Array.from({ length: ROWS }, () => Array(COLS).fill(-1))
   let bag: number[] = []
   const draw7 = () => {
@@ -39,6 +41,8 @@ export function createLadrillos(sfx: (s: Sound) => void, en: boolean): Game {
   let over = false
   let fall = 0
   const hold = { left: 0, right: 0 } // cuánto lleva apretada cada flecha (se repite sola)
+  let soft = 0 // cuánto lleva apretada la de abajo
+  let landed = false // la pieza se fijó con la de abajo apretada: hay que soltarla, así la siguiente no sale disparada
   let prev = { up: false, fire: false }
   let flash = 0 // las filas que se derrumban parpadean un momento
   const level = () => 1 + Math.floor(lines / 10)
@@ -61,6 +65,7 @@ export function createLadrillos(sfx: (s: Sound) => void, en: boolean): Game {
       }
   }
   const lock = () => {
+    landed = true
     for (const [cx, cy] of cur.cells) {
       if (cur.y + cy < 0) {
         over = true
@@ -84,10 +89,21 @@ export function createLadrillos(sfx: (s: Sound) => void, en: boolean): Game {
       score += SCORE[n] * level()
       flash = 0.15
       sfx(n >= 4 ? "win" : "hit")
+      if (ATTACK[n]) vs?.attack(ATTACK[n])
     }
+    // Las filas que mandó el rival empujan todo hacia arriba, con un solo hueco; si algo se sale, se acabó
+    const up = Math.min(vs?.take() ?? 0, ROWS)
+    if (up) {
+      const hole = Math.floor(Math.random() * COLS)
+      const out = grid.splice(0, up)
+      for (let i = 0; i < up; i++) grid.push(Array.from({ length: COLS }, (_, x) => (x === hole ? -1 : 7)))
+      sfx("boom")
+      if (out.some((row) => row.some((v) => v >= 0))) over = true
+    }
+    vs?.show(grid.map((row) => row.map((v) => (v < 0 ? "." : v)).join("")).join(""))
     cur = make(next)
     next = draw7()
-    if (!fits(cur.cells, cur.x, cur.y)) {
+    if (over || !fits(cur.cells, cur.x, cur.y)) {
       over = true
       sfx("lose")
     }
@@ -96,6 +112,12 @@ export function createLadrillos(sfx: (s: Sound) => void, en: boolean): Game {
   const drop = () => {
     if (fits(cur.cells, cur.x, cur.y + 1)) cur.y++
     else lock()
+  }
+
+  const softDrop = () => {
+    score += 1
+    fall = 0
+    drop()
   }
 
   const step = (dt: number, inp: Input) => {
@@ -123,11 +145,22 @@ export function createLadrillos(sfx: (s: Sound) => void, en: boolean): Game {
       }
     }
     if (over) return
-    const every = inp.down ? 0.04 : Math.max(0.08, 0.8 - (level() - 1) * 0.07)
+    // Abajo: una fila al apretar y, si se deja apretada, se repite a un paso que se puede seguir con la vista
+    if (!inp.down) {
+      soft = 0
+      landed = false
+    } else if (!landed) {
+      if (soft === 0) softDrop()
+      soft += dt
+      while (!landed && soft > 0.2) {
+        soft -= 0.06
+        softDrop()
+      }
+    }
+    const every = Math.max(0.08, 0.8 - (level() - 1) * 0.07)
     fall += dt
     while (fall >= every && !over) {
       fall -= every
-      if (inp.down) score += 1
       drop()
     }
   }
@@ -169,6 +202,20 @@ export function createLadrillos(sfx: (s: Sound) => void, en: boolean): Game {
     for (const [cx, cy] of SHAPES[next]) block(g, px + cx * C, Y0 + 8 + cy * C, next)
     g.fillStyle = "#7dff9a"
     for (let i = 0; i < Math.min(level(), 10); i++) g.fillRect(px + i * 4, Y0 + 50, 3, 6)
+    // En un duelo, el pozo del rival en chiquito y, pegadas al propio, las filas que vienen subiendo
+    if (vs) {
+      g.fillStyle = "#1c1824"
+      g.fillRect(px - 1, Y0 + 63, COLS * 4 + 2, ROWS * 3 + 2)
+      const foe = vs.foe()
+      for (let i = 0; i < foe.length; i++) {
+        if (foe[i] === ".") continue
+        g.fillStyle = COLORS[Number(foe[i])]
+        g.fillRect(px + (i % COLS) * 4, Y0 + 64 + Math.floor(i / COLS) * 3, 3, 2)
+      }
+      const n = Math.min(vs.pending(), ROWS)
+      g.fillStyle = "#ff4d4d"
+      g.fillRect(X0 + COLS * C + 3, Y0 + (ROWS - n) * C, 2, n * C)
+    }
   }
 
   return {

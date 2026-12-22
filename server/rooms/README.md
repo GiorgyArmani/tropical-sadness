@@ -47,4 +47,5 @@ Para probar en local: `npm install && npm start` aquí, y `NEXT_PUBLIC_ROOMS_URL
 
 ## Pruebas
 
-`npm test`: dos personas se ven, una sala llena abre otra, otro dominio no entra y la limpieza de datos.
+`npm test`: dos personas se ven, una sala llena abre otra, los torneos de dominó, los duelos de ladrillos, otro
+dominio no entra y la limpieza de datos.

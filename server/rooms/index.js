@@ -18,6 +18,9 @@
 //   cliente -> { t: "tor", a: "join", mate? } / { a: "leave" }      se inscribe en el torneo de dominó (mate: el nick de quien ya abrió pareja) o se sale
 //   cliente -> { t: "tor", a: "open", key, goal }                 el organizador abre la inscripción (key: TOURNEY_KEY; goal: uno de GOALS)
 //   cliente -> { t: "tor", a: "go", key } / { a: "end", key }     arranca el torneo (sortea las llaves) / lo cancela o lo cierra
+//   cliente -> { t: "vs", a: "find" } / { a: "quit" }               busca rival para un duelo de ladrillos (desde el arcade) / deja la espera o abandona el duelo
+//   cliente -> { t: "vs", a: "board", board }                     cómo va su pozo, con cada pieza que fija (BOARD)
+//   cliente -> { t: "vs", a: "atk", n } / { a: "lost" }             le manda n filas al rival / se le llenó el pozo
 //   servidor -> { t: "welcome", id, room, players: [Player], loops: [Shared], playing }  al entrar: quiénes están, los loops y el que suena
 //   servidor -> { t: "join", ...Player } / { t: "leave", id }     alguien llegó o se fue
 //   servidor -> { t: "s", p: [[id, x, y, z, yaw, walk, pose], ...] } posiciones, TICK_MS, solo si cambiaron
@@ -27,8 +30,12 @@
 //   servidor -> { t: "play", key, nick }                          lo que suena en los parlantes cambió (a todos)
 //   servidor -> { t: "dom", table, view }                         la mesa como la ve cada quien sentado (domino.js viewFor; table null: ya no está sentado)
 //                                                                 (con call: true, su cruce del torneo tiene mesa y ya está sentado: la página la abre)
+//                                                                 (con done: true, terminó el cruce del torneo que jugaba o miraba: la página pasa a la pizarra)
 //   servidor -> { t: "tor", view }                                el torneo de la sala (torneo.js; null: no hay), a todos con cada cambio
 //   servidor -> { t: "tor", err }                                 al organizador: "key" (clave mala) o "pairs" (faltan parejas presentes)
+//   servidor -> { t: "vs", a: "go", foe }                         apareció rival (foe: su nick): empieza el duelo
+//   servidor -> { t: "vs", a: "board", board } / { a: "atk", n }    el pozo del rival / las filas que mandó
+//   servidor -> { t: "vs", a: "end", won }                        terminó el duelo
 //   (walk: 0 quieto, 1 caminando, 2 corriendo; pose: 0 de pie, 1 agachado, 2 sentado, 3 saluda, 4 baila, 5 celebra,
 //    6 tocando el sampler, 7..9 transformado en el espectrograma: cubo, esfera, tetraedro)
 //
@@ -67,6 +74,8 @@ const HALLACA_MS = 15000 // hacer una hallaca lleva sus pasos: más seguido que 
 const HALLACAS_MAX = 99
 const TABLES = 3 // las mesas de dominó del bodegón (components/ascii3d/scenes/bodegon.ts)
 const DOM_SCENE = "bodegon"
+const VS_SCENE = "arcade"
+const BOARD = /^[0-7.]{180}$/ // el pozo de ladrillos, 10 x 18 por filas (components/arcade/ladrillos.ts)
 const NEXT_MS = 8000 // en una mesa de torneo: la pausa antes de repartir sola la mano siguiente (o de soltar la mesa al terminar la partida)
 const TOURNEY_KEY = process.env.TOURNEY_KEY ?? ""
 const KEY_TRIES = 5 // claves malas por conexión antes de cortarla
@@ -230,21 +239,52 @@ const torAssign = (room) => {
     domSend(room, k)
   }
 }
-// La pareja team ganó el cruce de la mesa k: pasa de ronda y la mesa queda como cualquiera (con la partida
-// terminada a la vista) hasta que otro cruce la tome
+// La pareja team ganó el cruce de la mesa k: pasa de ronda y la mesa queda vacía para otro cruce. Quienes estaban en
+// ella van a la pizarra a esperar, menos a quien ya le toca el siguiente (torCall lo sentó: si se le avisara, se levantaría)
 const torWin = (room, k, team) => {
   const tb = room.tables[k]
   win(room.tourney, tb.match.r, tb.match.m, team)
-  delete tb.match
+  clearTimeout(tb.timer)
+  room.tables[k] = newTable()
   torAssign(room)
   broadcast(room, { t: "tor", view: room.tourney })
-  if (room.tables[k] === tb) domSend(room, k)
+  for (const id of [...tb.watchers, ...tb.seats.map((s) => s?.id)]) {
+    const p = room.players.get(id)
+    if (p && !room.tables.some((x) => x.seats.some((s) => s?.id === id))) send(p, { t: "dom", done: true })
+  }
+}
+
+// --- Los duelos de ladrillos: el juego corre en cada navegador; aquí se junta a los dos y se pasan los pozos y los ataques.
+// La espera es una sola para todos los arcades. shortcut: el servidor le cree a cada navegador que perdió o cuántas filas
+// tumbó; si algún día hay premios, hay que llevar el juego aquí
+let vsWait = null
+const vsEnd = (loser) => {
+  const foe = loser.foe
+  if (!foe) return
+  loser.foe = foe.foe = null
+  send(loser, { t: "vs", a: "end", won: false })
+  send(foe, { t: "vs", a: "end", won: true })
+}
+const vsQuit = (p) => {
+  if (vsWait === p) vsWait = null
+  vsEnd(p)
+}
+const vsFind = (p) => {
+  if (p.foe || vsWait === p) return
+  if (!vsWait) return void (vsWait = p)
+  const foe = vsWait
+  vsWait = null
+  p.foe = foe
+  foe.foe = p
+  send(p, { t: "vs", a: "go", foe: foe.nick })
+  send(foe, { t: "vs", a: "go", foe: p.nick })
 }
 
 const leave = (p) => {
   const room = p.room
   if (!room) return
   domStand(p)
+  vsQuit(p)
   room.players.delete(p.id)
   p.room = null
   if (room.players.size) return broadcast(room, { t: "leave", id: p.id })
@@ -366,6 +406,12 @@ const onMessage = (p, raw) => {
       const ok = m.a === "start" ? !over && startHand(tb, now) : act(tb, seat, { a: m.a, tile, side: m.side }, now)
       if (ok) domSend(room, k)
     }
+  } else if (m.t === "vs" && p.room?.key.startsWith(`${VS_SCENE}#`)) {
+    if (m.a === "find") vsFind(p)
+    else if (m.a === "quit") vsQuit(p)
+    else if (m.a === "lost") vsEnd(p)
+    else if (p.foe && m.a === "board" && typeof m.board === "string" && BOARD.test(m.board)) send(p.foe, { t: "vs", a: "board", board: m.board })
+    else if (p.foe && m.a === "atk" && int(m.n, 1, 4)) send(p.foe, { t: "vs", a: "atk", n: m.n })
   } else if (m.t === "tor" && p.room?.tables.length && p.pos) {
     const room = p.room
     const tor = room.tourney
@@ -433,7 +479,7 @@ export const start = (port = PORT) => {
     if (wss.clients.size >= MAX_CONN || (perIp.get(ip) ?? 0) >= MAX_PER_IP) return refuse(socket, 429, "Too Many Requests")
     wss.handleUpgrade(req, socket, head, (ws) => {
       perIp.set(ip, (perIp.get(ip) ?? 0) + 1)
-      const p = { id: nextId++, ws, ip, nick: "anon", look: null, pos: null, room: null, alive: true, count: 0, windowAt: 0, saidAt: 0, loopAt: 0, playAt: 0, hallacaAt: 0, badKeys: 0 }
+      const p = { id: nextId++, ws, ip, nick: "anon", look: null, pos: null, room: null, foe: null, alive: true, count: 0, windowAt: 0, saidAt: 0, loopAt: 0, playAt: 0, hallacaAt: 0, badKeys: 0 }
       ws.on("pong", () => (p.alive = true))
       ws.on("message", (data, isBinary) => {
         if (!isBinary) onMessage(p, data.toString())

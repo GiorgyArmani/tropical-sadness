@@ -238,13 +238,98 @@ test("salas", async (t) => {
       domAuto(room, 0)
     }
     const done = await b.next((m) => m.t === "tor" && m.view?.phase === "done")
-    const side = room.tables[0].score[0] >= 50 ? 0 : 1
+    const side = done.view.rounds[0][0].win
     assert.equal(done.view.champ, done.view.rounds[0][0].p[side])
     assert.equal(done.view.pairs[done.view.champ].includes("ana"), seat("ana") % 2 === side)
+    // Terminado el cruce, la mesa queda vacía y a quienes estaban (jugando o mirando) los mandan a la pizarra
     assert.equal(room.tables[0].match, undefined)
+    assert.equal(room.tables[0].hand, null)
+    for (const x of [a2, b, c, d]) await x.next((m) => m.t === "dom" && m.done)
     a2.send({ t: "tor", a: "end", key: KEY })
     assert.equal((await d.next((m) => m.t === "tor" && m.view === null)).view, null)
     for (const x of [a2, b, c, d]) x.ws.close()
+  })
+
+  await t.test("entre cruces del torneo se espera en la pizarra, y la final sienta a los ganadores", async () => {
+    const nicks = ["ana", "beto", "caro", "dani"]
+    const cs = {}
+    for (const nick of nicks) {
+      const c = (cs[nick] = await client())
+      c.send({ t: "hi", scene: "bodegon", nick })
+      await c.next((m) => m.t === "welcome")
+      c.send({ t: "p", x: 2, y: 0, z: -1, yaw: 0, walk: 0, pose: 0 })
+    }
+    cs.ana.send({ t: "tor", a: "open", key: KEY, goal: 50 })
+    await cs.dani.next((m) => m.t === "tor" && m.view)
+    for (const nick of nicks) cs[nick].send({ t: "tor", a: "join" })
+    await cs.ana.next((m) => m.t === "tor" && m.view?.pairs.length === 4)
+    cs.ana.send({ t: "tor", a: "go", key: KEY })
+    for (const nick of nicks) await cs[nick].next((m) => m.t === "dom" && m.call)
+    const room = [...rooms.values()].find((r) => r.tourney)
+    const finish = (r, m, k) => {
+      for (let i = 0; room.tourney.rounds[r][m].win === null; i++) {
+        assert.ok(i < 5000)
+        domAuto(room, k)
+      }
+      const x = room.tourney.rounds[r][m]
+      return [room.tourney.pairs[x.p[x.win]][0], room.tourney.pairs[x.p[1 - x.win]][0]]
+    }
+    const seated = (nick) => room.tables.findIndex((tb) => tb.seats.some((s) => s?.nick === nick))
+    // La primera semifinal: los dos a la pizarra, sin mesa, mientras la otra sigue
+    const [w1, l1] = finish(0, 0, 0)
+    for (const n of [w1, l1]) {
+      await cs[n].next((m) => m.t === "dom" && m.done)
+      assert.equal(seated(n), -1)
+    }
+    // La segunda: su ganador y el de la primera quedan sentados en la final; solo el que perdió va a la pizarra
+    const [w2, l2] = finish(0, 1, 1)
+    await cs[l2].next((m) => m.t === "dom" && m.done)
+    assert.equal(seated(l2), -1)
+    const k = room.tourney.rounds[1][0].table
+    assert.equal(seated(w1), k)
+    assert.equal(seated(w2), k)
+    await assert.rejects(cs[w2].next((m) => m.t === "dom" && m.done), /no llegó/)
+    for (const nick of nicks) cs[nick].ws.close()
+  })
+
+  await t.test("un duelo de ladrillos: se juntan dos, se pasan pozos y filas, y gana quien queda", async () => {
+    const enter = async (nick, scene = "arcade") => {
+      const c = await client()
+      c.send({ t: "hi", scene, nick })
+      await c.next((m) => m.t === "welcome")
+      return c
+    }
+    const a = await enter("ana")
+    const b = await enter("beto")
+    a.send({ t: "vs", a: "find" })
+    a.send({ t: "vs", a: "find" }) // dos veces: nadie juega contra sí mismo
+    b.send({ t: "vs", a: "find" })
+    assert.equal((await a.next((m) => m.t === "vs")).foe, "beto")
+    assert.equal((await b.next((m) => m.t === "vs")).foe, "ana")
+    a.send({ t: "vs", a: "board", board: "<script>" }) // no es un pozo: se descarta
+    a.send({ t: "vs", a: "atk", n: 99 })
+    a.send({ t: "vs", a: "board", board: ".".repeat(170) + "7".repeat(10) })
+    a.send({ t: "vs", a: "atk", n: 2 })
+    assert.equal((await b.next((m) => m.a === "board")).board.length, 180)
+    assert.equal((await b.next((m) => m.a === "atk")).n, 2)
+    b.send({ t: "vs", a: "lost" })
+    assert.equal((await a.next((m) => m.a === "end")).won, true)
+    assert.equal((await b.next((m) => m.a === "end")).won, false)
+    // Quien se va a mitad del duelo lo pierde, y quien se va esperando no deja un rival fantasma
+    const c = await enter("caro")
+    const d = await enter("dani")
+    c.send({ t: "vs", a: "find" })
+    d.send({ t: "vs", a: "find" })
+    await c.next((m) => m.a === "go")
+    d.ws.close()
+    assert.equal((await c.next((m) => m.a === "end")).won, true)
+    const e = await enter("eli")
+    e.send({ t: "vs", a: "find" })
+    e.send({ t: "vs", a: "quit" })
+    const f = await enter("fer")
+    f.send({ t: "vs", a: "find" })
+    await assert.rejects(f.next((m) => m.a === "go"), /no llegó/)
+    for (const x of [a, b, c, e, f]) x.ws.close()
   })
 
   await t.test("otro dominio no entra", async () => {

@@ -3,7 +3,8 @@
 // La pizarra del torneo de dominó del bodegón (se abre en la barra): la inscripción por parejas, las llaves y, para
 // el equipo, los botones de organizar. El torneo lo lleva el servidor de salas (server/rooms/torneo.js): aquí solo se
 // muestra lo que manda y se le piden cosas. Es por eliminación directa; cuando el cruce de alguien tiene mesa, el
-// servidor lo sienta y su mesa se abre sola (TropicalSadnessLanding).
+// servidor lo sienta y su mesa se abre sola (TropicalSadnessLanding). Entre cruce y cruce es la pantalla de espera: al
+// terminar uno, la mesa se cierra y se vuelve aquí.
 //
 // Organizar pide la clave del equipo (TOURNEY_KEY en el servidor): va con cada pedido y se guarda mientras dure la pestaña
 import { useState } from "react"
@@ -35,6 +36,25 @@ export default function Torneo({ nick, onTable, onClose }: { nick: string; onTab
   const rounds = tor?.rounds ?? []
   const roundName = (r: number) => [t("final", "final"), t("semifinales", "semifinals"), t("cuartos de final", "quarterfinals")][rounds.length - 1 - r]
   const myTable = mine < 0 ? null : (rounds.flat().find((x) => x.table !== null && x.p.includes(mine))?.table ?? null)
+  // Cómo va uno mientras no juega: eliminado, o a quién espera
+  const waiting = () => {
+    if (mine < 0 || tor?.phase !== "on" || myTable !== null) return ""
+    if (rounds.flat().some((x) => x.win !== null && x.p.includes(mine) && x.p[x.win] !== mine))
+      return t("tu pareja quedó fuera del torneo. puedes mirar los cruces que faltan.", "your team is out of the tournament. you can watch the remaining matches.")
+    const r = rounds.findIndex((round) => round.some((x) => x.win === null && x.p.includes(mine)))
+    if (r < 0) return ""
+    const m = rounds[r].findIndex((x) => x.p.includes(mine))
+    const foe = rounds[r][m].p[0] === mine ? 1 : 0
+    const from = r > 0 && rounds[r][m].p[foe] === null ? rounds[r - 1][m * 2 + foe] : null // el cruce de donde sale el rival
+    const pass = r > 0 ? t(`¡están en la ${roundName(r) === "final" ? "final" : "semifinal"}! `, `you're in the ${roundName(r) === "final" ? "final" : "semifinals"}! `) : ""
+    return (
+      pass +
+      (from
+        ? t(`espera aquí: tu mesa se abre sola cuando terminen ${pairName(from.p[0])} contra ${pairName(from.p[1])}.`, `wait here: your table opens by itself when ${pairName(from.p[0])} vs ${pairName(from.p[1])} is over.`)
+        : t("espera aquí: tu mesa se abre sola en cuanto se libere una.", "wait here: your table opens by itself as soon as one is free."))
+    )
+  }
+  const waitText = waiting()
 
   return (
     <div
@@ -102,6 +122,11 @@ export default function Torneo({ nick, onTable, onClose }: { nick: string; onTab
                 ? t(`¡campeones: ${pairName(tor.champ)}!`, `champions: ${pairName(tor.champ)}!`)
                 : t(`torneo en juego · partidas a ${tor.goal}`, `tournament on · matches to ${tor.goal}`)}
             </p>
+            {waitText && (
+              <p aria-live="polite" className="ts-inset p-2">
+                {waitText}
+              </p>
+            )}
             {myTable !== null && (
               <button type="button" onClick={() => onTable(myTable)} className="ts-px-btn ts-px-btn--primary h-8 gap-1.5 self-start px-3">
                 {t(`ir a mi mesa (la ${myTable + 1})`, `go to my table (${myTable + 1})`)}

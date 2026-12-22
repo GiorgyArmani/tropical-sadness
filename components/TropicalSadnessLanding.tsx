@@ -34,7 +34,7 @@ import { STREAM_SOUND_EVENT, closeStream } from "./ascii3d/stream"
 import ConfirmLink from "./ConfirmLink"
 import ControlsHelp from "./ControlsHelp"
 import HallacaGame from "./HallacaGame"
-import { DOMINO_CALL_EVENT } from "./domino/store"
+import { DOMINO_CALL_EVENT, TORNEO_OPEN_EVENT } from "./domino/store"
 // Los juegos del arcade se bajan recién al jugar uno
 const ArcadeGame = dynamic(() => import("./arcade/ArcadeGame"), { ssr: false })
 const DominoGame = dynamic(() => import("./domino/DominoGame"), { ssr: false })
@@ -201,11 +201,16 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
   // El arcade y las mesas de dominó del bodegón: lo que se está jugando, en esa visita (con el juego abierto el 3D queda en pausa, como con el sampler)
   const [arcadeGame, setArcadeGame] = useState<{ id: string; visit: number } | null>(null)
   const playing = mode === "3d" && (placeId === "arcade" || placeId === "bodegon") && arcadeGame?.visit === place.visit ? arcadeGame.id : null
-  // Su cruce del torneo de dominó ya tiene mesa (el servidor lo sentó): se abre esa mesa
+  // Su cruce del torneo de dominó ya tiene mesa (el servidor lo sentó): se abre esa mesa. Al terminar, la pizarra
   useEffect(() => {
     const on = (e: Event) => setArcadeGame({ id: `domino${(e as CustomEvent<number>).detail}`, visit: place.visit })
+    const wait = () => setArcadeGame({ id: "torneo", visit: place.visit })
     window.addEventListener(DOMINO_CALL_EVENT, on)
-    return () => window.removeEventListener(DOMINO_CALL_EVENT, on)
+    window.addEventListener(TORNEO_OPEN_EVENT, wait)
+    return () => {
+      window.removeEventListener(DOMINO_CALL_EVENT, on)
+      window.removeEventListener(TORNEO_OPEN_EVENT, wait)
+    }
   }, [place.visit])
   // El stream del anfiteatro en grande y con sonido (la radio se calla mientras). Se abre en el anfiteatro y viaja
   // contigo: sigue abierta en las otras salas y en el 2D hasta que la cierras

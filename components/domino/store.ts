@@ -36,6 +36,7 @@ export type TorSend = { t: "tor"; a: "join"; mate?: string } | { t: "tor"; a: "l
 
 export const DOMINO_SEND_EVENT = "ts-domino-send"
 export const DOMINO_CALL_EVENT = "ts-domino-call" // el servidor sentó a uno en la mesa de su cruce del torneo: se abre esa mesa (detail: cuál)
+export const TORNEO_OPEN_EVENT = "ts-torneo-open" // terminó el cruce que jugaba o miraba: se cierra la mesa y se abre la pizarra, a esperar el siguiente
 let asked: number | null = null // la mesa en la que se pidió puesto por última vez
 export const sendDomino = (m: DomSend | TorSend) => {
   if (m.a === "sit") {
@@ -72,7 +73,8 @@ export const dominoSeat = () => {
 }
 export const setDominoOnline = (online: boolean) => set(online ? { online } : { online, table: null, view: null, tor: null, torErr: null })
 // Lo que llega del servidor: { table, view } (table null: ya no está sentado; full: la mesa estaba llena)
-export const setDominoView = (m: { table?: unknown; view?: unknown; full?: unknown; call?: unknown }) => {
+export const setDominoView = (m: { table?: unknown; view?: unknown; full?: unknown; call?: unknown; done?: unknown }) => {
+  if (m.done === true) return void window.dispatchEvent(new Event(TORNEO_OPEN_EVENT)) // la mesa sigue como estaba hasta que su ventana se cierre (y se levante)
   set({ table: typeof m.table === "number" ? m.table : null, view: m.view && typeof m.view === "object" ? (m.view as DomView) : null, full: m.full === true ? asked : null })
   if (m.call === true && typeof m.table === "number") window.dispatchEvent(new CustomEvent(DOMINO_CALL_EVENT, { detail: m.table }))
 }
