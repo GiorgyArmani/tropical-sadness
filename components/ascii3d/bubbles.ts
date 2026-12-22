@@ -55,8 +55,29 @@ const wrap = (text: string) => {
 
 // La letra de tropi.OS (next/font la deja en --font-dot)
 let font = ""
-const osFont = () =>
-  font || (font = `${LH}px ${getComputedStyle(document.documentElement).getPropertyValue("--font-dot").trim() || "monospace"}`)
+const osFont = (px = LH) =>
+  `${px}px ${(font ||= getComputedStyle(document.documentElement).getPropertyValue("--font-dot").trim() || "monospace")}`
+
+// El nick sobre la cabeza: (x, y) es el centro de abajo, en px de pantalla, y far los metros hasta la persona.
+// No usa la letra de la película, que es diminuta: crece al acercarse y nunca baja de 18 px.
+// Con una placa oscura detrás, para que se lea sobre los avatares y los cielos claros. Devuelve su alto
+export const drawNick = (ctx: CanvasRenderingContext2D, text: string, x: number, y: number, far: number, alpha: number) => {
+  const px = Math.round(Math.min(Math.max(150 / Math.max(far, 1), 18), 28))
+  ctx.save()
+  ctx.font = osFont(px)
+  ctx.textAlign = "center"
+  ctx.textBaseline = "middle"
+  const w = Math.ceil(ctx.measureText(text).width) + PAD * 2
+  const h = px + 2
+  ctx.globalAlpha = alpha * 0.8
+  ctx.fillStyle = DARK
+  ctx.fillRect(Math.round(x - w / 2), Math.round(y) - h, w, h)
+  ctx.globalAlpha = alpha
+  ctx.fillStyle = "#ffffff"
+  ctx.fillText(text, Math.round(x), Math.round(y - h / 2))
+  ctx.restore()
+  return h
+}
 
 // Una burbuja con la colita hacia abajo: (x, y) es la punta de la colita, en px de pantalla
 export const drawBubble = (ctx: CanvasRenderingContext2D, text: string, x: number, y: number, alpha: number) => {

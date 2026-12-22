@@ -21,7 +21,7 @@ import type { CellRect } from "./engine/edges"
 import { LightRig } from "./engine/lighting"
 import { lookOf, poseDrop, MAX_AVATARS, STRIDE, uploadAvatars, withAvatars, type Avatar, type Look } from "./engine/avatars"
 import { createBots, stepBots } from "./bots"
-import { SAY_EVENT, SAY_MAX, drawBubble, sayAlpha, sayLife, type Said } from "./bubbles"
+import { SAY_EVENT, SAY_MAX, drawBubble, drawNick, sayAlpha, sayLife, type Said } from "./bubbles"
 import { createRoomLink } from "./net"
 import { PLAY_LOOP_EVENT, SHARE_LOOP_EVENT, type Loop } from "../sampler/shared"
 import { HALLACA_EVENT, HALLACA_MAKE_EVENT, readVisited, unlockFeat } from "../useVisited"
@@ -1439,34 +1439,25 @@ export default function Ascii3D({
           ctx.fillText(ch, x, y)
         }
       }
-      // Sobre la cabeza de cada persona, su nick (los bots no tienen), más tenue de lejos; y encima, lo
+      // Sobre la cabeza de cada persona, su nick (los bots no tienen), que se apaga al final; y encima, lo
       // último que dijo en el chat, un rato. La burbuja propia se ve en tercera persona (sobre el avatar)
       const heads: (Avatar & { nick: string; say?: Said; pose?: number })[] =
         me.length && mySay && now - mySay.at < sayLife(mySay.text) ? [...people, { ...me[0], nick: "", say: mySay }] : people
       if (sc.avatars && heads.length && phase.kind !== "out" && staticAmt < 0.5) {
         const ctx = film.ctx
-        for (const o of heads) {
-          const far = Math.hypot(o.pos[0] - ro[0], o.pos[2] - ro[2])
+        const farOf = (o: Avatar) => Math.hypot(o.pos[0] - ro[0], o.pos[2] - ro[2])
+        // Primero los lejanos: el nombre de quien está cerca queda encima
+        for (const o of [...heads].sort((a, b) => farOf(b) - farOf(a))) {
+          const far = farOf(o)
           if (far > 16) continue
           // La cabeza baja si está agachado o sentado
           const q = camera.project([o.pos[0], o.pos[1] + 2.05 - poseDrop(o.look, o.crouch ?? 0, o.sit ?? 0), o.pos[2]])
           if (!q) continue
           const sp = film.toScreen(q)
-          const near = clamp((16 - far) / 6, 0, 1)
+          const near = clamp((16 - far) / 2, 0, 1)
           let tip = sp.y
-          if (o.nick) {
-            // Con contorno oscuro: se lee también sobre los cielos claros (la cresta al atardecer). Quien
-            // está tocando el sampler lleva una nota
-            const label = o.pose === 6 ? `♪ ${o.nick}` : o.nick
-            ctx.textAlign = "center"
-            ctx.lineWidth = 2
-            ctx.strokeStyle = rgb([20, 16, 31], 0.9 * near)
-            ctx.strokeText(label, sp.x, sp.y - film.lh)
-            ctx.fillStyle = rgb([235, 225, 245], 0.9 * near)
-            ctx.fillText(label, sp.x, sp.y - film.lh)
-            ctx.textAlign = "start"
-            tip -= film.lh
-          }
+          // Quien está tocando el sampler lleva una nota
+          if (o.nick) tip -= drawNick(ctx, o.pose === 6 ? `♪ ${o.nick}` : o.nick, sp.x, sp.y, far, near)
           if (o.say) drawBubble(ctx, o.say.text, sp.x, tip - 2, near * sayAlpha(o.say, now))
         }
       }
