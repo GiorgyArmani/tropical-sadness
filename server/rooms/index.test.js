@@ -1,6 +1,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import WebSocket from "ws"
+import { boardOf, move, newPit } from "./ladrillos.js"
 
 process.env.ALLOWED_ORIGINS = "https://ejemplo.test"
 process.env.TOURNEY_KEY = "clave-de-prueba"
@@ -292,29 +293,52 @@ test("salas", async (t) => {
     for (const nick of nicks) cs[nick].ws.close()
   })
 
-  await t.test("un duelo de ladrillos: se juntan dos, se pasan pozos y filas, y gana quien queda", async () => {
+  await t.test("un duelo de ladrillos: se juntan dos, el servidor lleva los pozos, y gana quien queda", async () => {
     const enter = async (nick, scene = "arcade") => {
       const c = await client()
       c.send({ t: "hi", scene, nick })
       await c.next((m) => m.t === "welcome")
       return c
     }
-    const a = await enter("ana")
-    const b = await enter("beto")
-    a.send({ t: "vs", a: "find" })
-    a.send({ t: "vs", a: "find" }) // dos veces: nadie juega contra sí mismo
-    b.send({ t: "vs", a: "find" })
-    assert.equal((await a.next((m) => m.t === "vs")).foe, "beto")
-    assert.equal((await b.next((m) => m.t === "vs")).foe, "ana")
-    a.send({ t: "vs", a: "board", board: "<script>" }) // no es un pozo: se descarta
-    a.send({ t: "vs", a: "atk", n: 99 })
-    a.send({ t: "vs", a: "board", board: ".".repeat(170) + "7".repeat(10) })
-    a.send({ t: "vs", a: "atk", n: 2 })
-    assert.equal((await b.next((m) => m.a === "board")).board.length, 180)
-    assert.equal((await b.next((m) => m.a === "atk")).n, 2)
-    b.send({ t: "vs", a: "lost" })
-    assert.equal((await a.next((m) => m.a === "end")).won, true)
-    assert.equal((await b.next((m) => m.a === "end")).won, false)
+    const duel = async (na, nb) => {
+      const [a, b] = [await enter(na), await enter(nb)]
+      a.send({ t: "vs", a: "find" })
+      a.send({ t: "vs", a: "find" }) // dos veces: nadie juega contra sí mismo
+      b.send({ t: "vs", a: "find" })
+      const [ga, gb] = [await a.next((m) => m.a === "go"), await b.next((m) => m.a === "go")]
+      assert.deepEqual([ga.foe, gb.foe, ga.seed], [nb, na, gb.seed])
+      return [a, b, ga.seed]
+    }
+    // Quien esté en otra sala se entera de que alguien espera rival, y de que ya no
+    const far = await enter("lejos", "niebla")
+    const w = await enter("walter")
+    w.send({ t: "vs", a: "find" })
+    assert.equal((await far.next((m) => m.a === "wait")).nick, "walter")
+    const late = await enter("tarde", "isla")
+    assert.equal((await late.next((m) => m.a === "wait")).nick, "walter")
+    w.send({ t: "vs", a: "quit" })
+    await far.next((m) => m.a === "wait" && m.nick === null)
+    // Jugadas de verdad: el rival ve el mismo pozo que sale de repetirlas, y pierde quien llena el suyo
+    const [a, b, seed] = await duel("ana", "beto")
+    const pit = newPit(seed)
+    move(pit, "h")
+    a.send({ t: "vs", a: "ops", ops: "h", n: 0 })
+    assert.equal((await b.next((m) => m.a === "board")).board, boardOf(pit))
+    while (!pit.over) {
+      move(pit, "h")
+      a.send({ t: "vs", a: "ops", ops: "h", n: 0 })
+    }
+    assert.equal((await b.next((m) => m.a === "end")).won, true)
+    assert.equal((await a.next((m) => m.a === "end")).won, false)
+    // Lo imposible hace perder: algo que no es una jugada, seguir después de fijar la pieza, y filas que nadie mandó
+    const fakes = [{ ops: "<script>", n: 0 }, { ops: "hh", n: 0 }, { ops: "h", n: 4 }]
+    for (const [i, fake] of fakes.entries()) {
+      const [x, y] = await duel(`x${i}`, `y${i}`)
+      x.send({ t: "vs", a: "ops", ...fake })
+      assert.equal((await y.next((m) => m.a === "end")).won, true)
+      x.ws.close()
+      y.ws.close()
+    }
     // Quien se va a mitad del duelo lo pierde, y quien se va esperando no deja un rival fantasma
     const c = await enter("caro")
     const d = await enter("dani")
@@ -329,7 +353,7 @@ test("salas", async (t) => {
     const f = await enter("fer")
     f.send({ t: "vs", a: "find" })
     await assert.rejects(f.next((m) => m.a === "go"), /no llegó/)
-    for (const x of [a, b, c, e, f]) x.ws.close()
+    for (const x of [a, b, c, e, f, w, far, late]) x.ws.close()
   })
 
   await t.test("otro dominio no entra", async () => {

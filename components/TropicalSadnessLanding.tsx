@@ -35,7 +35,9 @@ import ConfirmLink from "./ConfirmLink"
 import ControlsHelp from "./ControlsHelp"
 import HallacaGame from "./HallacaGame"
 import { DOMINO_CALL_EVENT, TORNEO_OPEN_EVENT } from "./domino/store"
+import { VS_HERE_EVENT, vsHere } from "./arcade/vs"
 // Los juegos del arcade se bajan recién al jugar uno
+const DuelNotice = dynamic(() => import("./arcade/DuelNotice"), { ssr: false })
 const ArcadeGame = dynamic(() => import("./arcade/ArcadeGame"), { ssr: false })
 const DominoGame = dynamic(() => import("./domino/DominoGame"), { ssr: false })
 const Torneo = dynamic(() => import("./domino/Torneo"), { ssr: false })
@@ -212,6 +214,26 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
       window.removeEventListener(TORNEO_OPEN_EVENT, wait)
     }
   }, [place.visit])
+  // Alguien busca rival en ladrillos (DuelNotice): al arcade, y la máquina se abre cuando el servidor ya lo tiene a uno ahí (con
+  // un juego abierto el 3D está en pausa y no se lo diría)
+  const [duelVisit, setDuelVisit] = useState<number | null>(null)
+  const goDuel = () => {
+    const there = placeId === "arcade"
+    if (there && vsHere()) return setArcadeGame({ id: "ladrillos", visit: place.visit })
+    setDuelVisit(place.visit + (there ? 0 : 1))
+    if (there) return
+    setOrigin(doorTo("arcade"))
+    travel("arcade")
+  }
+  useEffect(() => {
+    if (duelVisit !== place.visit) return
+    const on = () => {
+      setArcadeGame({ id: "ladrillos", visit: place.visit })
+      setDuelVisit(null)
+    }
+    window.addEventListener(VS_HERE_EVENT, on)
+    return () => window.removeEventListener(VS_HERE_EVENT, on)
+  }, [duelVisit, place.visit])
   // El stream del anfiteatro en grande y con sonido (la radio se calla mientras). Se abre en el anfiteatro y viaja
   // contigo: sigue abierta en las otras salas y en el 2D hasta que la cierras
   const [streamOpen, setStreamOpen] = useState(false)
@@ -567,6 +589,7 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
               </>
             )}
 
+            {mode === "3d" && nick && !playing && !samplerOpen && !hallacaOpen && !avatarOpen && !found && duelVisit !== place.visit && <DuelNotice onGo={goDuel} />}
             {found && (
               <div role="status" className="ts-win ts-win--float ts-os pointer-events-none absolute left-1/2 top-2 z-30 -translate-x-1/2 px-2 py-1.5 text-center">
                 <p className="ts-bold">

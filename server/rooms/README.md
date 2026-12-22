@@ -35,6 +35,13 @@ NEXT_PUBLIC_ROOMS_URL=wss://salas.tu-dominio.com
 y vuelve a desplegar: Next mete esa variable en el código al construir, así que cambiarla exige un build
 nuevo. Sin la variable, /3d funciona igual que antes, solo que sin otras personas.
 
+La tabla de puntajes de ladrillos la anota la web (`app/api/arcade`), que necesita además una clave secreta de Supabase
+(Project Settings > API Keys). Nunca con `NEXT_PUBLIC_`: con ella se puede leer y borrar toda la base.
+
+```
+SUPABASE_SERVICE_ROLE_KEY=...
+```
+
 Para probar en local: `npm install && npm start` aquí, y `NEXT_PUBLIC_ROOMS_URL=ws://localhost:8080` en
 `.env.local` de la web.
 

@@ -18,7 +18,7 @@ import { createPinball } from "./pinball"
 import { createCaraepizza } from "./caraepizza"
 import { readTop, saveScore, type Top } from "./records"
 import { H, W, type Game, type Input, type Sound, type Versus } from "./types"
-import { findVs, loseVs, quitVs, useVs, versus, vsPhase } from "./vs"
+import { findVs, quitVs, useVs, versus, vsPhase } from "./vs"
 import { useDomino } from "../domino/store"
 
 const GAMES: Record<string, { name: string; make: (sfx: (s: Sound) => void, en: boolean, vs?: Versus) => Game; help: { es: string; en: string }; pad: boolean; fire?: { es: string; en: string }; tap?: boolean; online?: boolean }> = {
@@ -179,15 +179,14 @@ export default function ArcadeGame({ game, onClose }: { game: string; onClose: (
       if (key !== shown) {
         shown = key
         setHud({ score: g.score(), status: g.status(), over: g.over() })
-        if (g.over() && duel) loseVs()
-        else if (g.over()) {
+        if (g.over() && !duel) {
           const b = Math.max(readBest(game), g.score())
           try {
             localStorage.setItem(bestKey(game), String(b))
           } catch {}
           setBest(b)
-          if (def.online && g.score() > 0)
-            saveScore(game, g.score())
+          if (g.run && g.score() > 0)
+            saveScore(g.run())
               .then(async (r) => {
                 setSaved(r)
                 if (r === "saved") setTop(await readTop(game))
@@ -359,7 +358,11 @@ export default function ArcadeGame({ game, onClose }: { game: string; onClose: (
         )}
         {def.online && vs.phase === "off" && (
           <button type="button" data-teclas disabled={!online} onClick={findVs} className="ts-px-btn h-8 self-start px-3 disabled:opacity-40">
-            {online ? t("jugar contra alguien", "play against someone") : t("duelos: sin conexión a la sala", "duels: not connected to the room")}
+            {!online
+              ? t("duelos: sin conexión a la sala", "duels: not connected to the room")
+              : vs.waiting
+                ? t(`jugar contra ${vs.waiting}`, `play against ${vs.waiting}`)
+                : t("jugar contra alguien", "play against someone")}
           </button>
         )}
         {def.online && top && (

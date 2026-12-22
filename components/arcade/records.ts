@@ -1,6 +1,7 @@
 // La tabla de puntajes del arcade (supabase/arcade.sql): los diez mejores, uno por cuenta
 import { account } from "../profile"
 import { getClient } from "../supabase"
+import type { Run } from "./types"
 
 export type Top = { nick: string; score: number }[]
 
@@ -10,9 +11,17 @@ export const readTop = async (game: string): Promise<Top | null> => {
   const { data, error } = sb ? await sb.rpc("arcade_top", { g: game }) : { data: null, error: true }
   return error ? null : (data as Top)
 }
-// Anota el puntaje si hay cuenta. "saved", "anon" (sin cuenta no se guarda) o "error"
-export const saveScore = async (game: string, score: number) => {
+// Anota una partida si hay cuenta: la web la repite para saber cuánto vale (app/api/arcade). "saved", "anon" (sin cuenta no
+// se guarda) o "error"
+export const saveScore = async (run: Run) => {
   if (!(await account())) return "anon"
   const sb = await getClient()
-  return !sb || (await sb.rpc("arcade_anotar", { g: game, s: score })).error ? "error" : "saved"
+  const session = sb ? (await sb.auth.getSession()).data.session : null
+  if (!session) return "error"
+  const res = await fetch("/api/arcade", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json" },
+    body: JSON.stringify(run),
+  })
+  return res.ok ? "saved" : "error"
 }

@@ -10,7 +10,7 @@ import type { V3 } from "./engine/camera"
 import { SAY_MAX, type Said } from "./bubbles"
 import { addRoomLoop, cleanLoop, setOnAir, setRoomLoops, type Loop, type OnAir, type RoomLoop } from "../sampler/shared"
 import { setDominoOnline, setDominoView, setTorneo, type DomSend, type TorSend } from "../domino/store"
-import { setVs, vsCut, type VsSend } from "../arcade/vs"
+import { setVs, setVsHere, vsCut, type VsSend } from "../arcade/vs"
 
 const SEND_MS = 200
 const FOLLOW = 10 // qué tan rápido el avatar alcanza la última posición recibida (por segundo)
@@ -83,6 +83,7 @@ export const createRoomLink = (url: string) => {
       for (const p of m.players ?? []) upsert(p)
       hallacas = typeof m.hallacas === "number" ? m.hallacas : 0
       setDominoOnline(true)
+      if (scene === "arcade") setVsHere()
       setRoomLoops(true, (Array.isArray(m.loops) ? m.loops : []).map(sharedOf).filter((l: RoomLoop | null): l is RoomLoop => !!l), onAirOf(m.playing))
     } else if (m.t === "join") upsert(m)
     else if (m.t === "leave") others.delete(m.id)

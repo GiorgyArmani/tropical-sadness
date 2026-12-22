@@ -2,8 +2,8 @@
 -- los nombres anónimos no se guardan (ver nombres.sql).
 -- Se pega entero en Supabase > SQL Editor y se ejecuta una vez, después de perfiles.sql y nombres.sql (se puede volver a correr).
 --
--- shortcut: el puntaje lo manda el navegador, así que alguien con ganas puede inventarlo; si hay premios, hay que validar la
--- partida en un servidor. Para borrar uno falso: delete from public.arcade_records where user_id = '...';
+-- El puntaje no lo manda el navegador: la web repite la partida y lo anota ella (app/api/arcade), con SUPABASE_SERVICE_ROLE_KEY.
+-- Para borrar uno: delete from public.arcade_records where user_id = '...';
 
 -- 1) La tabla. Nadie la toca directo; se usa por las dos funciones de abajo
 create table if not exists public.arcade_records (
@@ -15,19 +15,21 @@ create table if not exists public.arcade_records (
 );
 alter table public.arcade_records enable row level security;
 
--- 2) Anota un puntaje en la cuenta de quien llama; queda solo si supera el que tenía
-create or replace function public.arcade_anotar(g text, s int) returns void
+-- 2) Anota un puntaje en una cuenta; queda solo si supera el que tenía. Solo la llama la web, nunca un navegador (la versión
+-- anterior, que sí se podía llamar desde el navegador, se quita)
+drop function if exists public.arcade_anotar(text, int);
+create or replace function public.arcade_anotar(g text, s int, uid uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
-  if auth.uid() is null or not public.nick_is_account(auth.uid()) then
+  if not public.nick_is_account(uid) then
     raise exception 'sin_cuenta';
   end if;
-  insert into public.arcade_records (game, user_id, score) values (g, auth.uid(), s)
+  insert into public.arcade_records (game, user_id, score) values (g, uid, s)
   on conflict (game, user_id) do update set score = excluded.score, at = now()
     where excluded.score > public.arcade_records.score;
 end $$;
-revoke execute on function public.arcade_anotar(text, int) from public, anon;
-grant execute on function public.arcade_anotar(text, int) to authenticated;
+revoke execute on function public.arcade_anotar(text, int, uuid) from public, anon, authenticated;
+grant execute on function public.arcade_anotar(text, int, uuid) to service_role;
 
 -- 3) Los diez mejores, con el nombre que cada quien tiene hoy en su perfil (en un empate, quien llegó primero)
 create or replace function public.arcade_top(g text) returns table (nick text, score int)
