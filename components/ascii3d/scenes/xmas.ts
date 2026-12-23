@@ -262,8 +262,9 @@ vec3 sky(vec3 rd) {
   vec3 c = mix(vec3(0.03, 0.05, 0.09), vec3(0.004, 0.008, 0.02), smoothstep(0.0, 0.5, y));
   float up = smoothstep(0.02, 0.25, y); // cerca del horizonte la bruma las tapa
   // La vía láctea: una franja de polvo que cruza el cielo en diagonal
-  float mw = exp(-pow(dot(rd, normalize(vec3(0.35, 0.45, -0.82))) / 0.2, 2.0));
-  float dust = fbm2(rd.xz / (y + 0.35) * 2.5);
+  float md = dot(rd, normalize(vec3(0.35, 0.45, -0.82))) / 0.2;
+  float mw = exp(-md * md); // sin pow: con base negativa, en algunas GPU no da un número
+  float dust = fbm2(rd.xz / (max(y, 0.0) + 0.35) * 2.5);
   c += vec3(0.25, 0.27, 0.4) * mw * smoothstep(0.35, 0.8, dust) * 0.35 * up;
   // Estrellas en tres capas (pocas grandes, más medianas, muchas chiquitas; más dentro de la franja).
   // Cada celda del cielo tiene a lo sumo una, corrida al azar dentro de la celda, y titila a su ritmo

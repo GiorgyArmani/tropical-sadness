@@ -26,7 +26,8 @@ export default function ObbyLevel() {
   const t = (es: string, eng: string) => (en ? eng : es)
   const [v, setV] = useState(obbyView)
   const [saved, setSaved] = useState<Sent["saved"] | null>(null) // null: guardando
-  const [top, setTop] = useState<Top | null>(null) // null: todavía no llega, o no se pudo
+  const [top, setTop] = useState<Top | null>() // undefined: todavía no llega; null: no se pudo
+  const [wide] = useState(() => window.matchMedia("(min-width: 640px) and (min-height: 600px)").matches) // en pantallas chicas la tabla abierta taparía el juego
   useEffect(() => {
     const id = setInterval(() => setV(obbyView()), 100)
     return () => clearInterval(id)
@@ -34,8 +35,12 @@ export default function ObbyLevel() {
   const { level, ms, result, day, best } = v
   const [past, setPast] = useState<Champion[] | null>(null)
   useEffect(() => {
-    readTop("obby", day).then(setTop, () => {})
+    // Los tiempos de los demás van llegando mientras se juega. Si una vez falla, queda lo último que llegó
+    const load = () => readTop("obby", day).catch(() => null).then((r) => setTop((old) => r ?? old ?? null))
+    load()
+    const id = setInterval(load, 30000)
     readChampions().then(setPast, () => {})
+    return () => clearInterval(id)
   }, [day])
   const done = (r: Sent) => {
     setSaved(r.saved)
@@ -83,8 +88,9 @@ export default function ObbyLevel() {
             {t("empezar de cero", "start over")}
           </button>
         )}
+        {top === null && <p>{t("no se pudo cargar la tabla de tiempos.", "couldn't load the leaderboard.")}</p>}
         {top && (
-          <details className="pointer-events-auto">
+          <details open={wide} className="pointer-events-auto">
             <summary className="cursor-pointer pointer-coarse:py-1.5">{t("mejores tiempos de hoy", "today's best times")}</summary>
             {top.length ? (
               <ol className="mt-1 flex max-h-[25dvh] flex-col gap-0.5 overflow-y-auto">

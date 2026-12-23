@@ -157,10 +157,16 @@ vec3 room(float k, vec3 rd) {
   vec3 c = ${OBBY_ROOMS.map((_, i) => (i < OBBY_ROOMS.length - 1 ? `k < ${i}.5 ? sky${i}(rd) : ` : `sky${i}(rd)`)).join("")};
   if (rd.y < -0.01) {
     float t = (uRo.y - uObby.w + 25.0) / -rd.y;
-    c = mix(c, below(k, uRo.xz + rd.xz * t, c), exp(-t * 0.006));
+    // Lejos, una celda tapa varias cuadras (u olas, velas o pinos) y el dibujo se vuelve ruido: ahí queda el color del horizonte
+    float cell = (k > 0.5 && k < 2.5) || k > 5.5 ? t * 2.0 * uTan / (uRes.y * -rd.y) : 0.0;
+    c = mix(c, below(k, uRo.xz + rd.xz * t, c), exp(-t * 0.006) * (1.0 - smoothstep(1.0, 8.0, cell)));
   }
   // De día, más apagado que en su sala: adelante tienen que leerse las plataformas. La orilla, más clara: era casi negra
-  return c * (k > 2.5 && k < 3.5 ? 0.4 : k > 1.5 && k < 2.5 ? 2.0 : k > 6.5 ? 1.1 : mix(1.2, 0.5, uLight));
+  c *= k > 2.5 && k < 3.5 ? 0.4 : k > 1.5 && k < 2.5 ? 2.0 : k > 6.5 ? 1.1 : mix(1.2, 0.5, uLight);
+  // Lo claro se comprime sin cambiar de tono, nunca más de 0.55: con la exposición de esta sala, el sol bajo del desierto
+  // dejaba medio fondo en blanco
+  float m = max(c.r, max(c.g, c.b));
+  return m > 0.35 ? c * (0.35 + 0.2 * (1.0 - exp((0.35 - m) / 0.4))) / m : c;
 }
 vec3 sky(vec3 rd) {
   // Al cambiar de nivel un fondo se deshace en el otro, punto por punto: así room() va una sola vez (dos, o un bucle, tardan

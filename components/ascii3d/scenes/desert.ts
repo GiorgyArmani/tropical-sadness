@@ -165,7 +165,8 @@ vec3 sky(vec3 rd) {
   // De noche: estrellas en tres tamaños que titilan, y la Vía Láctea cruzando el cielo
   float night = uStars * step(0.0, rd.y) * smoothstep(0.0, 0.08, rd.y);
   if (night > 0.01) {
-    float band = exp(-pow(dot(rd, normalize(vec3(0.5, 0.25, 0.83))) / 0.2, 2.0));
+    float bd = dot(rd, normalize(vec3(0.5, 0.25, 0.83))) / 0.2;
+    float band = exp(-bd * bd); // sin pow: con base negativa, en algunas GPU no da un número
     vec2 sp = rd.xz / (1.0 + rd.y);
     float neb = fbm2(sp * 6.0) * band;
     c += vec3(0.55, 0.5, 0.75) * neb * 0.35 * night;
