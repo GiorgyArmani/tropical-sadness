@@ -44,9 +44,9 @@ export const NOTES: Record<string, Note> = {
     en: "every platform keeps the note of someone who jumped before. if you fall, the void keeps yours. down there is no bottom: there is a choir.",
   },
   obby: {
-    at: [-1.6, 0.5, -38.4],
-    hint: "en la losa ancha donde empieza la primera subida.",
-    hintEn: "on the wide slab where the first climb begins.",
+    at: [1.6, 0.5, 0.7],
+    hint: "en la primera losa, del lado contrario a la puerta.",
+    hintEn: "on the first slab, across from the door.",
     es: "conté las caídas hasta que perdí la cuenta. la losa siempre me devolvió. lo raro no es caer: es que alguien, cada vez, vuelva a encender la luz verde.",
     en: "i counted the falls until i lost count. the slab always gave me back. falling isn't the strange part: it's that someone, every time, turns the green light on again.",
   },

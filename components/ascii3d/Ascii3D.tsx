@@ -31,7 +31,7 @@ import { createShaderCache, fullscreenTriangle } from "./engine/shader"
 import { FALL_Y, courseCodes, fellParkour, parkourCourse, landParkour, nextShape, parkourLit, parkourShape, playHint, resetParkour, setVoice } from "./parkour"
 import Espectrograma, { ShapeButton } from "./Espectrograma"
 import ObbyLevel from "./ObbyLevel"
-import { enterObby, obbyBody, obbyFalls, obbyLevel, obbyPhase, playObby } from "./obby"
+import { enterObby, obbyBg, obbyBody, obbyCourse, obbyFalls, obbyLevel, obbyPhase, playObby } from "./obby"
 import { BUFFER_MS, newBody, stepBody } from "./engine/physics"
 import { AVATAR_PASS, buildAvatarShader, buildShader } from "./world"
 import { DOOR_GAP, DOORS, HALL_TO, kindAt, LABEL_OF, SCENE_OF, sideOf, type Entry } from "./maze"
@@ -1397,7 +1397,10 @@ export default function Ascii3D({
         p.f2("uAppear", appOn ? appT : -1, appKind)
         p.f4("uAvSun", ...(sc.avSun ?? [0, 0, 0]), sc.avSun ? 1 : 0)
         if (sc.id === "obby") {
-          p.f2("uObby", obbyLevel(), obbyPhase())
+          const { levels, base, low } = obbyCourse()
+          p.f4("uObby", obbyLevel(), obbyPhase(), base[base.length - 1], low)
+          p.v4("uLv", new Float32Array(levels.flatMap((l) => [l.x, l.rise, l.w, l.move ? -l.d : l.d])))
+          p.f3("uBg", obbyBg())
           p.v4("uFall", obbyFalls())
         }
         if (sc.camera.walk?.roam?.parkour === "notas") {

@@ -6,11 +6,18 @@ import type { Run } from "./types"
 
 export type Top = { nick: string; score: number }[]
 
-// null: no se pudo (sin red, sin claves o sin el SQL): la tabla no se muestra
-export const readTop = async (game: string): Promise<Top | null> => {
+// null: no se pudo (sin red, sin claves o sin el SQL): la tabla no se muestra. day: la de ese día (el obby)
+export const readTop = async (game: string, day?: number): Promise<Top | null> => {
   const sb = await getClient()
-  const { data, error } = sb ? await sb.rpc("arcade_top", { g: game }) : { data: null, error: true }
+  const { data, error } = sb ? await sb.rpc("arcade_top", { g: game, d: day }) : { data: null, error: true }
   return error ? null : (data as Top)
+}
+// Quién ganó cada uno de los últimos días en el obby
+export type Champion = { day: number; nick: string; score: number }
+export const readChampions = async (): Promise<Champion[] | null> => {
+  const sb = await getClient()
+  const { data, error } = sb ? await sb.rpc("obby_campeones") : { data: null, error: true }
+  return error ? null : (data as Champion[])
 }
 // Anota una partida si hay cuenta: la web la repite para saber cuánto vale (app/api/arcade). "saved", "anon" (sin cuenta no
 // se guarda) o "error"

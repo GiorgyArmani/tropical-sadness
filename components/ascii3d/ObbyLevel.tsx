@@ -1,45 +1,58 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { readTop, saveScore, type Top } from "../arcade/records"
+import { readChampions, readTop, saveScore, type Champion, type Top } from "../arcade/records"
 import { useLang } from "../lang"
-import { LEVELS, obbyView, restartObby, timeScore } from "./obby"
+import { LEVELS, obbyView, restartObby, timeScore, type ObbyRun } from "./obby"
 
 const clock = (ms: number) => `${Math.floor(ms / 60000)}:${((ms % 60000) / 1000).toFixed(1).padStart(4, "0")}`
+// El día del recorrido (dayOf) como fecha corta
+const date = (day: number, en: boolean) => new Date(day * 86400000).toLocaleDateString(en ? "en" : "es", { day: "numeric", month: "short", timeZone: "UTC" })
+
+// Anota la carrera y trae la tabla de ese día
+type Sent = { saved: "saved" | "anon" | "error"; top: Top | null }
+const send = async (run: ObbyRun, day: number): Promise<Sent> => {
+  try {
+    const saved = await saveScore({ game: "obby", ...run })
+    return { saved, top: saved === "saved" ? await readTop("obby", day) : null }
+  } catch {
+    return { saved: "error", top: null }
+  }
+}
 
 // El cartel del obby: el nivel, el tiempo, empezar de cero y la tabla de tiempos. Al llegar, anota la carrera
 export default function ObbyLevel() {
   const en = useLang() === "en"
   const t = (es: string, eng: string) => (en ? eng : es)
   const [v, setV] = useState(obbyView)
-  const [saved, setSaved] = useState<"saved" | "anon" | "error" | null>(null)
+  const [saved, setSaved] = useState<Sent["saved"] | null>(null) // null: guardando
   const [top, setTop] = useState<Top | null>(null) // null: todavía no llega, o no se pudo
   useEffect(() => {
     const id = setInterval(() => setV(obbyView()), 100)
     return () => clearInterval(id)
   }, [])
+  const { level, ms, result, day, best } = v
+  const [past, setPast] = useState<Champion[] | null>(null)
   useEffect(() => {
-    readTop("obby").then(setTop, () => {})
-  }, [])
-  const { level, ms, result } = v
+    readTop("obby", day).then(setTop, () => {})
+    readChampions().then(setPast, () => {})
+  }, [day])
+  const done = (r: Sent) => {
+    setSaved(r.saved)
+    if (r.top) setTop(r.top)
+  }
   useEffect(() => {
-    if (!result) return
-    saveScore({ game: "obby", ...result.run })
-      .then(async (r) => {
-        setSaved(r)
-        if (r === "saved") setTop(await readTop("obby"))
-      })
-      .catch(() => setSaved("error"))
-  }, [result])
-  const n = LEVELS.length
+    if (result) send(result.run, day).then(done)
+  }, [result, day])
+  const n = LEVELS
   const end = !result
     ? t("¡llegaste! empieza de cero para marcar un tiempo.", "you made it! start over to set a time.")
     : saved === "saved"
-      ? t("¡llegaste! tu mejor tiempo queda en la tabla.", "you made it! your best time stays on the leaderboard.")
+      ? t("¡llegaste! tu mejor tiempo de hoy queda guardado.", "you made it! today's best time is saved.")
       : saved === "anon"
-        ? t("¡llegaste! para salir en la tabla, crea tu cuenta en tu avatar.", "you made it! to get on the leaderboard, create an account in your avatar.")
+        ? t("¡llegaste! para guardar tu tiempo, crea tu cuenta en tu avatar y toca guardar.", "you made it! to save your time, create an account in your avatar and tap save.")
         : saved === "error"
-          ? t("¡llegaste! no se pudo guardar en la tabla.", "you made it! it couldn't be saved to the leaderboard.")
+          ? t("¡llegaste! no se pudo guardar tu tiempo: inténtalo otra vez.", "you made it! your time couldn't be saved: try again.")
           : t("¡llegaste! guardando tu tiempo…", "you made it! saving your time…")
   return (
     <div className="ts-win ts-os pointer-events-none absolute left-12 top-2 z-20 w-[min(11rem,calc(100%-7rem))]">
@@ -48,21 +61,31 @@ export default function ObbyLevel() {
         {ms !== null && <span className="tabular-nums">{clock(ms)}</span>}
       </p>
       <div className="flex flex-col gap-1.5 px-2 py-1.5 text-[11px] leading-snug lowercase">
-        <p role="status" className="text-white/80">
+        <p role="status">
           {level === n
             ? end
             : ms === null
               ? t("sigues donde quedaste, sin tiempo. para la tabla, empieza de cero.", "you're back where you left off, untimed. for the leaderboard, start over.")
               : t("las plataformas se caen: no te quedes parado. si te caes, vuelves a la última losa verde.", "platforms fall: keep moving. if you fall, you go back to the last green slab.")}
         </p>
+        {best > 0 && (
+          <p>
+            {t("tu mejor de hoy", "your best today")}: <span className="tabular-nums">{clock(best)}</span>
+          </p>
+        )}
+        {result && (saved === "anon" || saved === "error") && (
+          <button type="button" onClick={() => (setSaved(null), void send(result.run, day).then(done))} className="ts-px-btn ts-px-btn--primary pointer-events-auto h-7 self-start px-2 pointer-coarse:h-9">
+            {t("guardar mi tiempo", "save my time")}
+          </button>
+        )}
         {level > 0 && (
           <button type="button" onClick={() => (setSaved(null), restartObby())} className="ts-px-btn pointer-events-auto h-7 self-start px-2 pointer-coarse:h-9">
             {t("empezar de cero", "start over")}
           </button>
         )}
         {top && (
-          <details className="pointer-events-auto text-white/80">
-            <summary className="cursor-pointer pointer-coarse:py-1.5">{t("mejores tiempos", "best times")}</summary>
+          <details className="pointer-events-auto">
+            <summary className="cursor-pointer pointer-coarse:py-1.5">{t("mejores tiempos de hoy", "today's best times")}</summary>
             {top.length ? (
               <ol className="mt-1 flex max-h-[25dvh] flex-col gap-0.5 overflow-y-auto">
                 {top.map((r, i) => (
@@ -77,6 +100,21 @@ export default function ObbyLevel() {
             ) : (
               <p>{t("todavía no hay ninguno.", "none yet.")}</p>
             )}
+          </details>
+        )}
+        {!!past?.length && (
+          <details className="pointer-events-auto">
+            <summary className="cursor-pointer pointer-coarse:py-1.5">{t("ganadores de cada día", "daily winners")}</summary>
+            <ol className="mt-1 flex max-h-[25dvh] flex-col gap-0.5 overflow-y-auto">
+              {past.map((c) => (
+                <li key={c.day} className="flex justify-between gap-2">
+                  <span className="min-w-0 break-words">
+                    {date(c.day, en)} · {c.nick}
+                  </span>
+                  <span className="tabular-nums">{clock(timeScore(c.score))}</span>
+                </li>
+              ))}
+            </ol>
           </details>
         )}
       </div>

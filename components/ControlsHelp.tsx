@@ -310,20 +310,20 @@ const jumpPagesEn = (): ReactNode[] => [
 const isMove = (p: ReactNode) => ["pk-mover", "pk-saltar"].includes(String((p as ReactElement).key))
 const obbyPages = (): ReactNode[] => [
   <span key="ob-hola">
-    esto es el <K>obby</K>: <K>{LEVELS.length}</K> niveles de parkour, cada uno más difícil. al pisar una plataforma tiembla, se pone roja y <K>se cae</K>: no te quedes parado. quien esté en la sala salta contigo.
+    esto es el <K>obby</K>: <K>{LEVELS}</K> niveles de parkour, <K>nuevos cada día</K> y cada uno más difícil. al pisar una plataforma tiembla, se pone roja y <K>se cae</K>: no te quedes parado. quien esté en la sala salta contigo.
   </span>,
   ...jumpPages().filter(isMove),
   <span key="ob-fin">
-    entre nivel y nivel hay una losa ancha: al pisarla queda <K>verde</K>, y si te caes vuelves a ella. el <K>reloj</K> arranca al moverte; con cuenta, tu mejor tiempo sale en la tabla. ¡suerte!
+    entre nivel y nivel hay una losa ancha: al pisarla queda <K>verde</K>, y si te caes vuelves a ella. el <K>reloj</K> arranca al moverte; con cuenta, tu mejor tiempo queda en la tabla del día. ¡suerte!
   </span>,
 ]
 const obbyPagesEn = (): ReactNode[] => [
   <span key="ob-hola">
-    this is the <K>obby</K>: <K>{LEVELS.length}</K> parkour levels, each harder than the last. step on a platform and it shakes, turns red and <K>falls</K>: keep moving. whoever is in the room jumps with you.
+    this is the <K>obby</K>: <K>{LEVELS}</K> parkour levels, <K>new every day</K>, each harder than the last. step on a platform and it shakes, turns red and <K>falls</K>: keep moving. whoever is in the room jumps with you.
   </span>,
   ...jumpPagesEn().filter(isMove),
   <span key="ob-fin">
-    between levels there is a wide slab: step on it and it turns <K>green</K>, and if you fall you go back to it. the <K>clock</K> starts when you move; with an account, your best time gets on the leaderboard. good luck!
+    between levels there is a wide slab: step on it and it turns <K>green</K>, and if you fall you go back to it. the <K>clock</K> starts when you move; with an account, your best time stays on that day&apos;s leaderboard. good luck!
   </span>,
 ]
 
