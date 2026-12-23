@@ -30,7 +30,9 @@ import { useLang } from "../lang"
 import { createShaderCache, fullscreenTriangle } from "./engine/shader"
 import { FALL_Y, courseCodes, fellParkour, parkourCourse, landParkour, nextShape, parkourLit, parkourShape, playHint, resetParkour, setVoice } from "./parkour"
 import Espectrograma, { ShapeButton } from "./Espectrograma"
-import { newBody, stepBody } from "./engine/physics"
+import ObbyLevel from "./ObbyLevel"
+import { enterObby, obbyBody, obbyFalls, obbyLevel, obbyPhase, playObby } from "./obby"
+import { BUFFER_MS, newBody, stepBody } from "./engine/physics"
 import { AVATAR_PASS, buildAvatarShader, buildShader } from "./world"
 import { DOOR_GAP, DOORS, HALL_TO, kindAt, LABEL_OF, SCENE_OF, sideOf, type Entry } from "./maze"
 import { SCENES_3D } from "./scenes"
@@ -240,8 +242,8 @@ export default function Ascii3D({
     poseRef.current = pose
   }, [pose])
   const togglePose = (n: number) => setPose((v) => (v === n ? 0 : n))
-  const parkour = !!scene.camera.walk?.roam?.parkour
-  // En el espectrograma se juega en tercera persona: hay que ver dónde se cae
+  const parkour = scene.camera.walk?.roam?.parkour
+  // En el parkour se juega en tercera persona: hay que ver dónde se cae
   useEffect(() => {
     if (parkour) setThird(true)
   }, [parkour])
@@ -440,7 +442,7 @@ export default function Ascii3D({
         `letra ${film.px} px · ${film.cols}x${film.rows}`,
         `pos ${roamPos.x.toFixed(2)} ${roamY.toFixed(2)} ${roamPos.z.toFixed(2)} · giro ${camera.want.yaw.toFixed(2)}`,
         // El espectrograma: las alturas de cada fila y la nota de la pista (carril y forma), para probarlo
-        ...(sceneRef.current.camera.walk?.roam?.parkour ? [`pista ${parkourCourse().map((c) => `${c.tiers.join("")}:${c.lane}${c.shape}`).join(" ")}`] : []),
+        ...(sceneRef.current.camera.walk?.roam?.parkour === "notas" ? [`pista ${parkourCourse().map((c) => `${c.tiers.join("")}:${c.lane}${c.shape}`).join(" ")}`] : []),
         `esquinas ${yes(film.creases)} · capa fina ${yes(film.fineActive)} · 2x2 ${yes(film.sub > 1)}`,
         `sala quieta ${Math.round((perf.held * 100) / perf.n)}%${holdMs ? "" : " (apagada)"} · calidad medida con ${cost.toFixed(1)} ms`,
         `entre cuadros ${pace.toFixed(1)} ms${trial ? " · probando si bajar ayuda" : noLate ? " · bajar no ayudó" : pace > lateMs(vsync) && fpsCap === FPS ? " · tarde" : ""} · pantalla ${Math.round(1000 / vsync)} Hz`,
@@ -465,7 +467,19 @@ export default function Ascii3D({
     let dragAt = -Infinity // la última vez que se deslizó el dedo para mirar (mientras, la cámara no se acomoda sola)
     let satFrom: { x: number; z: number } | null = null // jugando dominó: de dónde se vino a la silla (ahí vuelve al levantarse)
     let hallAt = { x: 0, z: 0, yaw: 0 } // en el pasillo, dónde se está (para que los del mismo nivel lo vean)
+    // El obby lleva su propio cuerpo (obby.ts): de ahí sale dónde se está. La hora es la del reloj, para que las
+    // plataformas que se mueven estén en el mismo lugar para todos
+    const wall = (now: number) => Math.round(performance.timeOrigin + now)
+    const atObby = () => {
+      const b = obbyBody()
+      roamPos = { x: b.x, z: b.z }
+      roamY = b.y
+    }
     const placeRoam = (c: Scene3D["camera"]) => {
+      if (c.walk?.roam?.parkour === "obby") {
+        enterObby(wall(performance.now()))
+        return atObby()
+      }
       roamPos = { x: c.target[0], z: c.target[2] - (c.walk?.start ?? 0) }
       // Cada quien aparece un poco corrido, así no quedan todos uno adentro del otro
       const floor = c.walk?.roam?.floor
@@ -483,7 +497,7 @@ export default function Ascii3D({
     }
     const firstCam = sceneRef.current.camera // si se entra directo a un plano redondo (?escena=)
     if (firstCam.walk?.roam) placeRoam(firstCam)
-    if (firstCam.walk?.roam?.parkour) playHint(1500)
+    if (firstCam.walk?.roam?.parkour === "notas") playHint(1500)
     // Bots para probar los avatares sin red: ?bots=N
     const botCount = clamp(parseInt(new URLSearchParams(window.location.search).get("bots") ?? "", 10) || 0, 0, MAX_AVATARS)
     // Para probar las apariciones del pasillo: ?aparicion=N (0 demonio, 1 ojos, 2 muchos ojos, 3 momoy) sale siempre esa, a los 12 s
@@ -607,7 +621,7 @@ export default function Ascii3D({
         roamRef.current = 0
         placeRoam(sc.camera)
       }
-      if (sc.camera.walk?.roam?.parkour) {
+      if (sc.camera.walk?.roam?.parkour === "notas") {
         // El espectrograma: se empieza como persona, en el piso, y al ratito suena la pista
         body.vx = body.vy = body.vz = 0
         body.air = false
@@ -853,7 +867,7 @@ export default function Ascii3D({
             setPose(0)
           }
           const rr = runRef.current
-          const running = rr.toggle || rr.shift || now - rr.joyAt < 200
+          const running = roam.parkour !== "obby" && (rr.toggle || rr.shift || now - rr.joyAt < 200) // en el obby nadie corre: en el celular no se puede, y se saltarían filas
           if (poseRef.current >= 2 && Math.abs(roamRef.current) > 0.01) {
             poseRef.current = 0
             setPose(0)
@@ -907,30 +921,39 @@ export default function Ascii3D({
             // se corrige en el aire. Se puede saltar un instante después de salirse del borde, y apretar un poco
             // antes de aterrizar también salta al tocar el piso. Afuera del círculo es pared
             const speed = ROAM_SPEED * gait * (cam.walk.speed ?? 1) * push
-            if (jumpRef.current !== jumpSeen) {
-              jumpSeen = jumpRef.current
-              body.pressAt = body.t - (now - jumpSeen)
+            const pressed = jumpRef.current !== jumpSeen
+            jumpSeen = jumpRef.current
+            if (roam.parkour === "obby") {
+              // Sus cuentas van aparte (obby.ts), en números enteros: la web las repite para medir la carrera
+              const e = playObby(wall(now), my, speed, pressed ? 1 + clamp(Math.round(now - jumpSeen), 0, BUFFER_MS) : 0)
+              nx = obbyBody().x
+              nz = obbyBody().z
+              roamY = obbyBody().y
+              if (e === "check") sfx.ready()
+              if (e === "fell") fellAt = now
+            } else {
+              if (pressed) body.pressAt = body.t - (now - jumpSeen)
+              body.x = roamPos.x
+              body.y = roamY
+              body.z = roamPos.z
+              const landed = stepBody(body, fs / FPS, -Math.sin(my) * speed, -Math.cos(my) * speed, (x, z) =>
+                Math.hypot(x - roam.center[0], z - roam.center[1]) > roam.radius ? Infinity : (floor(x, z) ?? -Infinity),
+              )
+              nx = body.x
+              nz = body.z
+              roamY = body.y
+              if (landed) landParkour(nx, nz)
+              if (roamY < FALL_Y) {
+                // Al vacío: de vuelta a la entrada, con un golpe de estática
+                placeRoam(cam)
+                nx = roamPos.x
+                nz = roamPos.z
+                body.vx = body.vy = body.vz = 0
+                fellAt = now
+                fellParkour()
+              }
             }
-            body.x = roamPos.x
-            body.y = roamY
-            body.z = roamPos.z
-            const landed = stepBody(body, fs / FPS, -Math.sin(my) * speed, -Math.cos(my) * speed, (x, z) =>
-              Math.hypot(x - roam.center[0], z - roam.center[1]) > roam.radius ? Infinity : (floor(x, z) ?? -Infinity),
-            )
-            nx = body.x
-            nz = body.z
-            roamY = body.y
             stepM = push ? Math.hypot(nx - roamPos.x, nz - roamPos.z) : 0 // hacia dónde mira la figura lo decide lo que se empuja
-            if (landed) landParkour(nx, nz)
-            if (roamY < FALL_Y) {
-              // Al vacío: de vuelta a la entrada, con un golpe de estática
-              placeRoam(cam)
-              nx = roamPos.x
-              nz = roamPos.z
-              body.vx = body.vy = body.vz = 0
-              fellAt = now
-              fellParkour()
-            }
             staticAmt = Math.max(staticAmt, clamp(1 - (now - fellAt) / 600, 0, 1))
           } else if (floor) {
             const here = floor(roamPos.x, roamPos.z) ?? roamY
@@ -1273,7 +1296,7 @@ export default function Ascii3D({
           now,
           hall
             ? { x: hallAt.x, y: 0, z: hallAt.z, yaw: hallAt.yaw, walk: myWalk, pose: poseRef.current }
-            : { x: roamPos.x, y: roamY + hop, z: roamPos.z, yaw: charYaw, walk: myWalk, pose: cam.walk?.roam?.parkour ? 7 + parkourShape() : poseRef.current }, // en el espectrograma la pose es la forma (7, 8, 9). shortcut: el salto les llega a los demás en la altura (cada SEND_MS, algo suave); si se ve flojo, mandarlo como gesto
+            : { x: roamPos.x, y: roamY + hop, z: roamPos.z, yaw: charYaw, walk: myWalk, pose: cam.walk?.roam?.parkour === "notas" ? 7 + parkourShape() : poseRef.current }, // en el espectrograma la pose es la forma (7, 8, 9). shortcut: el salto les llega a los demás en la altura (cada SEND_MS, algo suave); si se ve flojo, mandarlo como gesto
         )
       const people = link?.avatars(dt) ?? []
       const room = inRoom ? (hall ? `${sc.id}${level}` : sc.id) : ""
@@ -1309,7 +1332,7 @@ export default function Ascii3D({
       const carried = (l: Look): Look => (pot?.stage === "carry" ? { ...l, hand: 1 } : l)
       const me: Avatar[] =
         sc.avatars && cam.walk?.roam && phase.kind !== "out" && thirdK > 0.35 && thirdBack > 0.9
-          ? [{ pos: [roamPos.x, roamY + hop, roamPos.z], yaw: charYaw, look: carried(avatarLookRef.current ?? lookOf(nickRef.current || "anon")), walk: myWalk, phase: myPhase, seed: 0.5, crouch: crouchK, sit: sitK, emote: myEmote, emoteK, shape: cam.walk.roam.parkour ? parkourShape() : undefined }]
+          ? [{ pos: [roamPos.x, roamY + hop, roamPos.z], yaw: charYaw, look: carried(avatarLookRef.current ?? lookOf(nickRef.current || "anon")), walk: myWalk, phase: myPhase, seed: 0.5, crouch: crouchK, sit: sitK, emote: myEmote, emoteK, shape: cam.walk.roam.parkour === "notas" ? parkourShape() : undefined }]
           : []
       // Quien está parado encima de la cámara (en la mesa de las hallacas todos miran desde el mismo puesto)
       // no se dibuja: desde adentro de su cuerpo y sus alas no se ve nada
@@ -1373,7 +1396,11 @@ export default function Ascii3D({
         p.f1("uDim", dim)
         p.f2("uAppear", appOn ? appT : -1, appKind)
         p.f4("uAvSun", ...(sc.avSun ?? [0, 0, 0]), sc.avSun ? 1 : 0)
-        if (sc.camera.walk?.roam?.parkour) {
+        if (sc.id === "obby") {
+          p.f2("uObby", obbyLevel(), obbyPhase())
+          p.v4("uFall", obbyFalls())
+        }
+        if (sc.camera.walk?.roam?.parkour === "notas") {
           const rows = courseCodes()
           p.f4("uRowsA", rows[0], rows[1], rows[2], rows[3])
           p.f4("uRowsB", rows[4], rows[5], rows[6], rows[7])
@@ -1503,7 +1530,7 @@ export default function Ascii3D({
       // Sube de a poco por si la pantalla cambia (otro monitor, ahorro de batería)
       if (now - rafAt > 4) vsync = Math.min(vsync * 1.001, now - rafAt)
       rafAt = now
-      sfx.base(activeRef.current && !!sceneRef.current.camera.walk?.roam?.parkour) // el dron del espectrograma
+      sfx.base(activeRef.current && sceneRef.current.camera.walk?.roam?.parkour === "notas") // el dron del espectrograma
       if (!activeRef.current) {
         // En 2D no se ocupa lugar en la sala; con el sampler abierto en el estudio sí (keepRoom)
         if (!keepRoomRef.current) {
@@ -1654,7 +1681,7 @@ export default function Ascii3D({
         e.preventDefault() // que no baje la página ni pulse el botón enfocado
         const at = performance.now()
         if (poseRef.current !== 2 && at - jumpRef.current > JUMP_MS) jumpRef.current = at // sentado no se salta; en el aire tampoco
-      } else if (free && k === "q" && sceneRef.current.camera.walk?.roam?.parkour) nextShape() // el espectrograma: la siguiente forma
+      } else if (free && k === "q" && sceneRef.current.camera.walk?.roam?.parkour === "notas") nextShape() // el espectrograma: la siguiente forma
       else if (free && k === "c") togglePose(1)
       else if (free && k === "x") togglePose(2)
       // Los gestos también en el pasillo (ahí los ven los del mismo nivel)
@@ -1832,11 +1859,12 @@ export default function Ascii3D({
         {t("leer nota", "read the note")}
       </button>
 
-      {parkour && <Espectrograma />}
+      {parkour === "notas" && <Espectrograma />}
+      {parkour === "obby" && <ObbyLevel />}
       {/* Celular: el joystick con el pulgar izquierdo y saltar, grande, con el derecho (los dos a la vez) */}
       {parkour && (
         <div className="pointer-events-none absolute bottom-3 right-3 z-20 hidden flex-col items-end gap-3 pointer-coarse:flex">
-          <ShapeButton />
+          {parkour === "notas" && <ShapeButton />}
           {jumpButton("h-20 w-20 flex-col justify-center gap-1 rounded-full text-sm")}
         </div>
       )}
@@ -1967,7 +1995,7 @@ export default function Ascii3D({
             {parkour && (
               <span className="contents pointer-coarse:hidden">
                 {jumpButton("h-8 gap-1 px-2")}
-                <ShapeButton />
+                {parkour === "notas" && <ShapeButton />}
               </span>
             )}
             {scene.camera.walk && (

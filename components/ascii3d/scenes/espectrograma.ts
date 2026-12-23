@@ -117,7 +117,7 @@ export const ESPECTROGRAMA: Scene3D = {
       fov: 72,
       flash: 1.2,
       // Afuera de las plataformas hay aire, no paredes: la cámara puede quedar sobre el vacío
-      roam: { center: [0, -10.7], radius: 15, floor, open: true, parkour: true, exitAt: PORTAL, exitR: 0.8 },
+      roam: { center: [0, -10.7], radius: 15, floor, open: true, parkour: "notas", exitAt: PORTAL, exitR: 0.8 },
     },
     exitDoor: { at: [0, 0.8, 2.45], facing: [0, 0, -1] },
     action: { at: [0, 1.0, -1.2], near: 3, label: "escuchar la pista" },

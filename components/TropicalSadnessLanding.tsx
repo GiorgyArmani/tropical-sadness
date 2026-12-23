@@ -58,6 +58,7 @@ const HUBS: { id: string; icon: OsIconName; es: string; en: string; title: strin
   { id: "anfiteatro", icon: "tv", es: "eventos", en: "events", title: "ir al anfiteatro", titleEn: "go to the amphitheater" },
   { id: "bodegon", icon: "domino", es: "bodegón", en: "bodegón", title: "ir al bodegón", titleEn: "go to the bodegón" },
   { id: "arcade", icon: "joystick", es: "arcade", en: "arcade", title: "ir al arcade", titleEn: "go to the arcade" },
+  { id: "obby", icon: "obby", es: "obby", en: "obby", title: "ir al obby", titleEn: "go to the obby" },
 ]
 
 // La puerta del pasillo que lleva a un espacio 3D: por ella se vuelve al salir de él
@@ -190,7 +191,7 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
   // El estudio: la radio se calla. El sampler se abre con el botón que aparece encima de él al acercarse
   // (camera.action de la escena). Con el panel abierto el 3D queda en pausa (no se ve y ahorra batería)
   const inStudio = mode === "3d" && placeId === "estudio"
-  const helpMode = mode === "3d" && placeId === "espectrograma" ? "espectrograma" : mode // qué tutorial toca
+  const helpMode = mode === "3d" && (placeId === "espectrograma" || placeId === "obby") ? placeId : mode // qué tutorial toca
   // En qué visita al estudio está abierto el panel (al salir y volver a entrar arranca cerrado)
   const [openVisit, setOpenVisit] = useState<number | null>(null)
   const samplerOpen = inStudio && openVisit === place.visit
@@ -481,7 +482,7 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
                 avatar
               </button>
             )}
-            {/* Las salas públicas (HUBS). En pantallas angostas, solo el ícono: tres nombres no caben junto a la dirección */}
+            {/* Las salas públicas (HUBS). En pantallas angostas, solo el ícono: los nombres no caben junto a la dirección */}
             {HUBS.map((h) =>
               placeId !== h.id || mode !== "3d" ? (
                 <button key={h.id} type="button" onClick={() => goTo(`tropi://3d/${h.id}`)} title={t(h.title, h.titleEn)} aria-label={t(h.title, h.titleEn)} className="ts-px-btn h-7 gap-1.5 px-1.5">
@@ -575,7 +576,7 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
             {/* El "?" lo vuelve a abrir (cada pedido lo monta de nuevo, desde la primera página) */}
             {powered && nick && !samplerOpen && (
               <>
-                {/* El espectrograma tiene el suyo (ahí se juega distinto): sale la primera vez que se entra a la sala */}
+                {/* El espectrograma y el obby tienen el suyo (ahí se juega distinto): sale la primera vez que se entra a la sala */}
                 <ControlsHelp key={`${helpMode}${helpAsk.n}`} mode={helpMode} again={helpAsk.mode === helpMode} nick={nick} total={SCENES_3D.length - 1} avatar={HAS_ROOMS} />
                 <button
                   type="button"

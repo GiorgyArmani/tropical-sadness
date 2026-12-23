@@ -1,6 +1,7 @@
-// La tabla de puntajes del arcade (supabase/arcade.sql): los diez mejores, uno por cuenta
+// Las tablas del arcade y del obby (supabase/arcade.sql): los diez mejores, uno por cuenta
 import { account } from "../profile"
 import { getClient } from "../supabase"
+import type { ObbyRun } from "../ascii3d/obby"
 import type { Run } from "./types"
 
 export type Top = { nick: string; score: number }[]
@@ -13,7 +14,7 @@ export const readTop = async (game: string): Promise<Top | null> => {
 }
 // Anota una partida si hay cuenta: la web la repite para saber cuánto vale (app/api/arcade). "saved", "anon" (sin cuenta no
 // se guarda) o "error"
-export const saveScore = async (run: Run) => {
+export const saveScore = async (run: Run | ({ game: "obby" } & ObbyRun)) => {
   if (!(await account())) return "anon"
   const sb = await getClient()
   const session = sb ? (await sb.auth.getSession()).data.session : null

@@ -33,6 +33,7 @@ export const KIND = {
   arcade: 17,
   bodegon: 18,
   espectrograma: 19,
+  obby: 20,
 } as const
 
 // La puerta de pasillo que lleva a cada nivel, y al revés
@@ -41,13 +42,13 @@ export const levelOfHall = (kind: number) => HALL_TO.indexOf(kind)
 
 // Las salas de cada nivel. El amarillo es la entrada (la tele de la isla deja frente al cementerio)
 const ROOMS: number[][] = [
-  [KIND.isla, KIND.cementerio, KIND.orilla, KIND.desierto, KIND.anfiteatro],
+  [KIND.isla, KIND.cementerio, KIND.orilla, KIND.desierto, KIND.anfiteatro, KIND.obby],
   [KIND.niebla, KIND.rancho, KIND.torre, KIND.estudio, KIND.arcade, KIND.espectrograma],
   [KIND.escalera, KIND.cresta, KIND.valle, KIND.navidad, KIND.bodegon],
 ]
 
 // Cada tramo: sala, pasillo al nivel siguiente, el resto de las salas y pasillo al otro nivel (6 puertas
-// con 4 salas; los tres niveles ya tienen 5, el rojo 6). La puerta 0 (la de la entrada) nunca abre
+// con 4 salas; el verde ya tiene 5; el amarillo y el rojo, 6). La puerta 0 (la de la entrada) nunca abre
 const ROW: number[][] = ROOMS.map((r, lv) => [r[0], HALL_TO[(lv + 1) % LEVELS], ...r.slice(1), HALL_TO[(lv + 2) % LEVELS]])
 
 export const kindAt = (level: number, door: number): number => {
@@ -87,6 +88,7 @@ export const SCENE_OF: Record<number, string> = {
   [KIND.arcade]: "arcade",
   [KIND.bodegon]: "bodegon",
   [KIND.espectrograma]: "espectrograma",
+  [KIND.obby]: "obby",
   [KIND.pasilloAmarillo]: "pasillo",
   [KIND.pasilloVerde]: "pasillo",
 }
@@ -111,6 +113,7 @@ export const LABEL_OF: Record<number, string> = {
   [KIND.arcade]: "arcade",
   [KIND.bodegon]: "bodegón",
   [KIND.espectrograma]: "espectrograma",
+  [KIND.obby]: "obby",
 }
 
 // El nivel donde está la puerta de una sala (el pasillo lleva a todos: el amarillo)

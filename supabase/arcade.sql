@@ -1,4 +1,5 @@
--- La tabla de puntajes del arcade (por ahora, ladrillos): el mejor puntaje de cada cuenta. Sin cuenta se ve, pero no se entra:
+-- Las tablas de ladrillos (puntajes) y del obby (tiempos: se guarda 9999999 menos los milisegundos, así el mejor también es el
+-- más alto; timeScore en components/ascii3d/obby.ts): el mejor puntaje de cada cuenta. Sin cuenta se ve, pero no se entra:
 -- los nombres anónimos no se guardan (ver nombres.sql).
 -- Se pega entero en Supabase > SQL Editor y se ejecuta una vez, después de perfiles.sql y nombres.sql (se puede volver a correr).
 --
@@ -7,13 +8,16 @@
 
 -- 1) La tabla. Nadie la toca directo; se usa por las dos funciones de abajo
 create table if not exists public.arcade_records (
-  game text not null check (game in ('ladrillos')),
+  game text not null,
   user_id uuid not null references auth.users (id) on delete cascade,
   score int not null check (score between 1 and 9999999),
   at timestamptz not null default now(),
   primary key (game, user_id)
 );
 alter table public.arcade_records enable row level security;
+-- Los juegos con tabla (aparte, para que volver a correr esto los actualice en una tabla que ya existe)
+alter table public.arcade_records drop constraint if exists arcade_records_game_check;
+alter table public.arcade_records add constraint arcade_records_game_check check (game in ('ladrillos', 'obby'));
 
 -- 2) Anota un puntaje en una cuenta; queda solo si supera el que tenía. Solo la llama la web, nunca un navegador (la versión
 -- anterior, que sí se podía llamar desde el navegador, se quita)

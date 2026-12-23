@@ -148,6 +148,15 @@ const ART: Record<string, Art> = {
    |  .....  |  ^^^
    |    |    | .....
    |    |    |   |` },
+  // las losas que suben hasta el portal
+  obby: { ink: "#d8e4ec", tint: { "#": "#5fff8a", "=": "#ff6fc4", O: "#ffffff" }, art: raw`
+                 .O.
+                O   O
+                 'O'
+         ==    #######
+     ==     ==
+ ==      .    *   .
+#######    .    .    *` },
   // la mesa de dominó con sus frías, y la cava
   bodegon: { ink: "#e8e0cc", tint: { i: "#ffb340", o: "#fff6d8", "#": "#9fd8ff" }, art: raw`
   i   i         ______

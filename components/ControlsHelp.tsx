@@ -4,15 +4,16 @@ import { useEffect, useState, type ReactElement, type ReactNode } from "react"
 import PixelIcon from "./PixelIcon"
 import { useLang } from "./lang"
 import { RADIO_NAME } from "./MusicBar"
+import { LEVELS } from "./ascii3d/obby"
 import { ROWS } from "./ascii3d/parkour"
 
-// El tutorial de la página (la isla 2D, los espacios 3D y el espectrograma, cada uno con el suyo), como el diálogo de un RPG: un guía habla en una caja con borde
+// El tutorial de la página (la isla 2D, los espacios 3D, el espectrograma y el obby, cada uno con el suyo), como el diálogo de un RPG: un guía habla en una caja con borde
 // doble, página por página (un toque, Enter o espacio sigue). Sale la primera vez que se entra y queda
 // anotado en el dispositivo. Va arriba, así los controles de abajo se pueden probar mientras se lee.
 // Cada página trae lo de la compu y lo del celular (pointer-coarse elige)
-type Mode = "2d" | "3d" | "espectrograma"
+type Mode = "2d" | "3d" | "espectrograma" | "obby"
 // El del 3D cambió de clave al sumar páginas: quien ya lo vio lo ve una vez más con lo nuevo
-const KEY: Record<Mode, string> = { "2d": "ts-tutorial-2d", "3d": "ts-tutorial-2", espectrograma: "ts-tutorial-espectrograma" }
+const KEY: Record<Mode, string> = { "2d": "ts-tutorial-2d", "3d": "ts-tutorial-2", espectrograma: "ts-tutorial-espectrograma", obby: "ts-tutorial-obby" }
 const seen = (mode: Mode) => {
   try {
     return localStorage.getItem(KEY[mode]) === "1"
@@ -305,6 +306,27 @@ const jumpPagesEn = (): ReactNode[] => [
   </span>,
 ]
 
+// El obby: moverse y saltar es igual que en el espectrograma (las mismas dos páginas)
+const isMove = (p: ReactNode) => ["pk-mover", "pk-saltar"].includes(String((p as ReactElement).key))
+const obbyPages = (): ReactNode[] => [
+  <span key="ob-hola">
+    esto es el <K>obby</K>: <K>{LEVELS.length}</K> niveles de parkour, cada uno más difícil. al pisar una plataforma tiembla, se pone roja y <K>se cae</K>: no te quedes parado. quien esté en la sala salta contigo.
+  </span>,
+  ...jumpPages().filter(isMove),
+  <span key="ob-fin">
+    entre nivel y nivel hay una losa ancha: al pisarla queda <K>verde</K>, y si te caes vuelves a ella. el <K>reloj</K> arranca al moverte; con cuenta, tu mejor tiempo sale en la tabla. ¡suerte!
+  </span>,
+]
+const obbyPagesEn = (): ReactNode[] => [
+  <span key="ob-hola">
+    this is the <K>obby</K>: <K>{LEVELS.length}</K> parkour levels, each harder than the last. step on a platform and it shakes, turns red and <K>falls</K>: keep moving. whoever is in the room jumps with you.
+  </span>,
+  ...jumpPagesEn().filter(isMove),
+  <span key="ob-fin">
+    between levels there is a wide slab: step on it and it turns <K>green</K>, and if you fall you go back to it. the <K>clock</K> starts when you move; with an account, your best time gets on the leaderboard. good luck!
+  </span>,
+]
+
 // Website tour: cada página ilumina lo que explica (el elemento con data-tour), por el key de la página
 const AT: Record<string, string> = {
   mover: "rotar",
@@ -367,7 +389,7 @@ export default function ControlsHelp({
   if (page < 0) return null
   const en = lang === "en"
   const all = (
-    mode === "2d" ? (en ? islaPagesEn : islaPages)(nick) : mode === "espectrograma" ? (en ? jumpPagesEn : jumpPages)() : (en ? pagesEn : pages)(nick, total, avatar)
+    mode === "2d" ? (en ? islaPagesEn : islaPages)(nick) : mode === "espectrograma" ? (en ? jumpPagesEn : jumpPages)() : mode === "obby" ? (en ? obbyPagesEn : obbyPages)() : (en ? pagesEn : pages)(nick, total, avatar)
   ).filter(Boolean)
   const last = page === all.length - 1
   const close = () => {

@@ -56,7 +56,7 @@ ${doorKindGlsl()}
 // La luz que se escapa por debajo de cada puerta dice adónde lleva. En cada nivel los tonos están separados
 // (las puertas de un mismo pasillo nunca comparten color) y ninguna sala usa el rojo, amarillo o verde de los
 // pasillos. Por nivel: amarillo isla turquesa, cementerio violeta, orilla azul, desierto naranja, anfiteatro
-// blanco · rojo niebla azul, rancho blanco, torre naranja, estudio rosa, arcade violeta, espectrograma turquesa ·
+// blanco, obby rosa · rojo niebla azul, rancho blanco, torre naranja, estudio rosa, arcade violeta, espectrograma turquesa ·
 // verde escalera blanco, cresta violeta, valle azul, navidad turquesa, bodegón magenta. Lo mismo en KIND_COLOR
 vec3 kindColor(float k) {
   if (k < 0.5) return vec3(0.0);
@@ -78,6 +78,7 @@ vec3 kindColor(float k) {
   if (k < 16.5) return vec3(0.85, 0.9, 1.0); // anfiteatro: la luz fría de la pantalla
   if (k < 17.5) return vec3(0.65, 0.3, 1.0) * (0.8 + 0.2 * step(0.5, fract(uTime * 1.5))); // arcade: violeta eléctrico que titila, como una máquina encendida
   if (k < 18.5) return vec3(1.0, 0.1, 0.75); // bodegón: magenta de letrero de neón (el ámbar se confundía con el pasillo amarillo)
+  if (k > 19.5) return vec3(1.0, 0.3, 0.7); // obby: rosa (el del estudio, que está en otro nivel)
   return vec3(0.2, 0.95, 0.95) * (0.65 + 0.35 * step(0.6, fract(uTime * 2.0))); // espectrograma: turquesa que late, como un pulso
 }
 // La luz de los tubos cambia con el nivel: amarillo, rojo de emergencia, verde enfermizo
@@ -331,6 +332,7 @@ const KIND_COLOR: V3[] = [
   [0.65, 0.3, 1.0], // arcade
   [1.0, 0.1, 0.75], // bodegón
   [0.2, 0.95, 0.95], // espectrograma
+  [1.0, 0.3, 0.7], // obby
 ]
 const SCARE_RED: V3 = [1.4, 0.1, 0.06] // pasada de 1: el rojo puro se ve oscuro, así la habitación se sigue leyendo
 const TUBE_GAP = 4 // un tubo cada 4 m (z = 4k), igual que el shader

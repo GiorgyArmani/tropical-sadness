@@ -1,14 +1,15 @@
 import { createClient } from "@supabase/supabase-js"
 import { NextResponse, type NextRequest } from "next/server"
+import { replayObby, timeScore } from "../../../components/ascii3d/obby"
 import { replay } from "../../../server/rooms/ladrillos.js"
 
-// Anota una partida de ladrillos en la tabla (lo pide components/arcade/records.ts). El navegador no manda su puntaje: manda
-// la semilla y las jugadas, y aquí se repiten para saber cuánto vale. Quién es lo dice Supabase con la sesión de quien llama.
+// Anota una partida de ladrillos o una carrera del obby en su tabla (lo pide components/arcade/records.ts). El navegador no
+// manda su puntaje: manda la semilla y las jugadas (en el obby, sus movimientos), y aquí se repiten para saber cuánto vale. Quién es lo dice Supabase con la sesión de quien llama.
 // La tabla (supabase/arcade.sql) solo acepta puntajes con SUPABASE_SERVICE_ROLE_KEY, que nunca llega al navegador
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY
-const MAX_BODY = 500_000 // letras: horas de partida
+const MAX_BODY = 2_000_000 // letras: horas de ladrillos, más de una hora de obby
 
 const no = (status: number) => NextResponse.json({ ok: false }, { status })
 
@@ -22,15 +23,22 @@ export async function POST(request: NextRequest) {
 
   const text = await request.text()
   if (text.length > MAX_BODY) return no(413)
-  let body: { seed?: unknown; ops?: unknown } | null = null
+  let body: Record<string, unknown> | null = null
   try {
     body = JSON.parse(text)
   } catch {}
-  if (!Number.isInteger(body?.seed) || typeof body?.ops !== "string") return no(400)
-  const score = replay(body.seed as number, body.ops)
+  const game = body?.game === "obby" ? "obby" : "ladrillos"
+  let score: number | null
+  if (game === "obby") {
+    const ms = replayObby(body!)
+    score = ms && timeScore(ms)
+  } else {
+    if (!Number.isInteger(body?.seed) || typeof body?.ops !== "string") return no(400)
+    score = replay(body.seed as number, body.ops)
+  }
   if (!score) return no(400)
 
-  const { error } = await sb.rpc("arcade_anotar", { g: "ladrillos", s: score, uid: user.id })
+  const { error } = await sb.rpc("arcade_anotar", { g: game, s: score, uid: user.id })
   if (error) console.error("[arcade]", error.message)
   return error ? no(502) : NextResponse.json({ ok: true, score })
 }
