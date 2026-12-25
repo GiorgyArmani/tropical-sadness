@@ -21,7 +21,8 @@ type Remote = Avatar & { id: number; nick: string; target: V3; targetYaw: number
 // 6 tocando el sampler (se ve una nota junto a su nombre)
 export type Pose = { x: number; y: number; z: number; yaw: number; walk: number; pose: number }
 
-export const createRoomLink = (url: string) => {
+// onFuego: alguien de la sala lanzó un fuego artificial (dónde está parado, hacia dónde y la semilla)
+export const createRoomLink = (url: string, onFuego: (feet: V3, yaw: number, seed: number) => void) => {
   let ws: WebSocket | null = null
   let scene: string | null = null // la escena donde se quiere estar (null = desconectado)
   let nick = ""
@@ -109,6 +110,9 @@ export const createRoomLink = (url: string) => {
       setTorneo(m) // el torneo de dominó de la sala
     } else if (m.t === "vs") {
       setVs(m) // el duelo de ladrillos del arcade
+    } else if (m.t === "fuego") {
+      const o = others.get(m.id)
+      if (o && typeof m.yaw === "number" && typeof m.s === "number") onFuego([...o.target], m.yaw, m.s)
     } else if (m.t === "say") {
       // Alguien de la sala escribió en el chat: se ve un rato sobre su avatar
       const o = others.get(m.id)
@@ -189,6 +193,11 @@ export const createRoomLink = (url: string) => {
     say(text: string) {
       if (ws?.readyState !== WebSocket.OPEN || !joined) return
       ws.send(JSON.stringify({ t: "say", text: text.slice(0, SAY_MAX) }))
+    },
+    // Un fuego artificial que lanzó uno, para que los demás lo vean igual
+    fuego(yaw: number, seed: number) {
+      if (ws?.readyState !== WebSocket.OPEN || !joined) return
+      ws.send(JSON.stringify({ t: "fuego", yaw, s: seed }))
     },
     // Un loop del sampler para los demás de la sala (vuelve también a uno, con la lista)
     shareLoop(loop: Loop) {

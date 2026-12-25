@@ -28,7 +28,7 @@ import { account, pushProfile, pushRooms, startProfileSync } from "./profile"
 import { HAS_SUPABASE } from "./supabase"
 import WelcomeMail from "./WelcomeMail"
 import Inmail, { InmailToggle } from "./Inmail"
-import { GIFTS, liveEvents } from "./inmailData"
+import { FUEGOS, GIFTS, fuegosOpen, liveEvents, useMessages } from "./inmailData"
 import StreamWindow from "./StreamWindow"
 import { STREAM_SOUND_EVENT, closeStream } from "./ascii3d/stream"
 import ConfirmLink from "./ConfirmLink"
@@ -285,6 +285,19 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
     const id = window.setInterval(give, 15000) // si se entra antes de la hora, llegan al empezar
     return () => clearInterval(id)
   }, [inAmphi, lang])
+  // Los fuegos artificiales de la navidad: a todos, estén donde estén; a quien ya está conectado, justo a las 00:00
+  useEffect(() => {
+    if (!powered || !nick) return
+    const give = () => {
+      if (!fuegosOpen() || !unlockRoom(FUEGOS)) return
+      void pushRooms()
+      void account().then((a) => setFound({ name: lang === "en" ? "fireworks" : "fuegos artificiales", guest: HAS_SUPABASE && !a, gift: true }))
+    }
+    give()
+    const id = window.setInterval(give, 1000)
+    return () => clearInterval(id)
+  }, [powered, nick, lang])
+  const mails = useMessages().length
   // En el estudio suena un ambiente analógico leve (soplido de cinta y zumbido). Al salir, el sampler se
   // para y se apaga el ambiente (lo armado queda guardado para cuando se vuelva)
   // Con el sistema apagado el ambiente también calla
@@ -560,8 +573,9 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
 
             {nick && <ChatRoom nick={nick} open={chatOpen} onOpenChange={setChatOpen} />}
 
+            {/* (key: si llega un mensaje con la página abierta, se abre en ese) */}
             {/* El regalo del inmail se pone al reclamarlo (con cuenta queda guardado, sin cuenta dura la visita) */}
-            <Inmail open={inboxOpen} onOpenChange={setInboxOpen} nick={nick} onGift={equip} />
+            <Inmail key={mails} open={inboxOpen} onOpenChange={setInboxOpen} nick={nick} onGift={equip} />
 
             {powered && streamOpen && <StreamWindow onClose={() => setStreamOpen(false)} />}
             {playing === "torneo" ? (

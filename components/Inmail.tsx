@@ -7,7 +7,7 @@ import ItemIcon from "./ItemIcon"
 import OsIcon from "./OsIcon"
 import type { Look } from "./ascii3d/engine/avatars"
 import PixelIcon from "./PixelIcon"
-import { GIFTS, MESSAGES, eventOver, giftOpen, markRead, playMailChime, useReadIds } from "./inmailData"
+import { GIFTS, eventOver, giftOpen, markRead, playMailChime, useMessages, useReadIds } from "./inmailData"
 import { useLang } from "./lang"
 import { useDragWindow } from "./useDragWindow"
 import { usePowered } from "./power"
@@ -19,7 +19,7 @@ const RING_MS = 20000 // mientras no se abra, la campanita vuelve a sonar
 
 export function InmailToggle({ open, onClick }: { open: boolean; onClick: () => void }) {
   const read = useReadIds()
-  const unread = MESSAGES.filter((m) => !read.includes(m.id)).length
+  const unread = useMessages().filter((m) => !read.includes(m.id)).length
   const powered = usePowered()
   const waiting = powered && unread > 0 && !open
   const [arrived, setArrived] = useState(false)
@@ -60,9 +60,10 @@ export default function Inmail({ open, onOpenChange, nick, onGift }: { open: boo
   const t = (x: { es: string; en: string }) => (lang === "en" ? x.en : x.es)
   const read = useReadIds()
   const visited = useVisited()
+  const messages = useMessages()
   const win = useDragWindow()
   // Se abre en el primero sin leer
-  const [sel, setSel] = useState(() => MESSAGES.find((m) => !read.includes(m.id))?.id ?? MESSAGES[0]?.id)
+  const [sel, setSel] = useState(() => messages.find((m) => !read.includes(m.id))?.id ?? messages[0]?.id)
 
   // Lo que está abierto queda leído
   useEffect(() => {
@@ -70,7 +71,7 @@ export default function Inmail({ open, onOpenChange, nick, onGift }: { open: boo
   }, [open, sel])
 
   if (!open) return null
-  const mail = MESSAGES.find((m) => m.id === sel) ?? MESSAGES[0]
+  const mail = messages.find((m) => m.id === sel) ?? messages[0]
   const claimed = !!mail?.gift?.every((g) => visited.includes(g))
   const one = mail?.gift?.length === 1
   return (
@@ -91,8 +92,8 @@ export default function Inmail({ open, onOpenChange, nick, onGift }: { open: boo
         </button>
       </div>
       {/* La bandeja arriba, el mensaje abajo */}
-      <ul className="ts-inset m-2 mb-0 shrink-0 bg-white">
-        {MESSAGES.map((m) => (
+      <ul className="ts-inset m-2 mb-0 max-h-[30dvh] shrink-0 overflow-y-auto bg-white">
+        {messages.map((m) => (
           <li key={m.id}>
             <button
               type="button"
@@ -132,7 +133,9 @@ export default function Inmail({ open, onOpenChange, nick, onGift }: { open: boo
                     ? lang === "en" ? "it's handed out in the amphitheater during the event." : "se entrega en el anfiteatro durante el evento."
                     : mail.event
                       ? lang === "en" ? "this gift was for those who were at the event." : "este regalo era para quienes estuvieron en el evento."
-                      : lang === "en" ? "this gift was for those who joined the beta test." : "este regalo era para quienes estuvieron en el beta test."}
+                      : mail.late
+                        ? t(mail.late)
+                        : lang === "en" ? "this gift was for those who joined the beta test." : "este regalo era para quienes estuvieron en el beta test."}
                 </p>
               ) : (
                 <button

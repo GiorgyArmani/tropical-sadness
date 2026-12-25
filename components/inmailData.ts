@@ -18,16 +18,26 @@ export const GIFTS = {
   "regalo-corona": { part: "crown", index: 9 }, // la corona de 8 puntas
   "regalo-lentes": { part: "face", index: 4 }, // los lentes plateados del estreno de Antauri
   "regalo-lentes-amarillos": { part: "face", index: 5 }, // los amarillos del segundo set de Antauri (14/12)
+  "regalo-caja": { part: "hand", index: 7 }, // la caja de regalo de la navidad 2026
 } as const
 export type GiftId = keyof typeof GIFTS
 // El regalo de esa pieza, si es uno
 export const giftOf = (part: string, index: number) => (Object.keys(GIFTS) as GiftId[]).find((g) => GIFTS[g].part === part && GIFTS[g].index === index)
 
+// Los fuegos artificiales de la navidad: no son una pieza del avatar, así que no van en GIFTS. Le llegan solos a cada quien
+// desde las 00:00 del 25/12 en Venezuela hasta que pasa Reyes (TropicalSadnessLanding) y se lanzan en las salas (Ascii3D)
+// shortcut: vale la hora del dispositivo; quien la adelante los recibe antes
+export const FUEGOS = "regalo-fuegos"
+const FUEGOS_AT = "2026-12-25T00:00:00-04:00"
+const XMAS_END = "2027-01-07T00:00:00-04:00"
+export const fuegosOpen = (now = Date.now()) => now >= Date.parse(FUEGOS_AT) && now < Date.parse(XMAS_END)
+
 type Text = { es: string; en: string }
 // until: hasta cuándo se puede reclamar el regalo; después solo lo conserva quien ya lo tenía.
+// late: lo que se lee cuando ya no se puede reclamar (sin él, lo del beta test). at: cuándo llega el mensaje (sin él, al publicarse)
 // event: el regalo no se reclama aquí: llega solo a quien esté en el anfiteatro entre from y to (TropicalSadnessLanding)
 export type LiveEvent = { from: string; to: string; got: Text }
-export type Mail = { id: string; date: string; from: string; subject: Text; body: Text; gift?: GiftId[]; until?: string; event?: LiveEvent }
+export type Mail = { id: string; date: string; from: string; subject: Text; body: Text; gift?: GiftId[]; until?: string; late?: Text; at?: string; event?: LiveEvent }
 // El beta test cierra el domingo 20/12 a medianoche, hora de Argentina
 const BETA_END = "2026-12-21T00:00:00-03:00"
 export const giftOpen = (m: Mail) => !m.event && (!m.until || Date.now() < Date.parse(m.until))
@@ -35,8 +45,32 @@ export const giftOpen = (m: Mail) => !m.event && (!m.until || Date.now() < Date.
 export const liveEvents = (now = Date.now()) => MESSAGES.filter((m) => m.gift && m.event && now >= Date.parse(m.event.from) && now < Date.parse(m.event.to))
 export const eventOver = (m: Mail) => !!m.event && Date.now() >= Date.parse(m.event.to)
 
-// El más nuevo primero
+// El más nuevo primero (los que todavía no llegan, también: useMessages los quita de arriba)
 export const MESSAGES: Mail[] = [
+  {
+    id: "fuegos-2026-12-25",
+    date: "25/12/2026",
+    from: "tropical sadness 革命",
+    at: FUEGOS_AT,
+    subject: { es: "¡feliz navidad! tienes fuegos artificiales", en: "merry christmas! you got fireworks" },
+    body: {
+      es: "son las doce. desde ahora tienes fuegos artificiales: entra a cualquier sala 3D y lánzalos con la tecla F, o con el botón de la chispa junto a los gestos. los ve toda la sala, y no se acaban. a quien entre hasta el 6 de enero también le llegan solos. feliz navidad, de parte de todo el equipo.",
+      en: "it's midnight. from now on you have fireworks: go into any 3D room and launch them with the F key, or with the spark button next to the gestures. the whole room sees them, and they never run out. anyone who logs on through january 6 gets them too. merry christmas from the whole team.",
+    },
+  },
+  {
+    id: "navidad-2026-12-24",
+    date: "24/12/2026",
+    from: "tropical sadness 革命",
+    subject: { es: "un regalo de navidad para ti", en: "a christmas gift for you" },
+    body: {
+      es: "esta navidad hay una caja de regalo para cada quien: roja, con su lazo blanco. reclámala y llévala en la mano por las salas; puedes soltarla o volver a tomarla cuando quieras en el creador de avatar. y quédate cerca: a las 00:00 del 25, hora de venezuela, te llega otra sorpresa.",
+      en: "this christmas there is a gift box for everyone: red, with a white bow. claim it and carry it around the rooms; you can put it down or pick it up again anytime in the avatar creator. and stick around: at 00:00 on the 25th, venezuela time, another surprise arrives.",
+    },
+    gift: ["regalo-caja"],
+    until: XMAS_END,
+    late: { es: "este regalo era para quienes pasaron la navidad aquí.", en: "this gift was for those who spent christmas here." },
+  },
   {
     id: "evento-2026-12-14",
     date: "14/12/2026",
@@ -129,6 +163,14 @@ const subscribe = (l: () => void) => {
 // Los ids leídos; en el servidor, todos (así no se ve el aviso antes de saber)
 const ALL = MESSAGES.map((m) => m.id)
 export const useReadIds = () => useSyncExternalStore(subscribe, readIds, () => ALL)
+
+// Los mensajes que ya llegaron: uno con hora (at) aparece solo, con la página abierta, cuando le toca
+const everySecond = (tick: () => void) => {
+  const id = setInterval(tick, 1000)
+  return () => clearInterval(id)
+}
+const arrived = () => MESSAGES.filter((m) => !m.at || Date.now() >= Date.parse(m.at)).length
+export const useMessages = () => MESSAGES.slice(-useSyncExternalStore(everySecond, arrived, () => MESSAGES.filter((m) => !m.at).length))
 
 // La campanita de "te llegó un mail". El audio se prepara al encender (dentro del toque: el iPhone lo
 // exige) y suena después, cuando llega el mensaje. Limpia, con el pico cerca de 0.5; la radio baja un momento

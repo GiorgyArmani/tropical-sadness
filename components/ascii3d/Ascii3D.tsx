@@ -24,7 +24,9 @@ import { createBots, stepBots } from "./bots"
 import { SAY_EVENT, SAY_MAX, drawBubble, drawNick, sayAlpha, sayLife, type Said } from "./bubbles"
 import { createRoomLink } from "./net"
 import { PLAY_LOOP_EVENT, SHARE_LOOP_EVENT, type Loop } from "../sampler/shared"
-import { HALLACA_EVENT, HALLACA_MAKE_EVENT, readVisited, unlockFeat } from "../useVisited"
+import { HALLACA_EVENT, HALLACA_MAKE_EVENT, readVisited, unlockFeat, useVisited } from "../useVisited"
+import { FUEGOS } from "../inmailData"
+import { FUEGOS_MAX, FUEGO_MS, LIFE_MS, RISE_MS, newFuego, sparksOf, type Fuego } from "./fuegos"
 import { DOMINO_SEND_EVENT, dominoSeat, type DomSend } from "../domino/store"
 import { useLang } from "../lang"
 import { createShaderCache, fullscreenTriangle } from "./engine/shader"
@@ -205,6 +207,8 @@ export default function Ascii3D({
   const actionTextRef = useRef<HTMLSpanElement>(null)
   const eatBtnRef = useRef<HTMLButtonElement>(null) // "echar a la olla" o "comer hallaca", sobre la olla de la navidad (camera.cook)
   const eatRef = useRef<() => void>(() => {})
+  const fuegoRef = useRef<() => void>(() => {}) // lanzar un fuego artificial (el regalo de la navidad)
+  const hasFuegos = useVisited().includes(FUEGOS)
   const noteBtnRef = useRef<HTMLButtonElement>(null) // "leer nota", sobre la nota escondida de la sala (notes.ts)
 
   useEffect(() => {
@@ -506,10 +510,30 @@ export default function Ascii3D({
     const botsFor = (sc: Scene3D) => createBots(sc.avatars ? botCount : 0, sc.camera)
     let bots = botsFor(sceneRef.current)
     // Las otras personas de la sala (si hay servidor) y cuánto se camina uno (para su avatar)
-    const link = ROOMS_URL ? createRoomLink(ROOMS_URL) : null
+    // Los fuegos artificiales en el aire (fuegos.ts): los propios y los de los demás
+    let fuegos: Fuego[] = []
+    let firedAt = -Infinity
+    const addFuego = (feet: V3, yaw: number, seed: number, mine = false) => {
+      if (!activeRef.current) return // en pausa no se ven ni se oyen
+      const now = performance.now()
+      fuegos = [...fuegos.filter((f) => now - f.at < LIFE_MS), newFuego(now, feet, yaw, seed, !!sceneRef.current.outdoor)].slice(-FUEGOS_MAX)
+      sfx.fuego(mine, RISE_MS)
+    }
+    const link = ROOMS_URL ? createRoomLink(ROOMS_URL, addFuego) : null
     // Lo último que uno dijo en el chat (su burbuja, bubbles.ts). Si está en una sala, va también a los demás
     let mySay: Said | null = null
     let inRoomNow = false
+    fuegoRef.current = () => {
+      const now = performance.now()
+      if (!inRoomNow || now - firedAt < FUEGO_MS || !readVisited().includes(FUEGOS)) return
+      firedAt = now
+      const { doors, walk } = sceneRef.current.camera
+      const hall = !!doors && !walk?.roam
+      const yaw = hall ? hallAt.yaw : camera.yaw // hacia donde se mira, no hacia donde apunta el avatar
+      const seed = Math.floor(Math.random() * 1000)
+      addFuego(hall ? [hallAt.x, 0, hallAt.z] : [roamPos.x, roamY, roamPos.z], yaw, seed, true)
+      link?.fuego(yaw, seed)
+    }
     const onSay = (e: Event) => {
       const text = String((e as CustomEvent).detail ?? "").slice(0, SAY_MAX)
       if (!text) return
@@ -630,6 +654,7 @@ export default function Ascii3D({
       }
       stopRef.current = { held: null, passed: null, push: 0, prev: walk, dir: 1 }
       bots = botsFor(sc)
+      fuegos = []
       scare = null
       facingSign = 1
       // Recién llegado al pasillo hay un rato de calma antes del primer susto
@@ -1469,6 +1494,24 @@ export default function Ascii3D({
           ctx.fillText(ch, x, y)
         }
       }
+      // Los fuegos artificiales, por delante de la escena y detrás de los nicks
+      if (fuegos.length && phase.kind !== "out" && staticAmt < 0.5) {
+        const ctx = film.ctx
+        ctx.save()
+        ctx.textAlign = "center"
+        for (const f of fuegos) {
+          const px = Math.round(clamp(320 / Math.max(Math.hypot(f.to[0] - ro[0], f.to[2] - ro[2]), 1), 14, 30))
+          ctx.font = `bold ${px}px ui-monospace, Menlo, Consolas, monospace`
+          for (const s of sparksOf(f, now)) {
+            const q = camera.project(s.pos)
+            if (!q) continue
+            const sp = film.toScreen(q)
+            ctx.fillStyle = rgb(s.col, s.a)
+            ctx.fillText(s.ch, sp.x, sp.y)
+          }
+        }
+        ctx.restore()
+      }
       // Sobre la cabeza de cada persona, su nick (los bots no tienen), que se apaga al final; y encima, lo
       // último que dijo en el chat, un rato. La burbuja propia se ve en tercera persona (sobre el avatar)
       const heads: (Avatar & { nick: string; say?: Said; pose?: number })[] =
@@ -1689,6 +1732,7 @@ export default function Ascii3D({
       else if (free && k === "x") togglePose(2)
       // Los gestos también en el pasillo (ahí los ven los del mismo nivel)
       else if ((free || (!!sceneRef.current.avatars && !!sceneRef.current.camera.doors)) && (k === "1" || k === "2" || k === "3")) togglePose(2 + Number(k))
+      else if (k === "f" && !e.repeat && !e.ctrlKey && !e.metaKey) fuegoRef.current()
       else if (e.key === "+" || e.key === "=") zoomView(0.12)
       else if (e.key === "-") zoomView(-0.12)
       else if (e.key === "ArrowLeft" || (walking && k === "a")) look(-40, 0)
@@ -1994,6 +2038,18 @@ export default function Ascii3D({
                   </div>
                 )
               })()}
+            {/* Los fuegos artificiales de la navidad: el botón sale al recibirlos, en toda sala con gente */}
+            {hasFuegos && scene.avatars && (scene.camera.walk?.roam || scene.camera.doors) && (
+              <button
+                type="button"
+                onClick={() => fuegoRef.current()}
+                className="ts-px-btn pointer-events-auto h-8 w-8 pointer-coarse:h-10 pointer-coarse:w-10"
+                aria-label={t("Lanzar fuegos artificiales (F)", "Launch fireworks (F)")}
+                title={t("Lanzar fuegos artificiales (F)", "Launch fireworks (F)")}
+              >
+                <PixelIcon name="firework" className="h-3 w-3 pointer-coarse:h-3.5 pointer-coarse:w-3.5" />
+              </button>
+            )}
             {/* En la compu, junto a la cruceta; en el celular van abajo a la derecha (jumpPad) */}
             {parkour && (
               <span className="contents pointer-coarse:hidden">

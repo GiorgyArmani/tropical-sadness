@@ -457,7 +457,54 @@ export const createSfx = () => {
     } catch {}
   }
 
+  // Un fuego artificial: el silbido que sube y, a los rise ms, el estallido grave con su chisporroteo. El propio siempre
+  // suena; de los demás, más bajo y uno cada tanto (a las 00:00 los lanzan todos a la vez y la suma saturaría)
+  let fuegoAt = -Infinity
+  const fuego = (mine: boolean, rise: number) => {
+    const now = performance.now()
+    if (!mine && now - fuegoAt < 500) return
+    fuegoAt = now
+    const s = begin(mine ? 1 : 0.5)
+    if (!s) return
+    if (mine) duck(rise + 900, 0.4)
+    try {
+      const { ctx, buf, out, t0 } = s
+      const t1 = t0 + rise / 1000
+      const whistle = ctx.createOscillator()
+      whistle.type = "sine"
+      whistle.frequency.setValueAtTime(600, t0)
+      whistle.frequency.exponentialRampToValueAtTime(1700, t1)
+      const wg = ctx.createGain()
+      whistle.connect(wg).connect(out)
+      env(wg, t0, 0.08, 0.1, rise / 1000 - 0.2, 0.1)
+      whistle.start(t0)
+      whistle.stop(t1)
+      const thump = ctx.createOscillator()
+      thump.type = "sine"
+      thump.frequency.setValueAtTime(110, t1)
+      thump.frequency.exponentialRampToValueAtTime(45, t1 + 0.3)
+      const tg = ctx.createGain()
+      thump.connect(tg).connect(out)
+      thump.start(t1)
+      thump.stop(env(tg, t1, 0.4, 0.008, 0.03, 0.4))
+      const boom = hiss(ctx, buf, "lowpass", 900, 0.5)
+      boom.g.connect(out)
+      boom.src.start(t1)
+      boom.src.stop(env(boom.g, t1, 0.25, 0.008, 0.02, 0.6))
+      const crackle = hiss(ctx, buf, "highpass", 4000, 0.5)
+      crackle.g.connect(out)
+      crackle.g.gain.setValueAtTime(0, t1)
+      for (let k = 0; k < 9; k++) {
+        const at = t1 + 0.25 + k * 0.09 + Math.random() * 0.05
+        crackle.g.gain.setValueAtTime(0.09 * (1 - k / 10), at)
+        crackle.g.gain.linearRampToValueAtTime(0, at + 0.03)
+      }
+      crackle.src.start(t1)
+      crackle.src.stop(t1 + 1.3)
+    } catch {}
+  }
+
   const close = () => void ac?.close()
 
-  return { unlock, scream, presence, door, ready, plop, eat, note, base, close }
+  return { unlock, fuego, scream, presence, door, ready, plop, eat, note, base, close }
 }

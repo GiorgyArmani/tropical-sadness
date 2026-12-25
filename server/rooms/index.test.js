@@ -24,6 +24,7 @@ const client = (origin = "https://ejemplo.test") =>
     ws.on("open", () =>
       ok({
         ws,
+        inbox,
         send: (m) => ws.send(JSON.stringify(m)),
         next: (pred) => {
           const found = inbox.find(pred)
@@ -122,6 +123,27 @@ test("salas", async (t) => {
     assert.equal((await e.next((m) => m.t === "welcome")).hallacas, 1)
     e.ws.close()
     for (const x of [a, b, c, d]) x.ws.close()
+  })
+
+  await t.test("un fuego artificial lo ven los demás de la sala, con un tope por persona", async () => {
+    const a = await client()
+    const b = await client()
+    for (const [c, nick] of [[a, "ana"], [b, "beto"]]) {
+      c.send({ t: "hi", scene: "cresta", nick })
+      await c.next((m) => m.t === "welcome")
+    }
+    b.send({ t: "p", x: 1, y: 0, z: 0, yaw: 0, walk: 0, pose: 0 })
+    a.send({ t: "fuego", yaw: 0, s: 1 }) // todavía no dijo dónde está: se descarta
+    a.send({ t: "p", x: 0, y: 0, z: 0, yaw: 0, walk: 0, pose: 0 })
+    a.send({ t: "fuego", yaw: "x", s: 2 })
+    a.send({ t: "fuego", yaw: 0, s: 1000 })
+    a.send({ t: "fuego", yaw: 1.234, s: 7 })
+    a.send({ t: "fuego", yaw: 0, s: 8 }) // muy seguido
+    a.send({ t: "say", text: "listo" })
+    const { id } = await b.next((m) => m.t === "join")
+    await b.next((m) => m.t === "say")
+    assert.deepEqual(b.inbox.filter((m) => m.t === "fuego"), [{ t: "fuego", id, yaw: 1.23, s: 7 }])
+    for (const x of [a, b]) x.ws.close()
   })
 
   await t.test("dos personas juegan dominó en la misma mesa del bodegón", async () => {
@@ -383,7 +405,8 @@ test("limpieza de datos", () => {
   assert.equal(cleanLook({ ...ok, hand: 4 })?.hand, 4) // el farol de la orilla
   assert.equal(cleanLook({ ...ok, hand: 5, face: 2 })?.face, 2) // el porro y la máscara con hojas
   assert.equal(cleanLook({ ...ok, hand: 6 })?.hand, 6) // la cerveza del bodegón
-  assert.equal(cleanLook({ ...ok, hand: 7 }), null)
+  assert.equal(cleanLook({ ...ok, hand: 7 })?.hand, 7) // la caja de regalo de la navidad
+  assert.equal(cleanLook({ ...ok, hand: 8 }), null)
   assert.equal(cleanLook({ ...ok, face: 3 })?.face, 3) // la máscara de conejo
   assert.equal(cleanLook({ ...ok, face: 5 })?.face, 5) // los lentes amarillos
   assert.equal(cleanLook({ ...ok, face: 6 }), null)

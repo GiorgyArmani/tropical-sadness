@@ -38,7 +38,7 @@ export type Look = {
   cloth: number
   hairColor: number
   glow: number
-  hand?: number // lo que lleva en la mano (0 nada, 1 hallaca, 2 vela, 3 coco, 4 farol, 5 porro, 6 cerveza): la hallaca se hace en la navidad, la cerveza se saca de la cava del bodegón, lo demás se encuentra en su sala
+  hand?: number // lo que lleva en la mano (0 nada, 1 hallaca, 2 vela, 3 coco, 4 farol, 5 porro, 6 cerveza, 7 caja de regalo): la caja es un regalo del inmail, la hallaca se hace en la navidad, la cerveza se saca de la cava del bodegón, lo demás se encuentra en su sala
   mark?: number // una marca pintada en la cara (LOOK_EXTRAS.mark)
   eyes?: number // el color de los ojos: 0 el del brillo, después TINTS y al final las parejas de dos colores
   neck?: number // en el cuello: gargantilla, cadena o collar de púas
@@ -57,7 +57,7 @@ export const LOOK_PARTS = {
   wings: ["sin alas", "plumas", "dragón", "de luz", "hada", "espinas", "capa", "bufanda", "serafín"],
   crown: ["nada", "aureola", "cuernos", "caído", "cuernos finos", "orejas de elfo", "gorro navideño", "astas de reno", "sombrero vueltiao", "corona"], // el sombrero y la corona son regalos del inmail
   tail: ["sin cola", "cola"],
-  hand: ["nada", "hallaca", "vela", "coco", "farol", "porro", "cerveza"],
+  hand: ["nada", "hallaca", "vela", "coco", "farol", "porro", "cerveza", "caja de regalo"], // la caja es el regalo del inmail de la navidad
   face: ["nada", "máscara", "máscara y hojas", "conejo", "lentes", "lentes amarillos"], // el conejo y los lentes son regalos del inmail
 } as const
 
@@ -232,7 +232,7 @@ export const cleanLook = (v: unknown): Look | null => {
 export const randomLook = (rand: () => number = Math.random): Look => {
   const out = {} as Look
   // Los regalos del inmail no salen al azar, y los atributos salen la mitad de las veces
-  const gifts: Partial<Record<keyof Look, number[]>> = { dress: [5], face: [3, 4, 5], crown: [8, 9] }
+  const gifts: Partial<Record<keyof Look, number[]>> = { dress: [5], face: [3, 4, 5], crown: [8, 9], hand: [7] }
   for (const k of KEYS) {
     const ok = Array.from({ length: LOOK_LIMITS[k] }, (_, i) => i).filter((i) => !gifts[k]?.includes(i))
     out[k] = EXTRA.includes(k) && rand() < 0.5 ? 0 : ok[Math.floor(rand() * ok.length)]
@@ -614,17 +614,23 @@ vec2 avatarSdf(vec3 q, vec4 a, vec4 b) {
     wr = mix(wr, vec3(0.19, 1.28, -0.15), torch);
     // Con lo demás (hallaca, vela, coco, farol, cerveza) el codo se dobla y la mano lo lleva adelante, a la altura
     // de la cintura, sin mecerse al caminar: así se ve sostenido y no colgando del brazo estirado
-    float carry = clamp(avIs(item, 1.0) + avIs(item, 2.0) + avIs(item, 3.0) + avIs(item, 4.0) + avIs(item, 6.0), 0.0, 1.0) * step(side, 0.0) * (1.0 - clamp(wave + dance + cheer, 0.0, 1.0));
+    float carry = clamp(avIs(item, 1.0) + avIs(item, 2.0) + avIs(item, 3.0) + avIs(item, 4.0) + avIs(item, 6.0) + avIs(item, 7.0), 0.0, 1.0) * step(side, 0.0) * (1.0 - clamp(wave + dance + cheer, 0.0, 1.0));
     elb = mix(elb, vec3(0.2, 1.07, 0.02), carry);
     wr = mix(wr, vec3(0.19, 1.0, -0.2), carry);
     float arms = min(avTaper(m, sh, elb, mix(0.034, 0.05, body) + bulk, mix(0.026, 0.038, body) + bulk), avTaper(m, elb, wr, mix(0.025, 0.038, body) + bulk, mix(0.018, 0.026, body) + 0.5 * bulk));
     skin = min(skin, sdEllipsoid(m - wr - vec3(0.004, -0.045, 0.0), vec3(0.018, 0.045, 0.03)));
     // Lo que lleva en la mano derecha (x > 0). La hallaca: hoja verde amarrada en cruz con pabilo
     float rh = step(side, 0.0);
-    float holdOff = (1.0 - avIs(item, 1.0) * rh) * 10.0;
-    vec3 hc = m - wr - vec3(0.0, -0.03, -0.07); // en la palma
-    avU(r, sdBox(hc, vec3(0.06, 0.035, 0.085)) - 0.01 + holdOff, 9.0);
-    avU(r, min(sdBox(hc, vec3(0.073, 0.047, 0.007)), sdBox(hc, vec3(0.007, 0.047, 0.098))) + holdOff, 6.0);
+    // La caja de regalo es la misma figura con otras medidas (así casi no suma compilación): cúbica, roja, con
+    // la cinta blanca más ancha y el lazo encima
+    float gift = avIs(item, 7.0);
+    float holdOff = (1.0 - (avIs(item, 1.0) + gift) * rh) * 10.0;
+    vec3 hc = m - wr - mix(vec3(0.0, -0.03, -0.07), vec3(0.0, 0.05, -0.09), gift); // en la palma
+    vec3 hs = mix(vec3(0.06, 0.035, 0.085), vec3(0.085), gift);
+    float tie = mix(0.007, 0.02, gift);
+    avU(r, sdBox(hc, hs) - 0.01 + holdOff, mix(9.0, 7.0, gift));
+    avU(r, min(sdBox(hc, vec3(hs.x + 0.013, hs.y + 0.012, tie)), sdBox(hc, vec3(tie, hs.y + 0.012, hs.z + 0.013))) + holdOff, 6.0);
+    avU(r, sdEllipsoid(vec3(abs(hc.x) - 0.045, hc.y - 0.12, hc.z), vec3(0.045, 0.03, 0.025)) + (1.0 - gift * rh) * 10.0, 6.0);
     // La vela del cementerio: roja (blanca se perdía contra la ropa clara), parada en el puño, con la llama
     // del color del brillo. Gruesa para que llene celdas del ASCII (fina no se veía)
     float vOff = (1.0 - avIs(item, 2.0) * rh) * 10.0;

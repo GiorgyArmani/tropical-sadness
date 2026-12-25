@@ -9,6 +9,7 @@
 //   cliente -> { t: "say", text }                                 lo que escribió en el chat (su burbuja)
 //   cliente -> { t: "loop", loop }                                comparte un loop del sampler (ver cleanLoop)
 //   cliente -> { t: "hallaca" }                                   terminó una hallaca en la mesa de la navidad (se cuentan por sala)
+//   cliente -> { t: "fuego", yaw, s }                             lanza un fuego artificial desde donde está, hacia yaw (s: la semilla, 0..999, para que todos vean el mismo)
 //   cliente -> { t: "play", key }                                 pone un loop compartido en los parlantes de la sala (null: los apaga)
 //   cliente -> { t: "dom", a: "sit", table, seat? }               se sienta en una mesa de dominó del bodegón (0..TABLES-1), en seat si está libre; llena: mira
 //   cliente -> { t: "dom", a: "stand" }                           se levanta (su puesto lo juega un bot)
@@ -26,6 +27,7 @@
 //   servidor -> { t: "say", id, text }                            alguien de la sala escribió (a los demás)
 //   servidor -> { t: "loop", key, nick, loop }                    alguien compartió un loop (a todos, también a quien lo mandó)
 //   servidor -> { t: "hallaca", n, nick }                         alguien hizo una hallaca: ya van n en la mesa (a todos)
+//   servidor -> { t: "fuego", id, yaw, s }                        alguien lanzó un fuego artificial (a los demás)
 //   servidor -> { t: "play", key, nick }                          lo que suena en los parlantes cambió (a todos)
 //   servidor -> { t: "dom", table, view }                         la mesa como la ve cada quien sentado (domino.js viewFor; table null: ya no está sentado)
 //                                                                 (con call: true, su cruce del torneo tiene mesa y ya está sentado: la página la abre)
@@ -73,6 +75,7 @@ const LOOPS_KEPT = 6 // los últimos de cada sala, para quien llega después
 const PLAY_MS = 2000 // cambiar lo que suena en los parlantes, cada tanto como mucho
 const HALLACA_MS = 15000 // hacer una hallaca lleva sus pasos: más seguido que esto es trampa
 const HALLACAS_MAX = 99
+const FUEGO_MS = 1000 // un fuego artificial cada tanto como mucho (la web espera algo más: components/ascii3d/fuegos.ts)
 const TABLES = 3 // las mesas de dominó del bodegón (components/ascii3d/scenes/bodegon.ts)
 const DOM_SCENE = "bodegon"
 const VS_SCENE = "arcade"
@@ -93,7 +96,7 @@ export const cleanNick = (v) => {
 }
 // El avatar: cada campo es el número de una opción del creador. Los topes son los de LOOK_LIMITS en
 // components/ascii3d/engine/avatars.ts (si se agrega una opción allá, hay que subirlo acá)
-const LOOK_LIMITS = { body: 5, hair: 18, dress: 8, wings: 9, crown: 10, tail: 2, hand: 7, face: 6, skin: 11, cloth: 15, hairColor: 13, glow: 12 }
+const LOOK_LIMITS = { body: 5, hair: 18, dress: 8, wings: 9, crown: 10, tail: 2, hand: 8, face: 6, skin: 11, cloth: 15, hairColor: 13, glow: 12 }
 // Los atributos (LOOK_EXTRAS allá): un avatar de antes no los trae y valen 0
 const LOOK_EXTRAS = { mark: 8, eyes: 14, neck: 4, legs: 6, streak: 10, beard: 7, blush: 2, gaze: 2 }
 export const cleanLook = (v) => {
@@ -394,6 +397,11 @@ const onMessage = (p, raw) => {
     p.hallacaAt = now
     p.room.hallacas++
     broadcast(p.room, { t: "hallaca", n: p.room.hallacas, nick: p.nick })
+  } else if (m.t === "fuego" && p.room && p.pos) {
+    const yaw = num(m.yaw, 1e4)
+    if (yaw === null || !int(m.s, 0, 999) || now - p.fuegoAt < FUEGO_MS) return
+    p.fuegoAt = now
+    broadcast(p.room, { t: "fuego", id: p.id, yaw: r2(yaw % (Math.PI * 2)), s: m.s }, p)
   } else if (m.t === "play" && p.room) {
     // Solo un loop de la lista de la sala (o null para apagar)
     const key = m.key === null ? null : typeof m.key === "string" && p.room.loops.some((l) => l.key === m.key) ? m.key : undefined
@@ -511,7 +519,7 @@ export const start = (port = PORT) => {
     if (wss.clients.size >= MAX_CONN || (perIp.get(ip) ?? 0) >= MAX_PER_IP) return refuse(socket, 429, "Too Many Requests")
     wss.handleUpgrade(req, socket, head, (ws) => {
       perIp.set(ip, (perIp.get(ip) ?? 0) + 1)
-      const p = { id: nextId++, ws, ip, nick: "anon", look: null, pos: null, room: null, foe: null, pit: null, owed: [], alive: true, count: 0, windowAt: 0, saidAt: 0, loopAt: 0, playAt: 0, hallacaAt: 0, badKeys: 0 }
+      const p = { id: nextId++, ws, ip, nick: "anon", look: null, pos: null, room: null, foe: null, pit: null, owed: [], alive: true, count: 0, windowAt: 0, saidAt: 0, loopAt: 0, playAt: 0, hallacaAt: 0, fuegoAt: 0, badKeys: 0 }
       ws.on("pong", () => (p.alive = true))
       ws.on("message", (data, isBinary) => {
         if (!isBinary) onMessage(p, data.toString())
