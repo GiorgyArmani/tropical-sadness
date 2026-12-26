@@ -71,7 +71,7 @@ export default function Espectrograma() {
         ? "jump at the clue's height, in its shape. Q or the button changes shape."
         : "salta a la altura de la pista, con su forma. Q o el botón cambia de forma."
   return (
-    <div data-tour="pista" className="ts-win ts-os pointer-events-none absolute left-12 top-2 z-20 w-[min(11rem,calc(100%-7rem))] sm:w-[min(14rem,calc(100%-7rem))]">
+    <div data-tour="pista" className="ts-win ts-os pointer-events-none absolute left-12 top-2 z-20 w-[min(11rem,calc(100%-7rem))] short:left-auto short:right-28 sm:[@media(min-height:481px)]:w-[min(14rem,calc(100%-7rem))]">
       <p className="ts-win-title ts-bold">{en ? "spectrogram" : "espectrograma"}</p>
       <div className="px-2 pb-2 pt-2">
         <svg viewBox={`0 0 ${w} ${h}`} className="block h-auto w-full bg-black" role="img" aria-label={en ? "Spectrogram of the clue" : "Espectrograma de la pista"}>

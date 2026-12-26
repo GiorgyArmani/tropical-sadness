@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import { readChampions, readTop, saveScore, type Champion, type Top } from "../arcade/records"
 import { useLang } from "../lang"
+import PixelIcon from "../PixelIcon"
 import { LEVELS, obbyView, restartObby, timeScore, type ObbyRun } from "./obby"
 
 const clock = (ms: number) => `${Math.floor(ms / 60000)}:${((ms % 60000) / 1000).toFixed(1).padStart(4, "0")}`
@@ -20,14 +21,16 @@ const send = async (run: ObbyRun, day: number): Promise<Sent> => {
   }
 }
 
-// El cartel del obby: el nivel, el tiempo, empezar de cero y la tabla de tiempos. Al llegar, anota la carrera
+// El cartel del obby: el nivel, el tiempo, empezar de cero y la tabla de tiempos. Al llegar, anota la carrera.
+// En pantallas chicas empieza plegado en un botón (taparía el juego) y se abre solo al llegar
 export default function ObbyLevel() {
   const en = useLang() === "en"
   const t = (es: string, eng: string) => (en ? eng : es)
   const [v, setV] = useState(obbyView)
   const [saved, setSaved] = useState<Sent["saved"] | null>(null) // null: guardando
   const [top, setTop] = useState<Top | null>() // undefined: todavía no llega; null: no se pudo
-  const [wide] = useState(() => window.matchMedia("(min-width: 640px) and (min-height: 600px)").matches) // en pantallas chicas la tabla abierta taparía el juego
+  const [wide] = useState(() => window.matchMedia("(min-width: 640px) and (min-height: 600px)").matches)
+  const [shown, setShown] = useState<{ end: boolean; open: boolean } | null>(null) // lo que se eligió, jugando o ya en la meta
   useEffect(() => {
     const id = setInterval(() => setV(obbyView()), 100)
     return () => clearInterval(id)
@@ -50,6 +53,9 @@ export default function ObbyLevel() {
     if (result) send(result.run, day).then(done)
   }, [result, day])
   const n = LEVELS
+  const atEnd = level === n
+  const open = shown?.end === atEnd ? shown.open : atEnd || wide
+  const name = atEnd ? "obby" : `${t("nivel", "level")} ${level + 1}/${n}`
   const end = !result
     ? t("¡llegaste! empieza de cero para marcar un tiempo.", "you made it! start over to set a time.")
     : saved === "saved"
@@ -59,15 +65,32 @@ export default function ObbyLevel() {
         : saved === "error"
           ? t("¡llegaste! no se pudo guardar tu tiempo: inténtalo otra vez.", "you made it! your time couldn't be saved: try again.")
           : t("¡llegaste! guardando tu tiempo…", "you made it! saving your time…")
-  return (
-    <div className="ts-win ts-os pointer-events-none absolute left-12 top-2 z-20 w-[min(11rem,calc(100%-7rem))]">
-      <p className="ts-win-title ts-bold flex justify-between gap-2">
-        <span>{level < n ? `${t("nivel", "level")} ${level + 1}/${n}` : "obby"}</span>
+  if (!open)
+    return (
+      <button
+        type="button"
+        onClick={() => setShown({ end: atEnd, open: true })}
+        aria-expanded={false}
+        title={t("ver los tiempos", "see the times")}
+        className="ts-px-btn ts-os absolute left-12 top-2 z-20 h-7 gap-2 px-2 sm:top-3"
+      >
+        <span>{name}</span>
         {ms !== null && <span className="tabular-nums">{clock(ms)}</span>}
-      </p>
-      <div className="flex flex-col gap-1.5 px-2 py-1.5 text-[11px] leading-snug lowercase">
+        <PixelIcon name="down" className="h-2 w-2" />
+      </button>
+    )
+  return (
+    <div className="ts-win ts-os pointer-events-none absolute left-12 top-2 z-[25] flex max-h-[calc(100%-1rem)] w-[min(13rem,calc(100%-7rem))] flex-col">
+      <div className="ts-win-title ts-bold">
+        <span className="min-w-0 flex-1 truncate">{name}</span>
+        {ms !== null && <span className="tabular-nums">{clock(ms)}</span>}
+        <button type="button" onClick={() => setShown({ end: atEnd, open: false })} aria-label={t("Cerrar", "Close")} className="ts-win-ctl pointer-events-auto">
+          <PixelIcon name="close" className="h-2 w-2" />
+        </button>
+      </div>
+      <div className="flex min-h-0 flex-col gap-1.5 overflow-y-auto px-2 py-1.5 text-[11px] leading-snug lowercase pointer-coarse:pointer-events-auto">
         <p role="status">
-          {level === n
+          {atEnd
             ? end
             : ms === null
               ? t("sigues donde quedaste, sin tiempo. para la tabla, empieza de cero.", "you're back where you left off, untimed. for the leaderboard, start over.")

@@ -549,7 +549,8 @@ export default function TropicalSadnessLanding({ initialMode = "2d" }: { initial
                   }
                   onNote={onNote}
                   preload={SCENES_3D}
-                  controlsClassName="bottom-3 left-3 items-start sm:inset-x-0 sm:bottom-4 sm:items-center"
+                  // Al centro solo con mouse: un celular acostado también pasa de sm, y el joystick quedaba encima del personaje
+                  controlsClassName="bottom-3 left-3 items-start sm:pointer-fine:inset-x-0 sm:pointer-fine:bottom-4 sm:pointer-fine:items-center"
                 />
               </div>
             )}
