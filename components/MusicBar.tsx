@@ -27,20 +27,31 @@ export type RadioHandle = { connect: () => void; disconnect: () => void }
 // Todos escuchan el mismo momento: la posición sale del reloj, no de cuándo entraste
 const livePosition = () => (onAir ? Math.max(0, (Date.now() - onAir.start) / 1000) : 0)
 
-// Temas y cortinas entran y salen con fundido (segundos). Sale del reloj de la programación, igual que la posición
-const FADE: Record<string, number> = { song: 3, cortina: 0.5 }
+// Todo entra y sale con fundido (segundos). La salida va con el reloj de la programación; la entrada, desde que el
+// audio suena de verdad: si tardó en cargar, igual entra de a poco
+const fadeOf = (x: OnAir) => (x.kind === "song" ? 3 : 0.5)
+const fadeIn = { at: Infinity, s: 1 } // cuándo empezó a sonar y cuánto dura la entrada
+const setFadeIn = (at: number, s: number) => Object.assign(fadeIn, { at, s })
 const fadeNow = () => {
-  const s = onAir && FADE[onAir.kind]
-  if (!onAir || !s) return 1
+  if (!onAir) return 1
   const now = Date.now()
-  return Math.max(0, Math.min(1, (now - onAir.start) / 1000 / s, (onAir.end - now) / 1000 / s))
+  return Math.max(0, Math.min(1, (now - fadeIn.at) / 1000 / fadeIn.s, (onAir.end - now) / 1000 / fadeOf(onAir)))
 }
+
+const file = (url: string) => url.split("?")[0] // la URL firmada cambia en cada pedido; el archivo no
+const holds = (audio: HTMLAudioElement, x: OnAir) => !audio.error && file(audio.getAttribute("src") ?? "") === file(x.url)
+
+const PRELOAD = 40000 // ms antes del cambio en que se empieza a cargar lo que sigue (antes le quitaría red a lo que suena)
+const STUCK = 12000 // ms sin avanzar para dar la conexión por muerta y volver a cargar
 
 export const DUCK_EVENT = "ts-duck"
 
 // silenced: en el estudio la radio se calla (y se esconde de la barra de tareas); al salir vuelve al vivo si estaba sonando
 export default function MusicBar({ ref, silenced = false }: { ref?: Ref<RadioHandle>; silenced?: boolean }) {
-  const audioRef = useRef<HTMLAudioElement>(null)
+  // Dos reproductores: uno suena y en el otro se carga lo que sigue; en cada cambio se intercambian
+  const audioRef = useRef<HTMLAudioElement>(null) // el que suena
+  const spareRef = useRef<HTMLAudioElement>(null)
+  const queued = useRef<OnAir | null>(null) // lo que sigue, vino con el pedido anterior
   const syncPending = useRef(false)
   const retune = useRef(() => {}) // volver a preguntar qué está al aire (al volver a la pestaña, al volver la red, si el audio falla)
   const [isPlaying, setIsPlaying] = useState(false)
@@ -55,20 +66,19 @@ export default function MusicBar({ ref, silenced = false }: { ref?: Ref<RadioHan
     let timer = 0
     let alive = true
     let seq = 0 // tune se llama también desde fuera: solo cuenta el último pedido
-    let queued: OnAir | null = null // lo que sigue, vino con el pedido anterior
-    const file = (x: OnAir) => x.url.split("?")[0] // la URL firmada cambia en cada pedido; el archivo no
     const tune = async () => {
       const my = ++seq
       // Lo que sigue entra sin esperar a la red. En el teléfono, con Chrome en segundo plano, ese rato sin sonido
       // entre temas es cuando Android duerme la pestaña y la radio se cae
-      if (queued && Date.now() >= queued.start - 50) {
-        if (Date.now() < queued.end) setOnAir(queued)
-        queued = null
+      const q = queued.current
+      if (q && Date.now() >= q.start - 50) {
+        if (Date.now() < q.end) setOnAir(q)
+        queued.current = null
       }
       let cur: OnAir | null = null
       let next: OnAir | null = null
       try {
-        const r = await fetch("/api/radio", { cache: "no-store" })
+        const r = await fetch("/api/radio", { cache: "no-store", signal: AbortSignal.timeout(10000) }) // colgado, no habría próximo cambio
         if (r.ok) {
           const { next: n, ...j } = await r.json()
           const skew = Date.now() - j.now
@@ -78,10 +88,20 @@ export default function MusicBar({ ref, silenced = false }: { ref?: Ref<RadioHan
         }
       } catch {}
       if (!alive || my !== seq) return
+      // Este reloj va un pelo adelante y el servidor todavía da la pieza anterior: no se vuelve atrás
+      if (cur && next && onAir && file(next.url) === file(onAir.url) && cur.end - Date.now() < 5000) {
+        clearTimeout(timer)
+        timer = window.setTimeout(tune, 1000)
+        return
+      }
       if (cur) {
-        queued = next
         // Si ya suena ese archivo no se toca (cargarlo de nuevo cortaría el audio), salvo que el audio haya fallado
-        if (!onAir || file(onAir) !== file(cur) || audioRef.current?.error) setOnAir(cur)
+        if (!onAir || file(onAir.url) !== file(cur.url) || audioRef.current?.error) setOnAir(cur)
+        // Cada respuesta tarda distinto y corre el reloj unos ms: lo que sigue se pega al final de lo que suena. Si no,
+        // en el cambio parecía que aún no tocaba y se esperaba a la red. Una diferencia grande es que cambió la hora del equipo
+        const gap = onAir!.end - cur.end
+        const shift = Math.abs(gap) < 5000 ? gap : 0
+        queued.current = next && { ...next, start: next.start + shift, end: next.end + shift }
       } else if (onAir && Date.now() >= onAir.end) setOnAir(null) // sin señal: lo que suena sigue hasta terminar
       clearTimeout(timer) // recién aquí: mientras llega la respuesta, el cambio de tema pendiente sigue en pie
       const left = onAir ? Math.max(onAir.end - Date.now(), 500) : 15000
@@ -99,6 +119,21 @@ export default function MusicBar({ ref, silenced = false }: { ref?: Ref<RadioHan
   const silencedRef = useRef(silenced)
   const wasOn = useRef(false)
   const wantOn = useRef(false) // el visitante quiere oír: al cambiar de tema, el siguiente arranca solo
+  // Suena en el punto en vivo, desde silencio (la entrada la abre onPlaying)
+  const start = (audio: HTMLAudioElement) => {
+    if (audio.readyState >= 1) goLive(audio)
+    else syncPending.current = true
+    setFadeIn(Infinity, 1)
+    audio.volume = 0
+    setTuning(true)
+    return audio.play()
+  }
+  // A menos de un segundo del vivo no se salta: saltar obliga a cargar otra vez
+  const goLive = (audio: HTMLAudioElement) => {
+    syncPending.current = false
+    const at = livePosition()
+    if (Math.abs(audio.currentTime - at) > 1) audio.currentTime = at
+  }
   const connect = () => {
     // En el estudio no suena: queda anotado para cuando se salga
     if (silencedRef.current) {
@@ -108,10 +143,9 @@ export default function MusicBar({ ref, silenced = false }: { ref?: Ref<RadioHan
     wantOn.current = true
     const audio = audioRef.current
     if (!audio || !audio.paused) return // ya está sonando: no saltar de nuevo al vivo
-    if (Number.isFinite(audio.duration) && audio.duration > 0) audio.currentTime = livePosition()
-    else syncPending.current = true
-    setTuning(true)
-    audio.play().catch(() => setTuning(false))
+    // iPhone solo deja sonar solo a un reproductor que ya se tocó dentro de un gesto: el de repuesto se toca aquí
+    if (!spareRef.current?.getAttribute("src")) spareRef.current?.load()
+    start(audio).catch(() => setTuning(false))
   }
 
   // Desconectar (al apagar el sistema): tampoco vuelve sola al salir del estudio
@@ -124,12 +158,48 @@ export default function MusicBar({ ref, silenced = false }: { ref?: Ref<RadioHan
   // Cambió lo que está al aire: si se estaba oyendo, sigue con lo nuevo en el punto en vivo
   useEffect(() => {
     const audio = audioRef.current
-    if (!air || !audio || !wantOn.current) return
-    syncPending.current = true
-    setTuning(true)
-    if (audio.error) audio.load() // falló y la URL es la misma: sin esto no la vuelve a pedir
-    audio.play().catch(() => setTuning(false))
+    const spare = spareRef.current
+    if (!air || !audio || !spare) return
+    const reuse = () => {
+      audio.src = air.url // aunque sea la misma URL, la vuelve a pedir
+      if (wantOn.current) start(audio).catch(() => setTuning(false))
+    }
+    if (!wantOn.current || !holds(spare, air)) return reuse()
+    // Lo que sigue ya está cargado en el otro: entra al instante
+    audioRef.current = spare
+    spareRef.current = audio
+    audio.pause()
+    start(spare).catch((e) => {
+      if (e?.name !== "NotAllowedError" || audioRef.current !== spare) return setTuning(false)
+      // El navegador no dejó sonar al de repuesto: sigue el que ya tenía permiso
+      audioRef.current = audio
+      spareRef.current = spare
+      reuse()
+    })
   }, [air])
+
+  // Una vez por segundo: cargar lo que sigue cuando se acerca el cambio, y revivir el audio si se quedó pegado
+  // (una conexión que muere en silencio no da error: quedaba congelada hasta el tema siguiente)
+  useEffect(() => {
+    let pos = 0
+    let moved = Date.now()
+    const id = setInterval(() => {
+      const audio = audioRef.current
+      const spare = spareRef.current
+      const next = queued.current
+      if (!audio || !spare || !wantOn.current) return
+      if (next && next.start - Date.now() < PRELOAD && file(spare.getAttribute("src") ?? "") !== file(next.url)) spare.src = next.url
+      if (audio.paused || audio.currentTime !== pos) {
+        pos = audio.currentTime
+        moved = Date.now()
+      } else if (onAir && Date.now() - moved > STUCK && Date.now() < onAir.end) {
+        moved = Date.now()
+        audio.src = onAir.url
+        start(audio).catch(() => setTuning(false))
+      }
+    }, 1000)
+    return () => clearInterval(id)
+  }, [])
 
   useImperativeHandle(ref, () => ({ connect, disconnect }))
 
@@ -174,14 +244,18 @@ export default function MusicBar({ ref, silenced = false }: { ref?: Ref<RadioHan
   }, [silenced])
 
   useEffect(() => {
-    const audio = audioRef.current
-    if (!audio) return
+    const both = [audioRef.current, spareRef.current].filter((a) => a !== null)
+    // Solo cuenta lo que le pasa al que suena: el otro está cargando lo que sigue
+    const on = (type: string, fn: () => void) => {
+      const h = (e: Event) => {
+        if (e.target === audioRef.current) fn()
+      }
+      both.forEach((a) => a.addEventListener(type, h))
+      return () => both.forEach((a) => a.removeEventListener(type, h))
+    }
 
     const onMeta = () => {
-      if (syncPending.current) {
-        syncPending.current = false
-        audio.currentTime = livePosition()
-      }
+      if (syncPending.current && audioRef.current) goLive(audioRef.current)
     }
     const onPlay = () => setIsPlaying(true)
     const onPause = () => {
@@ -189,7 +263,10 @@ export default function MusicBar({ ref, silenced = false }: { ref?: Ref<RadioHan
       setTuning(false)
     }
     const onWaiting = () => setTuning(true)
-    const onPlaying = () => setTuning(false)
+    const onPlaying = () => {
+      setTuning(false)
+      setFadeIn(Date.now(), onAir && livePosition() < 5 ? fadeOf(onAir) : 0.5) // a mitad de tema (conectar, volver de un corte), entrada corta
+    }
     // Se cayó la red a mitad de tema: sin esto quedaba muda hasta el tema siguiente.
     // shortcut: reintenta cada 3 s sin espaciar; si el bucket se cae seguido y eso pesa en /api/radio, espaciar los reintentos
     let retry = 0
@@ -199,20 +276,17 @@ export default function MusicBar({ ref, silenced = false }: { ref?: Ref<RadioHan
       retry = window.setTimeout(() => retune.current(), 3000)
     }
 
-    audio.addEventListener("error", onError)
-    audio.addEventListener("loadedmetadata", onMeta)
-    audio.addEventListener("play", onPlay)
-    audio.addEventListener("pause", onPause)
-    audio.addEventListener("waiting", onWaiting)
-    audio.addEventListener("playing", onPlaying)
+    const off = [
+      on("error", onError),
+      on("loadedmetadata", onMeta),
+      on("play", onPlay),
+      on("pause", onPause),
+      on("waiting", onWaiting),
+      on("playing", onPlaying),
+    ]
     return () => {
       clearTimeout(retry)
-      audio.removeEventListener("error", onError)
-      audio.removeEventListener("loadedmetadata", onMeta)
-      audio.removeEventListener("play", onPlay)
-      audio.removeEventListener("pause", onPause)
-      audio.removeEventListener("waiting", onWaiting)
-      audio.removeEventListener("playing", onPlaying)
+      off.forEach((f) => f())
     }
   }, [])
 
@@ -264,8 +338,8 @@ export default function MusicBar({ ref, silenced = false }: { ref?: Ref<RadioHan
   useEffect(() => {
     if (audioRef.current) {
       audioRef.current.volume = (volume / 100) * duck.current * fadeNow()
-      audioRef.current.muted = muted || booting
     }
+    for (const a of [audioRef.current, spareRef.current]) if (a) a.muted = muted || booting
   }, [volume, muted, booting])
 
   // El fundido se aplica 20 veces por segundo (con la pestaña oculta el navegador lo baja a una, pero no se queda pegado).
@@ -307,7 +381,8 @@ export default function MusicBar({ ref, silenced = false }: { ref?: Ref<RadioHan
       hidden={silenced}
       className="flex min-w-0 flex-1 items-center gap-1"
     >
-      <audio ref={audioRef} src={air?.url} preload="metadata" />
+      <audio ref={audioRef} preload="metadata" />
+      <audio ref={spareRef} preload="auto" />
 
       <button
         type="button"

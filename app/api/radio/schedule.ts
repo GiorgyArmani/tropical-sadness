@@ -27,6 +27,13 @@ const rand = (seed: number) => () => {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296
 }
 
+const shuffle = (l: Track[], rng: () => number) => {
+  for (let i = l.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1))
+    ;[l[i], l[j]] = [l[j], l[i]]
+  }
+}
+
 // Separación mínima, en segundos, entre dos pasadas de la misma pieza. Una publicidad, un skit o una entrevista que
 // sonó hace poco se salta; si no queda nada para la tanda, no hay tanda. Así, con pocas piezas hay menos tandas en vez
 // de la misma cuña a cada rato. Temas y cortinas nunca se saltan: si nada cumple la separación, suena la que hace más
@@ -34,6 +41,37 @@ const rand = (seed: number) => () => {
 // La gente entra un rato: importa que en una visita suene de todo, no cuántas veces al día
 export const GAP: Record<Kind, number> = { song: 4 * 3600, cortina: Infinity, publicidad: 3 * 3600, skit: 3600, entrevista: 4 * 3600 }
 const ALWAYS: Kind[] = ["song", "cortina"]
+
+// Quiénes firman un tema, para no juntar al mismo artista: "03. Questyn" es Questyn, y una colaboración cuenta para todos.
+// Sin artista (o solo el número de pista) no hay con quién comparar
+const names = new Map<string, string[]>()
+export const artistsOf = (artist: string) => {
+  let l = names.get(artist)
+  if (!l) {
+    const clean = artist.toLowerCase().replace(/\(.*?\)/g, " ").trim().replace(/^\d+(\s*[.)-]\s*|\s+|$)/, "")
+    l = clean.split(/\s*[&,]\s*|\s+(?:x|y|aka|feat\.?|ft\.?)\s+/).map((n) => n.trim()).filter(Boolean)
+    names.set(artist, l)
+  }
+  return l
+}
+// Al menos esto entre dos temas del mismo artista, también al pasar de un mazo al siguiente
+export const ARTIST_GAP = 1800
+
+// Baraja que reparte: los temas de cada artista quedan a distancias parecidas a lo largo de todo el mazo
+const spread = (deck: Track[], rng: () => number) => {
+  const groups = new Map<string, Track[]>()
+  for (const x of deck) {
+    const who = artistsOf(x.artist)[0] ?? x.key
+    groups.set(who, [...(groups.get(who) ?? []), x])
+  }
+  const pos = new Map<Track, number>()
+  for (const g of groups.values()) {
+    shuffle(g, rng)
+    const from = rng()
+    g.forEach((x, i) => pos.set(x, (i + (from + rng() * 0.3) / 1.3) / g.length))
+  }
+  deck.sort((a, b) => pos.get(a)! - pos.get(b)!)
+}
 
 // Cada cuánto se corta la música: una tanda tras BREAK_AFTER temas o más (unos 40 min) y, entre tandas, una cortina
 // suelta tras uno de cada diez temas. Las cortinas son pocas y no se saltan: más seguido, la misma suena decenas de veces al día
@@ -46,41 +84,55 @@ export const ANCHOR = Date.UTC(2026, 11, 1) / 1000 / DAY
 
 // Subir o borrar algo no cambia lo que ya sonó ni lo que suena: una pieza cuenta solo desde READY segundos después de
 // subirla (más que la caché de 5 min de route.ts, así todos los servidores ya la conocen) y hasta que se borra.
-// Lo nuevo se mete en su mazo, en un lugar al azar, en cuanto está lista
+// Lo nuevo se mete en su mazo, en un lugar al azar, en cuanto está lista (con temas, se reparte de nuevo lo que queda del mazo)
 const READY = 600
 const sec = (ms: number) => ms / 1000 + VE_OFFSET // al reloj de la radio
 const readyAt = (x: Track) => (x.added === undefined ? -Infinity : sec(x.added) + READY)
 const live = (x: Track, at: number) => readyAt(x) <= at && (x.removed === undefined || at < sec(x.removed))
 
-type State = { rng: () => number; decks: Map<Kind, Track[]>; last: Map<string, number>; sinceBreak: number; sinceTalk: number; nx: number }
-const fresh = (seed: number): State => ({ rng: rand(seed), decks: new Map(), last: new Map(), sinceBreak: 0, sinceTalk: 0, nx: 0 }) // nx: el próximo de newcomers por entrar
+type State = { rng: () => number; decks: Map<Kind, Track[]>; last: Map<string, number>; lastArtist: Map<string, number>; sinceBreak: number; sinceTalk: number; nx: number }
+const fresh = (seed: number): State => ({ rng: rand(seed), decks: new Map(), last: new Map(), lastArtist: new Map(), sinceBreak: 0, sinceTalk: 0, nx: 0 }) // nx: el próximo de newcomers por entrar
 
 function playDay(tracks: Track[], newcomers: Track[], day: number, st: State): Slot[] {
   const { rng } = st
   // Un mazo barajado por tipo: no se repite nada hasta agotar el mazo
   const draw = (kind: Kind, at: number) => {
     // Lo que quedó listo desde la última vez entra al mazo de su tipo (si no hay mazo, entra al barajar)
+    let more = false
     for (; st.nx < newcomers.length && readyAt(newcomers[st.nx]) <= at; st.nx++) {
       const d = st.decks.get(newcomers[st.nx].kind)
       d?.splice(Math.floor(rng() * (d.length + 1)), 0, newcomers[st.nx])
+      more ||= newcomers[st.nx].kind === "song"
     }
+    if (more) spread(st.decks.get("song") ?? [], rng)
     const ok = (x: Track) => live(x, at)
     let deck = st.decks.get(kind)
     if (!deck?.some(ok)) {
       deck = tracks.filter((t) => t.kind === kind && ok(t))
-      for (let i = deck.length - 1; i > 0; i--) {
-        const j = Math.floor(rng() * (i + 1))
-        ;[deck[i], deck[j]] = [deck[j], deck[i]]
-      }
+      if (kind === "song") spread(deck, rng)
+      else shuffle(deck, rng)
       st.decks.set(kind, deck)
     }
     // El siguiente del mazo que no sonó hace poco (también cubre el rebarajado: lo último del mazo viejo queda fuera)
-    let i = deck.findLastIndex((x) => ok(x) && at - (st.last.get(x.key) ?? -Infinity) >= GAP[kind])
+    const rested = (x: Track) => ok(x) && at - (st.last.get(x.key) ?? -Infinity) >= GAP[kind]
+    const artists = (x: Track) => (kind === "song" ? artistsOf(x.artist) : [])
+    const apart = (x: Track) => rested(x) && artists(x).every((n) => at - (st.lastArtist.get(n) ?? -Infinity) >= ARTIST_GAP)
+    let i = deck.findLastIndex(apart)
+    if (i < 0 && kind === "song") {
+      // Al mazo solo le quedan artistas que acaban de sonar: el siguiente entra ya por debajo, y esos salen en cuanto les toque
+      const left = new Set(deck)
+      const again = tracks.filter((t) => t.kind === kind && ok(t) && !left.has(t))
+      spread(again, rng)
+      deck.unshift(...again)
+      i = deck.findLastIndex(apart)
+    }
+    if (i < 0) i = deck.findLastIndex(rested)
     const ago = (x: Track) => st.last.get(x.key) ?? -Infinity
     if (i < 0 && ALWAYS.includes(kind)) i = deck.reduce((best, x, j) => (ok(x) && (best < 0 || ago(x) < ago(deck[best])) ? j : best), -1)
     if (i < 0) return undefined
     const track = deck.splice(i, 1)[0]
     st.last.set(track.key, at)
+    for (const n of artists(track)) st.lastArtist.set(n, at)
     return track
   }
 

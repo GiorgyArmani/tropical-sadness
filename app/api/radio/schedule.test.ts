@@ -2,7 +2,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 // @ts-ignore: node --experimental-strip-types necesita la extensión .ts
-import { buildDay, onAir, ANCHOR, DAY, GAP, type Track, type Kind } from "./schedule.ts"
+import { buildDay, onAir, ANCHOR, ARTIST_GAP, DAY, GAP, artistsOf, type Track, type Kind } from "./schedule.ts"
 
 const mk = (kind: Kind, n: number, dur: number): Track[] =>
   Array.from({ length: n }, (_, i) => ({ key: `${kind}/${i}.mp3`, kind, dur, title: `${kind} ${i}`, artist: "" }))
@@ -52,6 +52,23 @@ test("nada se repite antes de su separación, tampoco al pasar la medianoche", (
   // Es determinista sin importar desde dónde se pida: armar el día d+1 desde cero da lo mismo
   const before = slots.filter((s) => s.at >= (d + 1) * DAY).map((s) => s.track.key)
   assert.deepEqual(buildDay([...real], d + 1).map((s) => s.track.key), before)
+})
+
+test("los temas de un mismo artista quedan repartidos", () => {
+  assert.deepEqual(artistsOf("03. Questyn"), ["questyn"])
+  assert.deepEqual(artistsOf("2) TSB (the boys) feat. Yizu x 1xxe"), ["tsb", "yizu", "1xxe"])
+  assert.deepEqual(artistsOf("6to Sentido"), ["6to sentido"])
+  assert.deepEqual(artistsOf("01"), [])
+  // 30 temas de A (con número de pista o en colaboración), 12 de B y 200 sueltos; a mitad del día entran 10 más de B
+  const who = (i: number) => (i < 30 ? ["A", `0${i} A`, "A & Z"][i % 3] : i < 42 ? "B" : i >= 242 ? "B" : `s${i}`)
+  const added = ((ANCHOR + 1) * DAY + 4 * 3600 + 43200) * 1000
+  const list = mk("song", 252, 218).map((x, i) => ({ ...x, artist: who(i), ...(i >= 242 ? { added } : {}) }))
+  const slots = [0, 1, 2, 3, 4].flatMap((d) => buildDay(list, ANCHOR + d).map((s) => ({ at: (ANCHOR + d) * DAY + s.start, who: artistsOf(s.track.artist) })))
+  const a = slots.filter((s) => s.who.includes("a")).map((s) => s.at)
+  const b = slots.filter((s) => s.who.includes("b")).map((s) => s.at)
+  for (const l of [a, b]) l.slice(1).forEach((x, i) => assert.ok(x - l[i] >= ARTIST_GAP, `a ${x - l[i]} s`))
+  // Repartidos de verdad: A suena cada media hora larga, sin tramos de muchas horas sin él
+  assert.ok(Math.max(...a.slice(1).map((x, i) => x - a[i])) < 3 * 3600)
 })
 
 test("subir o borrar algo no cambia lo que ya sonó ni lo que suena", () => {

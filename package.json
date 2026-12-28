@@ -8,6 +8,7 @@
     "lint": "eslint .",
     "start": "next start",
     "radio:manifest": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/radio-manifest.mjs",
+    "radio:corregir": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/radio-corregir.mjs",
     "avatar:head": "node scripts/bake-avatar-head.mjs"
   },
   "dependencies": {
